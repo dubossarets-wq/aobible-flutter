@@ -466,7 +466,9 @@ struct BookmarksView: View {
             empty("textformat.abc", "Слов в заметках пока нет", "Зажмите слово в подстрочнике и выберите «В заметки».")
         } else {
             let q = fold(noteQuery.trimmingCharacters(in: .whitespaces))
-            let byLang = wordLang == "all" ? all : all.filter { Self.wordLanguage($0.word) == wordLang }
+            // слов выбранного языка не осталось (удалили) — показываются все, как и в строке выбора
+            let mine = all.filter { Self.wordLanguage($0.word) == wordLang }
+            let byLang = wordLang == "all" || mine.isEmpty ? all : mine
             let list = q.isEmpty ? byLang : byLang.filter { fold($0.word + " " + $0.gloss + " " + $0.strongs + " " + name($0.book, $0.chapter, $0.verse)).contains(q) }
             Section {
                 ForEach(list) { n in
