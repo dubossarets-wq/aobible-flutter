@@ -116,6 +116,8 @@ struct BookmarksView: View {
                 .listStyle(.insetGrouped)
                 .bottomSearch($noteQuery, prompt: "Поиск по заметкам", isOn: tab == .notes && sortedNotes.count > 3)
             }
+            // фон как у списка — строка выбора раздела выглядит так же, как строки настроек, и в светлой теме
+            .background(Color(.systemGroupedBackground))
             .background(StudySheets(req: req) { b, c, v in openVerse(b, c, v) })
             .navigationTitle("Закладки и заметки")
             .navigationBarTitleDisplayMode(.inline)
@@ -148,16 +150,19 @@ struct BookmarksView: View {
                 }
             }
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: tab.icon).foregroundStyle(Color.accentColor).frame(width: 24)
-                Text(LocalizedStringKey(tab.rawValue)).font(.headline).foregroundStyle(.primary)
-                Text("\(count(tab))").font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            // как строка «Язык» в настройках: название слева, выбранное значение серым справа и ⇅
+            HStack(spacing: 6) {
+                Text("Раздел").foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                Image(systemName: tab.icon).font(.subheadline)
+                Text(LocalizedStringKey(tab.rawValue)) + Text(" · \(count(tab))")
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
             }
-            .padding(.horizontal, 16)
-            .frame(height: 50)
-            .glassEffect(.regular, in: Capsule())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 52)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .padding(.horizontal, Chrome.barInset)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
