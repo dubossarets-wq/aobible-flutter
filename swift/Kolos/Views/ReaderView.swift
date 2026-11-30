@@ -2191,13 +2191,14 @@ struct ChapterText: View {
         // слова, выделенные из подстрочника (цветом или жирным): считаем одинаковые слова стиха по порядку
         let wmarks = marks.wordTextMarks(book, ch, v.num)
         var wocc: [String: Int] = [:]
-        func wordStyle(_ keys: [String]) -> [K: Any] {
-            guard !wmarks.isEmpty, let st = keys.compactMap({ wmarks[$0] }).first else { return [:] }
-            // жирный: плотный шрифт и ещё лёгкая обводка цветом текста — у еврейского и греческого, где в шрифте чтения
-            // нет жирного начертания (подставляется системный), обычный «жирный» шрифт ничего не менял
-            if st == "bold" { return [.font: uiFont(fontSize, 800), .strokeWidth: -3, .strokeColor: ink] }
-            if let hl = hlColor(st) { return [.aobPlate: PlateStyle(UIColor(hl.wordFill(dark: colorScheme == .dark)), radius: 4, inflate: 1)] }
-            return [:]
+        // выделенные слова — плашкой, как выделенная часть стиха: соседние слова одного цвета сливаются в одну плашку
+        var wSpans: [(Int, Int, UIColor)] = []
+        func wordColor(_ keys: [String]) -> UIColor? {
+            guard !wmarks.isEmpty, let st = keys.compactMap({ wmarks[$0] }).first, let hl = hlColor(st) else { return nil }
+            return UIColor(hl.wordFill(dark: colorScheme == .dark))
+        }
+        func noteWord(_ from: Int, _ to: Int, _ c: UIColor) {
+            if let l = wSpans.last, l.2 == c, from - l.1 <= 1 { wSpans[wSpans.count - 1].1 = to } else { wSpans.append((from, to, c)) }
         }
         let sel = ch == chapter ? partRange(v.num) : nil
         let fav = favPartRange(ch, v.num)
@@ -2215,9 +2216,10 @@ struct ChapterText: View {
                 // слово с номером Стронга — целиком одна ссылка на окно слова
                 var a = slant
                 a[.aobURL] = URL(string: "aobword:\(v.num),\(ti),-1")!
-                if !wmarks.isEmpty { a.merge(wordStyle(WordKey.keys(t.text, occ: &wocc))) { _, new in new } }
+                let wc = wmarks.isEmpty ? nil : wordColor(WordKey.keys(t.text, occ: &wocc))
                 let at = out.length
                 add(t.text, a)
+                if let wc { noteWord(at, out.length, wc) }
                 track(wi, at, out.length)
                 wi += 1
                 if showStrongs {
@@ -2237,9 +2239,10 @@ struct ChapterText: View {
                     }
                     var a = slant
                     a[.aobURL] = URL(string: "aobword:\(v.num),\(ti),\(k)")!
-                    if !wmarks.isEmpty { a.merge(wordStyle(WordKey.keys(ns.substring(with: m.range), occ: &wocc))) { _, new in new } }
+                    let wc = wmarks.isEmpty ? nil : wordColor(WordKey.keys(ns.substring(with: m.range), occ: &wocc))
                     let at = out.length
                     add(ns.substring(with: m.range), a)
+                    if let wc { noteWord(at, out.length, wc) }
                     track(wi, at, out.length)
                     wi += 1
                     k += 1
@@ -2247,6 +2250,9 @@ struct ChapterText: View {
                 }
                 if pos < ns.length { add(ns.substring(from: pos), slant) }
             }
+        }
+        for w in wSpans where w.1 > w.0 {
+            out.addAttribute(.aobPlate, value: PlateStyle(w.2, radius: 6, inflate: 2), range: NSRange(location: w.0, length: w.1 - w.0))
         }
         if let f = favSpan, f.1 > f.0 {
             out.addAttribute(.aobPlate, value: PlateStyle(UIColor(Color(hex: 0xd9475e).opacity(0.2)), radius: 6, inflate: 2), range: NSRange(location: f.0, length: f.1 - f.0))

@@ -779,9 +779,7 @@ struct InterlinearSheet: View {
             let n = occ[w, default: 0]
             occ[w] = n + 1
             guard let st = marked["\(w)#\(n)"], let ar = Range(r, in: a) else { continue }
-            if st == "bold" {
-                a[ar].font = .system(size: 17, weight: .heavy, design: .serif)
-            } else if let hl = hlColor(st) {
+            if let hl = hlColor(st) {
                 a[ar].backgroundColor = hl.wordFill(dark: colorScheme == .dark)
             }
         }
@@ -894,15 +892,14 @@ struct InterlinearSheet: View {
     /// Колонка слова: четыре строки одной высоты у всех слов — оригинал, чтение, перевод, номер (пустая строка
     /// остаётся пустой, но место держит: перевод у всех слов на одном уровне)
     private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String, guess: Bool = false, mark: WordMark? = nil) -> some View {
-        let bold = mark?.style == "bold"
         let hl = hlColor(mark?.style)
         return VStack(spacing: 2) {
-            Text(top.isEmpty ? " " : top).font(.system(size: 19, weight: bold ? .bold : .regular, design: .serif)).foregroundStyle(.tint)
+            Text(top.isEmpty ? " " : top).font(.system(size: 19, design: .serif)).foregroundStyle(.tint)
             // чтение русскими буквами — у греческого и еврейского; у латинского слова строки нет
             if let reading {
                 Text(reading.isEmpty ? " " : reading).font(.system(size: 13)).italic().foregroundStyle(.secondary)
             }
-            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: bold ? .heavy : .semibold))
+            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold))
             Text(foot.isEmpty ? " " : foot).font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 6)
@@ -910,7 +907,6 @@ struct InterlinearSheet: View {
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.quaternarySystemFill))
             if let hl { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hl.wordFill(dark: colorScheme == .dark)) }
-            if bold { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.2) }
         }
     }
 
@@ -932,7 +928,7 @@ struct InterlinearSheet: View {
 
     private func setMark(_ i: WordInfo, _ style: String?) {
         let m = marks.wordMark(markId(i)) ?? WordMark(id: markId(i), book: book, chapter: c, verse: v, src: i.src, index: i.index,
-                                                       word: i.word, gloss: i.gloss, style: "bold", texts: i.texts)
+                                                       word: i.word, gloss: i.gloss, style: hlColors[0].id, texts: i.texts)
         marks.setWordMark(m, style: style)
     }
 
@@ -949,9 +945,7 @@ struct InterlinearSheet: View {
                 flash(String(localized: "Слово скопировано"))
             } label: { Label("Копировать", systemImage: "doc.on.doc") }
             Menu {
-                // жирным — первым; повторное нажатие снимает
-                Button { setMark(i, current?.style == "bold" ? nil : "bold") } label: { Label("Жирным", systemImage: current?.style == "bold" ? "checkmark" : "bold") }
-                // «Нет цвета» — только когда слово уже выделено цветом: снимает выделение
+                // «Нет цвета» — только когда слово уже выделено: снимает выделение
                 if hlColor(current?.style) != nil {
                     Button { setMark(i, nil) } label: { Label("Нет цвета", systemImage: "circle") }
                 }
