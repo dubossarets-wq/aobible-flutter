@@ -68,7 +68,6 @@ struct SermonEditor: View {
     let id: String
     @State private var showAddVerse = false
     @State private var showTopics = false
-    @State private var editing = false
     /// «Отменить / Повторить»: снимки проповеди (до 50 шагов); правки текста, идущие подряд, — один шаг
     @State private var undo: [Sermon] = []
     @State private var redo: [Sermon] = []
@@ -157,12 +156,12 @@ struct SermonEditor: View {
         sermons.insert([b], into: id, after: after, before: before)
     }
 
-    /// «Добавить блок» — в конце списка, под нажатым блоком или над ним (контекстное меню)
+    /// Меню кнопки «+»: какой блок вставить в это место
     @ViewBuilder
     private func addMenu(after: String?, before: String? = nil) -> some View {
-        Button { insertAfter = after; insertBefore = before; showAddVerse = true } label: { Label("Стих", systemImage: "book") }
-        Button { add(SermonBlock(type: "text", text: ""), after: after, before: before) } label: { Label("Свой текст", systemImage: "text.alignleft") }
-        Button { add(SermonBlock(type: "note", text: ""), after: after, before: before) } label: { Label("Заметка для себя", systemImage: "note.text") }
+        Button { insertAfter = after; insertBefore = before; showAddVerse = true } label: { Label("Стих", systemImage: BlockIcon.verse) }
+        Button { add(SermonBlock(type: "text", text: ""), after: after, before: before) } label: { Label("Свой текст", systemImage: BlockIcon.text) }
+        Button { add(SermonBlock(type: "note", text: ""), after: after, before: before) } label: { Label("Заметка для себя", systemImage: BlockIcon.note) }
     }
 
     /// Кнопка «+» между блоками: линия, значок, линия. Нажатие — меню «Стих / Свой текст / Заметка для себя»
@@ -171,13 +170,14 @@ struct SermonEditor: View {
             addMenu(after: after, before: before)
         } label: {
             let hot = dropGap == gapKey(after, before)
-            HStack(spacing: 10) {
-                Capsule().fill(hot ? Color.accentColor : Color(.separator)).frame(height: hot ? 3 : 1)
-                Image(systemName: hot ? "arrow.down.circle.fill" : "plus.circle.fill").font(.system(size: 22)).foregroundStyle(.tint)
-                Capsule().fill(hot ? Color.accentColor : Color(.separator)).frame(height: hot ? 3 : 1)
-            }
-            .frame(maxWidth: .infinity, minHeight: 34)
-            .contentShape(Rectangle())
+            Image(systemName: hot ? "arrow.down.circle.fill" : "plus.circle.fill")
+                .font(.system(size: 22))
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity, minHeight: 30)
+                .background(alignment: .center) {
+                    if hot { Capsule().fill(Color.accentColor).frame(height: 2) }
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Добавить блок")
@@ -216,46 +216,39 @@ struct SermonEditor: View {
                     ), displayedComponents: .date)
                 }
                 Section("Блоки") {
-                    // кнопка «+» над первым блоком, под каждым блоком и в конце — между любыми блоками можно вставить новый
-                    if !editing, let first = s.blocks.first { inserter(after: nil, before: first.id) }
+                    // кнопка «+» над первым блоком, между блоками и в конце — новый блок встаёт ровно в это место
+                    inserter(after: nil, before: s.blocks.first?.id)
+                        .listRowSeparator(.hidden)
                     ForEach(s.blocks) { b in
-                        VStack(alignment: .leading, spacing: 8) {
-                            BlockRow(block: b) { updated in
-                                if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
-                                    sb.wrappedValue.blocks[i] = updated
-                                }
+                        BlockRow(block: b) { updated in
+                            if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
+                                sb.wrappedValue.blocks[i] = updated
                             }
-                            .id("\(b.id)-\(version)")
-                            .contextMenu {
-                                Menu {
-                                    addMenu(after: nil, before: b.id)
-                                } label: { Label("Добавить блок выше", systemImage: "arrow.up.circle") }
-                                Menu {
-                                    addMenu(after: b.id)
-                                } label: { Label("Добавить блок ниже", systemImage: "arrow.down.circle") }
-                            }
-                            if !editing, b.id != s.blocks.last?.id { inserter(after: b.id) }
                         }
-                        .modifier(BlockDrag(id: b.id, enabled: !editing) { dragged in
+                        .id("\(b.id)-\(version)")
+                        .listRowSeparator(.hidden)
+                        // зажать — и перетащить на другой блок или на «+» между блоками (без всплывающих меню)
+                        .modifier(BlockDrag(id: b.id) { dragged in
                             // на сам блок: тянули вниз — встаёт под ним, вверх — над ним
                             let ids = s.blocks.map(\.id)
                             let from = ids.firstIndex(of: dragged) ?? 0
                             let to = ids.firstIndex(of: b.id) ?? 0
                             if from < to { moveBlock(dragged, after: b.id, before: nil) } else { moveBlock(dragged, after: nil, before: b.id) }
                         })
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                withAnimation { sb.wrappedValue.blocks.removeAll { $0.id == b.id } }
+                            } label: { Label("Удалить", systemImage: "trash") }
+                        }
+                        if b.id != s.blocks.last?.id {
+                            inserter(after: b.id)
+                                .listRowSeparator(.hidden)
+                        }
                     }
-                    .onMove { from, to in sb.wrappedValue.blocks.move(fromOffsets: from, toOffset: to) }
-                    .onDelete { sb.wrappedValue.blocks.remove(atOffsets: $0) }
-                    Menu {
-                        addMenu(after: nil, before: nil)
-                    } label: {
-                        Label("Добавить блок", systemImage: "plus.circle.fill")
-                    }
-                    // блок, брошенный сюда, уходит в конец
-                    .dropDestination(for: String.self) { items, _ in
-                        guard let b = items.first else { return false }
-                        moveBlock(b, after: nil, before: nil)
-                        return true
+                    // в конце — такая же кнопка «+», как между блоками
+                    if let last = s.blocks.last {
+                        inserter(after: last.id)
+                            .listRowSeparator(.hidden)
                     }
                 }
                 Section {
@@ -275,7 +268,7 @@ struct SermonEditor: View {
                 }
             }
             .dynamicTypeSize(typeSize)
-            .environment(\.editMode, .constant(editing ? .active : .inactive))
+            .environment(\.defaultMinListRowHeight, 30)
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -284,7 +277,6 @@ struct SermonEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button(editing ? "Готово" : "Порядок") { editing.toggle() }
                     NavigationLink {
                         PulpitView(id: id)
                     } label: {
@@ -414,23 +406,33 @@ private struct TopicPickerSheet: View {
     }
 }
 
-/// Блок можно зажать и перетащить: на другой блок или на кнопку «+» между блоками. В режиме «Порядок» не мешает системным ручкам
+/// Блок можно зажать и перетащить: на другой блок или на кнопку «+» между блоками
 private struct BlockDrag: ViewModifier {
     let id: String
-    let enabled: Bool
     let onDrop: (String) -> Void
 
     func body(content: Content) -> some View {
-        if enabled {
-            content
-                .draggable(id)
-                .dropDestination(for: String.self) { items, _ in
-                    guard let b = items.first, b != id else { return false }
-                    onDrop(b)
-                    return true
-                }
-        } else {
-            content
+        content
+            .draggable(id)
+            .dropDestination(for: String.self) { items, _ in
+                guard let b = items.first, b != id else { return false }
+                onDrop(b)
+                return true
+            }
+    }
+}
+
+/// Значки видов блока: стих — Библия, свой текст — строки, заметка для себя — карандаш (те же, что в меню «+»)
+private enum BlockIcon {
+    static let verse = "book"
+    static let text = "text.alignleft"
+    static let note = "pencil"
+
+    static func of(_ type: String) -> String {
+        switch type {
+        case "verse": verse
+        case "note": note
+        default: text
         }
     }
 }
@@ -442,6 +444,16 @@ private struct BlockRow: View {
     @State private var loaded = false
 
     var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: BlockIcon.of(block.type))
+                .font(.body)
+                .foregroundStyle(block.type == "verse" ? Color.accentColor : (block.type == "note" ? Color.orange : Color.secondary))
+                .frame(width: 22)
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         switch block.type {
         case "verse":
             VStack(alignment: .leading, spacing: 6) {
@@ -463,7 +475,7 @@ private struct BlockRow: View {
         default:
             VStack(alignment: .leading, spacing: 4) {
                 if block.type == "note" {
-                    Label("Заметка для себя (не уходит в «Поделиться»)", systemImage: "note.text")
+                    Text("Заметка для себя (не уходит в «Поделиться»)")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
