@@ -1825,7 +1825,7 @@ struct ChapterText: View {
     private func chapterCache(_ c: Int) -> ChapterCache {
         let favs = favNums(c)
         let comm = expandedComm.filter { $0.hasPrefix("\(c)|") }.sorted()
-        let key = "\(favs.sorted())|\(partKey(c))|\(module.id)|\(book)|\(c)|\(fontSize)|\(lineHeight)|\(fontFamily)|\(fontWeight)|\(showNumbers)|\(showStrongs)|\(verseNumPos)|\(showXrefs)|\(showIllus)|\(theme)|\(store.installed.count)|\(inlineRaw)|\(commentView)|\(commentaryFontSize)|\(comm)|\(onlineTick)|\(continuous)|\(continuousComments)|\(c == chapter && !flashWords.isEmpty ? "\(flashVerse):\(flashWords):\(flashWhole):\(flashStage)" : "")"
+        let key = "\(favs.sorted())|\(partKey(c))|\(marks.wordMarksSignature(book, c))|\(module.id)|\(book)|\(c)|\(fontSize)|\(lineHeight)|\(fontFamily)|\(fontWeight)|\(showNumbers)|\(showStrongs)|\(verseNumPos)|\(showXrefs)|\(showIllus)|\(theme)|\(store.installed.count)|\(inlineRaw)|\(commentView)|\(commentaryFontSize)|\(comm)|\(onlineTick)|\(continuous)|\(continuousComments)|\(c == chapter && !flashWords.isEmpty ? "\(flashVerse):\(flashWords):\(flashWhole):\(flashStage)" : "")"
         if let x = cacheBox.chapters[c], x.key == key { return x }
         let verses = store.verses(module: module.id, book: book, chapter: c)
         let heads = store.headings(module: module.id, book: book, chapter: c)
@@ -2187,6 +2187,15 @@ struct ChapterText: View {
             add("♥ ", [.font: UIFont.systemFont(ofSize: fontSize * 0.62), .foregroundColor: UIColor(Color(hex: 0xd9475e))])
         }
         var wi = 0
+        // слова, выделенные из подстрочника (цветом или жирным): считаем одинаковые слова стиха по порядку
+        let wmarks = marks.wordTextMarks(book, ch, v.num)
+        var wocc: [String: Int] = [:]
+        func wordStyle(_ keys: [String]) -> [K: Any] {
+            guard !wmarks.isEmpty, let st = keys.compactMap({ wmarks[$0] }).first else { return [:] }
+            if st == "bold" { return [.font: uiFont(fontSize, 800)] }
+            if let hl = hlColor(st) { return [.aobPlate: PlateStyle(UIColor(hl.color.opacity(0.5)), radius: 4, inflate: 1)] }
+            return [:]
+        }
         let sel = ch == chapter ? partRange(v.num) : nil
         let fav = favPartRange(ch, v.num)
         // выделенная часть стиха и любимая часть — не подсветка каждого слова, а одна цельная плашка от начала
@@ -2203,6 +2212,7 @@ struct ChapterText: View {
                 // слово с номером Стронга — целиком одна ссылка на окно слова
                 var a = slant
                 a[.aobURL] = URL(string: "aobword:\(v.num),\(ti),-1")!
+                if !wmarks.isEmpty { a.merge(wordStyle(WordKey.keys(t.text, occ: &wocc))) { _, new in new } }
                 let at = out.length
                 add(t.text, a)
                 track(wi, at, out.length)
@@ -2224,6 +2234,7 @@ struct ChapterText: View {
                     }
                     var a = slant
                     a[.aobURL] = URL(string: "aobword:\(v.num),\(ti),\(k)")!
+                    if !wmarks.isEmpty { a.merge(wordStyle(WordKey.keys(ns.substring(with: m.range), occ: &wocc))) { _, new in new } }
                     let at = out.length
                     add(ns.substring(with: m.range), a)
                     track(wi, at, out.length)

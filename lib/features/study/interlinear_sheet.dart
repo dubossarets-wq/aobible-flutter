@@ -464,11 +464,6 @@ class _Cell extends ConsumerWidget {
                     : TextStyle(fontSize: 14.72, fontWeight: FontWeight.w600, color: pal.accent),
               ),
               Text(w.num != null ? (w.num!.startsWith('L') ? w.num! : w.num!.substring(1)) : ' ', style: TextStyle(fontSize: 12.8, color: pal.muted, fontFeatures: const [FontFeature.tabularFigures()])),
-              if (lxx)
-                Text(
-                  w.num == null ? ' ' : (w.num!.startsWith('L') ? 'Колос' : ((int.tryParse(w.num!.substring(1)) ?? 0) > 5624 ? 'STEP Bible' : t('Стронг'))),
-                  style: TextStyle(fontSize: 9.6, color: pal.muted.withValues(alpha: 0.7)),
-                ),
             ]),
           ),
         ),

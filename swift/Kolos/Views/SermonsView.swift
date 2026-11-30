@@ -126,6 +126,31 @@ struct SermonEditor: View {
         version += 1
     }
 
+    /// Куда сейчас тянут блок (подсвечивается кнопка «+» в этом промежутке)
+    @State private var dropGap: String?
+
+    private func gapKey(_ after: String?, _ before: String?) -> String { "\(after ?? "-")|\(before ?? "-")" }
+
+    /// Переносит блок в промежуток: после блока after, перед блоком before; оба пусты — в конец
+    private func moveBlock(_ bid: String, after: String?, before: String?) {
+        guard let sb = binding else { return }
+        var blocks = sb.wrappedValue.blocks
+        guard let from = blocks.firstIndex(where: { $0.id == bid }) else { return }
+        let blk = blocks.remove(at: from)
+        var to = blocks.count
+        if let a = after, let i = blocks.firstIndex(where: { $0.id == a }) {
+            to = i + 1
+        } else if let b = before, let i = blocks.firstIndex(where: { $0.id == b }) {
+            to = i
+        } else if after == nil, before != nil {
+            to = 0
+        }
+        blocks.insert(blk, at: to)
+        guard blocks.map(\.id) != sb.wrappedValue.blocks.map(\.id) else { return }
+        record()
+        withAnimation(.snappy(duration: 0.25)) { sb.wrappedValue.blocks = blocks }
+    }
+
     private func add(_ b: SermonBlock, after: String?, before: String? = nil) {
         record()
         sermons.insert([b], into: id, after: after, before: before)
@@ -137,6 +162,30 @@ struct SermonEditor: View {
         Button { insertAfter = after; insertBefore = before; showAddVerse = true } label: { Label("Стих", systemImage: "book") }
         Button { add(SermonBlock(type: "text", text: ""), after: after, before: before) } label: { Label("Свой текст", systemImage: "text.alignleft") }
         Button { add(SermonBlock(type: "note", text: ""), after: after, before: before) } label: { Label("Заметка для себя", systemImage: "note.text") }
+    }
+
+    /// Кнопка «+» между блоками: линия, значок, линия. Нажатие — меню «Стих / Свой текст / Заметка для себя»
+    private func inserter(after: String?, before: String? = nil) -> some View {
+        Menu {
+            addMenu(after: after, before: before)
+        } label: {
+            let hot = dropGap == gapKey(after, before)
+            HStack(spacing: 10) {
+                Capsule().fill(hot ? Color.accentColor : Color(.separator)).frame(height: hot ? 3 : 1)
+                Image(systemName: hot ? "arrow.down.circle.fill" : "plus.circle.fill").font(.system(size: 22)).foregroundStyle(.tint)
+                Capsule().fill(hot ? Color.accentColor : Color(.separator)).frame(height: hot ? 3 : 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Добавить блок")
+        // сюда можно перетащить блок (зажать и перенести)
+        .dropDestination(for: String.self) { items, _ in
+            guard let b = items.first else { return false }
+            moveBlock(b, after: after, before: before)
+            return true
+        } isTargeted: { dropGap = $0 ? gapKey(after, before) : (dropGap == gapKey(after, before) ? nil : dropGap) }
     }
 
     var body: some View {
@@ -154,21 +203,33 @@ struct SermonEditor: View {
                     ), displayedComponents: .date)
                 }
                 Section("Блоки") {
+                    // кнопка «+» над первым блоком, под каждым блоком и в конце — между любыми блоками можно вставить новый
+                    if !editing, let first = s.blocks.first { inserter(after: nil, before: first.id) }
                     ForEach(s.blocks) { b in
-                        BlockRow(block: b) { updated in
-                            if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
-                                sb.wrappedValue.blocks[i] = updated
+                        VStack(alignment: .leading, spacing: 8) {
+                            BlockRow(block: b) { updated in
+                                if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
+                                    sb.wrappedValue.blocks[i] = updated
+                                }
                             }
+                            .id("\(b.id)-\(version)")
+                            .contextMenu {
+                                Menu {
+                                    addMenu(after: nil, before: b.id)
+                                } label: { Label("Добавить блок выше", systemImage: "arrow.up.circle") }
+                                Menu {
+                                    addMenu(after: b.id)
+                                } label: { Label("Добавить блок ниже", systemImage: "arrow.down.circle") }
+                            }
+                            if !editing, b.id != s.blocks.last?.id { inserter(after: b.id) }
                         }
-                        .id("\(b.id)-\(version)")
-                        .contextMenu {
-                            Menu {
-                                addMenu(after: nil, before: b.id)
-                            } label: { Label("Добавить блок выше", systemImage: "arrow.up.circle") }
-                            Menu {
-                                addMenu(after: b.id)
-                            } label: { Label("Добавить блок ниже", systemImage: "arrow.down.circle") }
-                        }
+                        .modifier(BlockDrag(id: b.id, enabled: !editing) { dragged in
+                            // на сам блок: тянули вниз — встаёт под ним, вверх — над ним
+                            let ids = s.blocks.map(\.id)
+                            let from = ids.firstIndex(of: dragged) ?? 0
+                            let to = ids.firstIndex(of: b.id) ?? 0
+                            if from < to { moveBlock(dragged, after: b.id, before: nil) } else { moveBlock(dragged, after: nil, before: b.id) }
+                        })
                     }
                     .onMove { from, to in sb.wrappedValue.blocks.move(fromOffsets: from, toOffset: to) }
                     .onDelete { sb.wrappedValue.blocks.remove(atOffsets: $0) }
@@ -176,6 +237,12 @@ struct SermonEditor: View {
                         addMenu(after: nil, before: nil)
                     } label: {
                         Label("Добавить блок", systemImage: "plus.circle.fill")
+                    }
+                    // блок, брошенный сюда, уходит в конец
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let b = items.first else { return false }
+                        moveBlock(b, after: nil, before: nil)
+                        return true
                     }
                 }
                 Section {
@@ -242,6 +309,27 @@ struct SermonEditor: View {
             .navigationDestination(item: $copyId) { SermonEditor(id: $0) }
         } else {
             ContentUnavailableView("Проповедь удалена", systemImage: "scroll")
+        }
+    }
+}
+
+/// Блок можно зажать и перетащить: на другой блок или на кнопку «+» между блоками. В режиме «Порядок» не мешает системным ручкам
+private struct BlockDrag: ViewModifier {
+    let id: String
+    let enabled: Bool
+    let onDrop: (String) -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .draggable(id)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let b = items.first, b != id else { return false }
+                    onDrop(b)
+                    return true
+                }
+        } else {
+            content
         }
     }
 }

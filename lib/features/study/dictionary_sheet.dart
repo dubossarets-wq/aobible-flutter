@@ -488,6 +488,8 @@ class StrongEntry extends ConsumerWidget {
       WordStatsBlock(num: num, onOpenRef: onOpenRef, onOpenAll: onOpenAll),
       gap,
       SourceNote([
+        // откуда взято значение (английские источники) — серым под последней плашкой
+        if (entry['src'] != null) '${entry['src']}',
         '${module.name} · ${module.meta['license'] ?? ''}',
         if (sym != null && renderings != null) '${ModuleStore.instance.get(symphonyId)?.name ?? 'Симфония RST+'} · ${ModuleStore.instance.get(symphonyId)?.meta['license'] ?? ''}',
         for (final (m, _) in lex) '${m.name}: ${m.meta['author'] ?? ''}${(m.meta['license'] ?? '') != '' ? ' · ${m.meta['license']}' : ''}',

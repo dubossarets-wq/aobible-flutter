@@ -765,13 +765,35 @@ struct InterlinearSheet: View {
     /// Высота текста стиха — чтобы длинный стих прокручивался внутри карточки, а короткий не оставлял пустоты
     @State private var quoteHeight: CGFloat = 0
 
+    /// Текст стиха; слова, выделенные в подстрочнике, — цветом или жирным
+    private func markedQuote(_ q: String) -> Text {
+        let marked = marks.wordTextMarks(book, c, v)
+        var a = AttributedString(q)
+        a.font = .system(size: 17, design: .serif)
+        guard !marked.isEmpty else { return Text(a) }
+        var occ: [String: Int] = [:]
+        let ns = q as NSString
+        for r in WordKey.ranges(q) {
+            let w = WordKey.norm(ns.substring(with: r))
+            let n = occ[w, default: 0]
+            occ[w] = n + 1
+            guard let st = marked["\(w)#\(n)"], let ar = Range(r, in: a) else { continue }
+            if st == "bold" {
+                a[ar].font = .system(size: 17, weight: .heavy, design: .serif)
+            } else if let hl = hlColor(st) {
+                a[ar].backgroundColor = hl.color.opacity(0.55)
+            }
+        }
+        return Text(a)
+    }
+
     /// Стих с номером на карточке: компактная (длинный стих прокручивается внутри, не отнимая место у слов)
     @ViewBuilder private var quoteCard: some View {
         let q = store.verseText(module: moduleId, book: book, chapter: c, verse: v) ?? ""
         if !q.isEmpty {
             ScrollView(showsIndicators: false) {
                 (Text("\(v) ").font(.system(size: 12, weight: .bold)).foregroundColor(.accentColor).baselineOffset(5)
-                    + Text(q).font(.system(size: 17, design: .serif)))
+                    + markedQuote(q))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { quoteHeight = $0 }
             }
@@ -804,9 +826,11 @@ struct InterlinearSheet: View {
             // еврейский подстрочник — справа налево: первое слово стиха у правого края
             FlowLayout(spacing: 10, rtl: source == .syn && Books.info(book)?.t != "NT") {
                 if source == .vulg {
-                    ForEach(Array(vulgWords(raw).enumerated()), id: \.offset) { _, w in vulgColumn(w) }
+                    let vw = vulgWords(raw)
+                    ForEach(Array(vw.enumerated()), id: \.offset) { i, w in vulgColumn(w, i, vw) }
                 } else if source == .lxx {
-                    ForEach(Array(lxxList(raw).enumerated()), id: \.offset) { _, w in lxxColumn(w) }
+                    let lw = lxxList(raw)
+                    ForEach(Array(lw.enumerated()), id: \.offset) { i, w in lxxColumn(w, i, lw) }
                 } else {
                     let toks = Markup.parse(raw)
                     ForEach(Array(toks.enumerated()), id: \.offset) { i, t in column(t, i, toks) }
@@ -868,28 +892,76 @@ struct InterlinearSheet: View {
 
     /// Колонка слова: четыре строки одной высоты у всех слов — оригинал, чтение, перевод, номер (пустая строка
     /// остаётся пустой, но место держит: перевод у всех слов на одном уровне)
-    private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String, guess: Bool = false, tag: String? = nil) -> some View {
-        VStack(spacing: 2) {
-            Text(top.isEmpty ? " " : top).font(.system(size: 19, design: .serif)).foregroundStyle(.tint)
+    private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String, guess: Bool = false, mark: WordMark? = nil) -> some View {
+        let bold = mark?.style == "bold"
+        let hl = hlColor(mark?.style)
+        return VStack(spacing: 2) {
+            Text(top.isEmpty ? " " : top).font(.system(size: 19, weight: bold ? .bold : .regular, design: .serif)).foregroundStyle(.tint)
             // чтение русскими буквами — у греческого и еврейского; у латинского слова строки нет
             if let reading {
                 Text(reading.isEmpty ? " " : reading).font(.system(size: 13)).italic().foregroundStyle(.secondary)
             }
-            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold))
+            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: bold ? .heavy : .semibold))
             Text(foot.isEmpty ? " " : foot).font(.caption2).foregroundStyle(.secondary)
-            // из какого словаря номер (Септуагинта: Стронг, расширенный Стронг STEP Bible или собственный номер «Колоса»)
-            if let tag { Text(tag.isEmpty ? " " : tag).font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary) }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.quaternarySystemFill))
+            if let hl { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hl.color.opacity(0.5)) }
+            if bold { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.2) }
+        }
     }
 
-    /// Из какого словаря номер слова: до G5624 — словарь Стронга, выше — расширенный Стронг STEP Bible, «L…» — собственный номер
-    private func lxxNumberSource(_ num: String?) -> String {
-        guard let n = num else { return "" }
-        if n.hasPrefix("L") { return "Колос" }
-        return (Int(n.dropFirst()) ?? 0) > 5624 ? "STEP Bible" : String(localized: "Стронг")
+    // MARK: - Меню слова (зажать слово)
+
+    private struct WordInfo {
+        let src: String
+        let index: Int
+        let word: String
+        let gloss: String
+        let strongs: String
+        /// какие слова текста стиха подсвечивать вместе с этим словом
+        let texts: [String]
+    }
+
+    private func markId(_ i: WordInfo) -> String { WordMark.id(book, c, v, i.src, i.index) }
+
+    private func mark(_ i: WordInfo) -> WordMark? { marks.wordMark(markId(i)) }
+
+    private func setMark(_ i: WordInfo, _ style: String?) {
+        let m = marks.wordMark(markId(i)) ?? WordMark(id: markId(i), book: book, chapter: c, verse: v, src: i.src, index: i.index,
+                                                       word: i.word, gloss: i.gloss, style: "bold", texts: i.texts)
+        marks.setWordMark(m, style: style)
+    }
+
+    /// Меню по долгому нажатию на слово: копировать, выделить (цветом или жирным — и в подстрочнике, и в тексте стиха),
+    /// добавить в заметки (раздел «Слова»)
+    private func wordMenu<V: View>(_ view: V, _ i: WordInfo) -> some View {
+        let current = mark(i)
+        return view.contextMenu {
+            Button {
+                var t = i.word
+                if !i.gloss.isEmpty { t += " — " + i.gloss }
+                if !i.strongs.isEmpty { t += " (" + i.strongs + ")" }
+                UIPasteboard.general.string = t
+                flash(String(localized: "Слово скопировано"))
+            } label: { Label("Копировать", systemImage: "doc.on.doc") }
+            Menu {
+                ForEach(hlColors) { col in
+                    Button { setMark(i, col.id) } label: { Label(marks.colorName(col), systemImage: current?.style == col.id ? "checkmark.circle.fill" : "circle.fill") }
+                        .tint(col.color)
+                }
+                Button { setMark(i, "bold") } label: { Label("Жирным", systemImage: current?.style == "bold" ? "checkmark" : "bold") }
+                if current != nil {
+                    Button("Убрать выделение", role: .destructive) { setMark(i, nil) }
+                }
+            } label: { Label("Выделить", systemImage: "highlighter") }
+            Button {
+                marks.addWordNote(WordNote(book: book, chapter: c, verse: v, word: i.word, gloss: i.gloss, strongs: i.strongs, src: i.src))
+                flash(String(localized: "Слово добавлено в заметки — раздел «Слова»"))
+            } label: { Label("В заметки", systemImage: "note.text.badge.plus") }
+        }
     }
 
     private func lxxList(_ raw: String) -> [LxxWord] {
@@ -902,8 +974,12 @@ struct InterlinearSheet: View {
     }
 
     /// Септуагинта: греческое слово, чтение, значение по словарю (бледное) и номер Стронга; нажатие — статья словаря
-    private func lxxColumn(_ w: LxxWord) -> some View {
-        cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true, tag: lxxNumberSource(w.num))
+    private func lxxColumn(_ w: LxxWord, _ index: Int, _ all: [LxxWord]) -> some View {
+        var occ: [String: Int] = [:]
+        for p in all[..<index] { _ = WordKey.keys(p.text, occ: &occ) }
+        let info = WordInfo(src: Source.lxx.rawValue, index: index, word: w.text, gloss: w.gloss, strongs: w.strongs.joined(separator: " "),
+                            texts: WordKey.keys(w.text, occ: &occ))
+        return wordMenu(cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true, mark: mark(info)), info)
             .onTapGesture {
                 guard let n = w.strongs.first else { return }
                 req.openedAt = Date()
@@ -913,8 +989,12 @@ struct InterlinearSheet: View {
     }
 
     /// Вульгата — в том же виде, что Винокуров: слово, значение по словарю, начальная форма
-    private func vulgColumn(_ w: VulgWord) -> some View {
-        cell(w.form, nil, w.gloss, w.lemma.isEmpty ? w.form.lowercased() : w.lemma)
+    private func vulgColumn(_ w: VulgWord, _ index: Int, _ all: [VulgWord]) -> some View {
+        var occ: [String: Int] = [:]
+        for p in all[..<index] { _ = WordKey.keys(p.form, occ: &occ) }
+        let foot = w.lemma.isEmpty ? w.form.lowercased() : w.lemma
+        let info = WordInfo(src: Source.vulg.rawValue, index: index, word: w.form, gloss: w.gloss, strongs: "", texts: WordKey.keys(w.form, occ: &occ))
+        return wordMenu(cell(w.form, nil, w.gloss, foot, mark: mark(info)), info)
     }
 
     @ViewBuilder
@@ -925,7 +1005,15 @@ struct InterlinearSheet: View {
         if tagged || words.rangeOfCharacter(from: .letters) != nil {
             // слово без оригинала (в синодальном: «я», «был», «, то») — такая же по высоте колонка, только пустая сверху
             // и снизу: слово стоит там же, где перевод у остальных
-            cell(t.orig ?? "", t.orig.map { Translit.of($0) } ?? "", words == "·" ? "" : words, t.strongs.joined(separator: " "))
+            let strongs = t.strongs.joined(separator: " ")
+            let shown = words == "·" ? "" : words
+            let info: WordInfo = {
+                var occ: [String: Int] = [:]
+                for p in toks[..<index] { _ = WordKey.keys(p.text, occ: &occ) }
+                return WordInfo(src: source.rawValue, index: index, word: t.orig ?? shown, gloss: t.orig == nil ? "" : shown, strongs: strongs,
+                                texts: WordKey.keys(t.text, occ: &occ))
+            }()
+            wordMenu(cell(t.orig ?? "", t.orig.map { Translit.of($0) } ?? "", shown, strongs, mark: mark(info)), info)
                 .onTapGesture {
                     guard !t.strongs.isEmpty else { return }
                     // слово оригинала и его разбор — в статье Стронга видно, какой именно формой слово стоит в этом стихе

@@ -391,6 +391,15 @@ struct StrongEntryView: View {
                 }
             }
             WordStatsBlock(num: num, onOpenRef: onOpenRef, onOpenAll: onOpenAll)
+            // откуда взято значение (английские источники) — мелким серым под последней плашкой
+            if let src = str("src") {
+                Text(src)
+                    .font(.system(size: 13))
+                    .foregroundStyle(pal.muted)
+                    .lineSpacing(3)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 

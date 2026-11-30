@@ -20,6 +20,8 @@ struct BookmarksView: View {
 
     @State private var tab = Tab.bookmarks
     @State private var noteQuery = ""
+    /// Заметки: 0 — к стихам, 1 — к словам (из подстрочника)
+    @State private var noteSection = 0
     @State private var colorFilter = "all"
     @State private var openCollection: String?
     @State private var undo: (text: String, run: () -> Void)?
@@ -54,7 +56,7 @@ struct BookmarksView: View {
         switch t {
         case .bookmarks: return marks.data.bookmarks.count
         case .favorites: return marks.data.favorites.count
-        case .notes: return marks.data.notes.count
+        case .notes: return marks.data.notes.count + marks.data.wordNotes.count
         case .highlights: return marks.data.highlights.count
         case .collections: return marks.data.collections.count
         case .history: return panes.panes.first?.history.count ?? 0
@@ -266,6 +268,42 @@ struct BookmarksView: View {
     }
 
     @ViewBuilder private var notesList: some View {
+        // два раздела: заметки к стихам (и частям стиха) и заметки к отдельным словам
+        Section {
+            CapsuleSwitcher(options: [(0, String(localized: "Стихи") + " · \(marks.data.notes.count)"),
+                                      (1, String(localized: "Слова") + " · \(marks.data.wordNotes.count)")], selection: $noteSection)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+        if noteSection == 1 { wordNotesList } else { verseNotesList }
+    }
+
+    @ViewBuilder private var wordNotesList: some View {
+        let all = marks.data.wordNotes
+        if all.isEmpty {
+            empty("textformat.abc", "Слов в заметках пока нет", "Зажмите слово в подстрочнике и выберите «В заметки».")
+        } else {
+            let q = fold(noteQuery.trimmingCharacters(in: .whitespaces))
+            let list = q.isEmpty ? all : all.filter { fold($0.word + " " + $0.gloss + " " + $0.strongs + " " + name($0.book, $0.chapter, $0.verse)).contains(q) }
+            Section {
+                ForEach(list) { n in
+                    row(title: n.word + (n.gloss.isEmpty ? "" : " — " + n.gloss), icon: "textformat.abc", meta: date(n.at),
+                        sub: name(n.book, n.chapter, n.verse) + (n.strongs.isEmpty ? "" : " · " + n.strongs)) {
+                        openVerse(n.book, n.chapter, n.verse)
+                    }
+                    .swipeActions {
+                        Button("Удалить", role: .destructive) {
+                            if let (e, i) = marks.removeWordNote(n.id) {
+                                offer(String(localized: "Слово удалено")) { marks.restoreWordNote(e, at: i) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var verseNotesList: some View {
         let all = sortedNotes
         if all.isEmpty {
             empty("note.text", "Заметок пока нет", "Зажмите стих и нажмите «Заметка».")

@@ -21,6 +21,65 @@ func hlColor(_ id: String?) -> HlColor? {
     hlColors.first { $0.id == id }
 }
 
+/// Слова в тексте стиха: ключ «слово#n» — n-е по счёту такое слово в стихе (одно и то же слово может стоять несколько раз)
+enum WordKey {
+    private static let re = try! NSRegularExpression(pattern: "[\\p{L}\\p{M}]+(?:[-’'][\\p{L}\\p{M}]+)*")
+
+    static func norm(_ w: String) -> String { w.lowercased() }
+
+    /// Места слов в строке
+    static func ranges(_ s: String) -> [NSRange] {
+        re.matches(in: s, range: NSRange(location: 0, length: (s as NSString).length)).map(\.range)
+    }
+
+    /// Слова строки в порядке следования
+    static func words(_ s: String) -> [String] {
+        let ns = s as NSString
+        return ranges(s).map { norm(ns.substring(with: $0)) }
+    }
+
+    /// Ключи слов строки; occ — сколько раз такие слова уже встретились раньше в стихе (изменяется)
+    static func keys(_ s: String, occ: inout [String: Int]) -> [String] {
+        words(s).map { w in
+            let n = occ[w, default: 0]
+            occ[w] = n + 1
+            return "\(w)#\(n)"
+        }
+    }
+}
+
+/// Слово подстрочника, выделенное цветом или жирным. Выделяется и в окне подстрочника, и в тексте стиха
+struct WordMark: Codable, Hashable, Identifiable {
+    var id: String          // «книга.глава.стих|источник|номер слова»
+    var book: String
+    var chapter: Int
+    var verse: Int
+    var src: String         // вкладка подстрочника: vin, syn, lxx, vulg
+    var index: Int
+    var word: String        // слово оригинала
+    var gloss: String       // перевод / значение
+    var style: String       // номер цвета (как у стихов) или «bold»
+    var texts: [String] = [] // какие слова текста стиха подсвечены (ключи «слово#n»)
+    var at: Double = Date().timeIntervalSince1970 * 1000
+
+    static func id(_ book: String, _ chapter: Int, _ verse: Int, _ src: String, _ index: Int) -> String {
+        "\(book).\(chapter).\(verse)|\(src)|\(index)"
+    }
+}
+
+/// Слово в заметках (раздел «Слова»)
+struct WordNote: Codable, Hashable, Identifiable {
+    var id: String = UUID().uuidString
+    var book: String
+    var chapter: Int
+    var verse: Int
+    var word: String
+    var gloss: String
+    var strongs: String = ""
+    var src: String = ""
+    var at: Double = Date().timeIntervalSince1970 * 1000
+}
+
 /// Часть стиха: номера слов от и до
 struct Part: Codable, Hashable {
     var from: Int
@@ -110,6 +169,8 @@ struct MarksData: Codable {
     var highlights: [String: String] = [:]
     var highlightLabels: [String: String] = [:]
     var collections: [VerseCollection] = []
+    var wordMarks: [String: WordMark] = [:]
+    var wordNotes: [WordNote] = []
 
     init() {}
 
@@ -121,6 +182,8 @@ struct MarksData: Codable {
         highlights = (try? c.decodeIfPresent([String: String].self, forKey: .highlights)) ?? [:]
         highlightLabels = (try? c.decodeIfPresent([String: String].self, forKey: .highlightLabels)) ?? [:]
         collections = (try? c.decodeIfPresent([VerseCollection].self, forKey: .collections)) ?? []
+        wordMarks = (try? c.decodeIfPresent([String: WordMark].self, forKey: .wordMarks)) ?? [:]
+        wordNotes = (try? c.decodeIfPresent([WordNote].self, forKey: .wordNotes)) ?? []
     }
 }
 
@@ -138,9 +201,18 @@ final class MarksStore: ObservableObject {
     private var bookmarkKeys: Set<String> = []
     private var favoriteKeys: Set<String> = []
 
+    /// Выделенные слова по стихам: «книга.глава.стих» -> ключ слова текста -> стиль
+    private var wordTextIndex: [String: [String: String]] = [:]
+
     private func reindex() {
         bookmarkKeys = Set(data.bookmarks.map { Self.key($0.book, $0.chapter, $0.verse) })
         favoriteKeys = Set(data.favorites.map(\.id))
+        var idx: [String: [String: String]] = [:]
+        for m in data.wordMarks.values {
+            let k = Self.key(m.book, m.chapter, m.verse)
+            for t in m.texts { idx[k, default: [:]][t] = m.style }
+        }
+        wordTextIndex = idx
     }
 
     init() {
@@ -183,6 +255,57 @@ final class MarksStore: ObservableObject {
         for k in keys {
             if let c = color { data.highlights[k] = c } else { data.highlights.removeValue(forKey: k) }
         }
+        save()
+    }
+
+    // MARK: - Выделенные слова
+
+    func wordMark(_ id: String) -> WordMark? {
+        data.wordMarks[id]
+    }
+
+    /// Выделить слово (style — номер цвета или «bold»); nil — снять выделение
+    func setWordMark(_ m: WordMark, style: String?) {
+        if let style {
+            var x = m
+            x.style = style
+            data.wordMarks[m.id] = x
+        } else {
+            data.wordMarks.removeValue(forKey: m.id)
+        }
+        save()
+    }
+
+    /// Слова текста стиха, выделенные из подстрочника: ключ «слово#n» -> номер цвета или «bold»
+    func wordTextMarks(_ book: String, _ chapter: Int, _ verse: Int) -> [String: String] {
+        wordTextIndex[Self.key(book, chapter, verse)] ?? [:]
+    }
+
+    /// Признак для перестройки текста главы, когда слова выделили или сняли
+    func wordMarksSignature(_ book: String, _ chapter: Int) -> String {
+        let p = "\(book).\(chapter)."
+        return data.wordMarks.values.filter { $0.id.hasPrefix(p) && !$0.texts.isEmpty }.map { "\($0.id)\($0.style)" }.sorted().joined(separator: ",")
+    }
+
+    // MARK: - Слова в заметках
+
+    func addWordNote(_ n: WordNote) {
+        // то же слово того же места второй раз не добавляем
+        guard !data.wordNotes.contains(where: { $0.book == n.book && $0.chapter == n.chapter && $0.verse == n.verse && $0.word == n.word && $0.src == n.src }) else { return }
+        data.wordNotes.insert(n, at: 0)
+        save()
+    }
+
+    func removeWordNote(_ id: String) -> (WordNote, Int)? {
+        guard let i = data.wordNotes.firstIndex(where: { $0.id == id }) else { return nil }
+        let n = data.wordNotes.remove(at: i)
+        save()
+        return (n, i)
+    }
+
+    func restoreWordNote(_ n: WordNote, at i: Int) {
+        guard !data.wordNotes.contains(where: { $0.id == n.id }) else { return }
+        data.wordNotes.insert(n, at: min(i, data.wordNotes.count))
         save()
     }
 
