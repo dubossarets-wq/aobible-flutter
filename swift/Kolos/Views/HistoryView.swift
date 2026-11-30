@@ -96,6 +96,13 @@ struct HistoryList: View {
         e.verse > 0 ? "\(bookName(e.book)) \(e.chapter):\(e.verse)" : "\(bookName(e.book)) \(e.chapter)"
     }
 
+    /// Перевод, в котором откроется место: где читали (если он ещё установлен), у старых записей — перевод окна
+    private func moduleName(_ e: HistoryEntry) -> String? {
+        if let m = e.moduleId, let mod = store.module(m) { return mod.name }
+        let id = panes.activePaneID.flatMap { a in panes.panes.first { $0.id == a } }?.moduleId ?? panes.primaryModule
+        return store.module(id)?.name
+    }
+
     /// Начало стиха под местом. Перевод — тот, где читали; нет его или в нём нет книги (Молитва Манассии
     /// в RST+) — основной, затем любой установленный с этой книгой. Стиха с таким номером нет
     /// (номер остался от прошлой книги: «2 Цар 4:17») — первый стих главы
@@ -205,17 +212,25 @@ struct HistoryList: View {
             log.record(e.book, e.chapter, e.verse, module: e.moduleId, fresh: true)
             openVerse(e.book, e.chapter, e.verse)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title(e)).foregroundStyle(.primary)
-                    if let t = preview(e) {
-                        Text(t).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title(e)).foregroundStyle(.primary).lineLimit(1)
+                    // перевод — маленькой плашкой, как номер Стронга у слов в заметках
+                    if let m = moduleName(e) {
+                        Text(m)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(.tertiarySystemFill), in: Capsule())
                     }
+                    Spacer(minLength: 8)
+                    Text(time(e.time)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 8)
-                // перевод (если он ещё установлен) и время
-                Text([e.moduleId.flatMap { store.module($0)?.name }, time(e.time)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                if let t = preview(e) {
+                    Text(t).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             .contentShape(Rectangle())
         }

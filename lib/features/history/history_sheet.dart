@@ -83,6 +83,16 @@ class _HistorySheetState extends ConsumerState<HistorySheet> {
 
   String _title(HistoryEntry e) => e.verse > 0 ? Books.instance.formatRef(e.book, e.chapter, e.verse, full: true) : '${Books.instance.meta(e.book).name} ${e.chapter}';
 
+  /// Перевод, в котором откроется место: где читали (если он ещё установлен), у старых записей — перевод окна
+  String? _moduleName(HistoryEntry e) {
+    final m = e.module;
+    if (m != null) {
+      final x = ModuleStore.instance.get(m);
+      if (x != null) return x.name;
+    }
+    return ModuleStore.instance.get(ref.read(panesProvider)[_paneIndex].moduleId)?.name;
+  }
+
   /// Начало стиха под местом: из перевода, где читали; нет его или в нём нет книги (Молитва Манассии в RST+) —
   /// из перевода окна, затем любого установленного; стиха с таким номером нет — первый стих главы
   String? _preview(HistoryEntry e) {
@@ -264,7 +274,18 @@ class _HistorySheetState extends ConsumerState<HistorySheet> {
                             id: 'h${e.start}|${e.book}|${e.chapter}',
                             first: first,
                             last: last,
-                            title: Text(_title(e), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            // перевод — маленькой плашкой рядом с местом (как номер Стронга у слов в заметках)
+                            title: Row(children: [
+                              Flexible(child: Text(_title(e), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              if (_moduleName(e) case final m?) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: pal.line, borderRadius: BorderRadius.circular(99)),
+                                  child: Text(m, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: pal.muted, height: 1.2)),
+                                ),
+                              ],
+                            ]),
                             meta: '${two(d.hour)}:${two(d.minute)}',
                             metaRight: true,
                             text: _preview(e),
