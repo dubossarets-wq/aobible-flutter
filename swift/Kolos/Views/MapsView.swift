@@ -964,7 +964,14 @@ struct InterlinearSheet: View {
     /// добавить в заметки (раздел «Слова»)
     private func wordMenu<V: View>(_ view: V, _ i: WordInfo) -> some View {
         let current = mark(i)
-        return view.contextMenu {
+        return view
+        // слово выделили в прежней версии (без номера Стронга и пары в синодальном стихе) — дополняем пометку,
+        // как только слово показалось в подстрочнике: выделять заново не нужно
+        .onAppear {
+            guard let m = current, m.texts != i.texts || (m.strongKeys ?? []) != i.strongKeys else { return }
+            DispatchQueue.main.async { setMark(i, m.style) }
+        }
+        .contextMenu {
             Button {
                 var t = i.word
                 if !i.gloss.isEmpty { t += " — " + i.gloss }
@@ -1003,8 +1010,11 @@ struct InterlinearSheet: View {
     private func lxxColumn(_ w: LxxWord, _ index: Int, _ all: [LxxWord]) -> some View {
         var occ: [String: Int] = [:]
         for p in all[..<index] { _ = WordKey.keys(p.text, occ: &occ) }
+        // в тексте чтения подсвечиваются греческое слово (текст Септуагинты) и то слово синодального стиха,
+        // которое стоит за ним («Бог» под θεὸς) — номера Стронга у Септуагинты греческие, а в RST+ Ветхого Завета еврейские
         let info = WordInfo(src: Source.lxx.rawValue, index: index, word: w.text, gloss: w.gloss, strongs: w.strongs.joined(separator: " "),
-                            texts: WordKey.keys(w.text, occ: &occ), strongKeys: WordKey.strongKeys(all.map(\.strongs))[index])
+                            texts: WordKey.keys(w.text, occ: &occ) + (w.synKey.map { [$0] } ?? []),
+                            strongKeys: WordKey.strongKeys(all.map(\.strongs))[index])
         return wordMenu(cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true, mark: mark(info)), info)
             .onTapGesture {
                 guard let n = w.strongs.first else { return }
@@ -1017,9 +1027,16 @@ struct InterlinearSheet: View {
     /// Вульгата — в том же виде, что Винокуров: слово, значение по словарю, начальная форма
     private func vulgColumn(_ w: VulgWord, _ index: Int, _ all: [VulgWord]) -> some View {
         var occ: [String: Int] = [:]
-        for p in all[..<index] { _ = WordKey.keys(p.form, occ: &occ) }
+        var occG: [String: Int] = [:]
+        for p in all[..<index] {
+            _ = WordKey.keys(p.form, occ: &occ)
+            _ = WordKey.keys(p.gloss, occ: &occG)
+        }
         let foot = w.lemma.isEmpty ? w.form.lowercased() : w.lemma
-        let info = WordInfo(src: Source.vulg.rawValue, index: index, word: w.form, gloss: w.gloss, strongs: "", texts: WordKey.keys(w.form, occ: &occ))
+        // латинское слово (в тексте Вульгаты) и его значение — оно подобрано по словам синодального стиха,
+        // так в русском тексте подсвечивается то же слово («Бог» под Deus)
+        let info = WordInfo(src: Source.vulg.rawValue, index: index, word: w.form, gloss: w.gloss, strongs: "",
+                            texts: WordKey.keys(w.form, occ: &occ) + WordKey.keys(w.gloss, occ: &occG))
         return wordMenu(cell(w.form, nil, w.gloss, foot, mark: mark(info)), info)
     }
 

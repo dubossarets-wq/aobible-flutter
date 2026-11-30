@@ -371,7 +371,7 @@ final class MarksStore: ObservableObject {
     /// Признак для перестройки текста главы, когда слова выделили или сняли
     func wordMarksSignature(_ book: String, _ chapter: Int) -> String {
         let p = "\(book).\(chapter)."
-        return data.wordMarks.values.filter { $0.id.hasPrefix(p) && !($0.texts.isEmpty && ($0.strongKeys ?? []).isEmpty) }.map { "\($0.id)\($0.style)\(($0.strongKeys ?? []).joined())" }.sorted().joined(separator: ",")
+        return data.wordMarks.values.filter { $0.id.hasPrefix(p) && !($0.texts.isEmpty && ($0.strongKeys ?? []).isEmpty) }.map { "\($0.id)\($0.style)\($0.texts.joined())\(($0.strongKeys ?? []).joined())" }.sorted().joined(separator: ",")
     }
 
     // MARK: - Слова в заметках

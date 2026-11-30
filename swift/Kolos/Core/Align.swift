@@ -201,6 +201,9 @@ struct LxxWord {
     let num: String?
     let strongs: [String]
     var gloss: String
+    /// Слово синодального стиха, которое стоит за этим словом Септуагинты («бог#1» — второе «Бог» в стихе):
+    /// по нему выделенное в подстрочнике слово подсвечивается в тексте чтения. nil — пары в синодальном стихе нет
+    var synKey: String? = nil
 }
 
 extension Align {
@@ -319,6 +322,17 @@ extension Align {
             let def = dict.flatMap { store.dictEntry(module: $0, key: num)?["definition"] as? String } ?? ""
             let start = def.split(whereSeparator: { ",;(".contains($0) }).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
             words[i].gloss = first ?? start
+        }
+        // ключи слов синодального стиха так же, как их считает текст чтения: «слово#n» — n-е такое слово в стихе
+        var occ: [String: Int] = [:]
+        let synKeys = syn.map { w -> String in
+            let k = WordKey.norm(w.text)
+            let n = occ[k, default: 0]
+            occ[k] = n + 1
+            return "\(k)#\(n)"
+        }
+        for i in words.indices {
+            if let si = matched[i], si < synKeys.count { words[i].synKey = synKeys[si] }
         }
         return words
     }
