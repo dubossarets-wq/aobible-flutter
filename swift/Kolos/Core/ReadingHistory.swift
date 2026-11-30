@@ -10,6 +10,8 @@ struct HistoryEntry: Codable, Identifiable, Hashable {
     var start: Date
     /// Когда был там последний раз (прокрутка внутри главы продлевает запись)
     var time: Date
+    /// Перевод, в котором читал: из истории место открывается в нём (у старых записей нет)
+    var moduleId: String? = nil
 }
 
 /// История всех мест, где человек читал, с датой и временем (файл «history.json»). Каждая открытая глава — запись;
@@ -46,23 +48,24 @@ final class ReadingHistory: ObservableObject {
         }
     }
 
-    /// Человек сейчас в этом месте
-    func record(_ book: String, _ chapter: Int, _ verse: Int) {
+    /// Человек сейчас в этом месте. fresh — открыли из самой истории: новая запись наверху, прежние остаются на своих местах
+    func record(_ book: String, _ chapter: Int, _ verse: Int, module: String? = nil, fresh: Bool = false) {
         let now = Date()
-        // та же глава недавно — продлить ту запись и поднять её наверх
+        // та же глава недавно (в том же переводе) — продлить ту запись и поднять её наверх
         var k = items.count - 1
-        while k >= 0, now.timeIntervalSince(items[k].time) < merge {
-            if items[k].book == book, items[k].chapter == chapter {
+        while !fresh, k >= 0, now.timeIntervalSince(items[k].time) < merge {
+            if items[k].book == book, items[k].chapter == chapter, module == nil || items[k].moduleId == nil || items[k].moduleId == module {
                 var e = items.remove(at: k)
                 if verse > 0 { e.verse = verse }
                 e.time = now
+                if let module { e.moduleId = module }
                 items.append(e)
                 scheduleSave()
                 return
             }
             k -= 1
         }
-        items.append(HistoryEntry(book: book, chapter: chapter, verse: verse, start: now, time: now))
+        items.append(HistoryEntry(book: book, chapter: chapter, verse: verse, start: now, time: now, moduleId: module))
         if items.count > limit { items.removeFirst(items.count - limit) }
         scheduleSave()
     }

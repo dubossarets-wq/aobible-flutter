@@ -156,24 +156,25 @@ final class PanesStore: ObservableObject {
         // место для истории и сохранения — когда прокрутка остановилась (раз в секунду), а не на каждом стихе: при быстрой
         // прокрутке это были десятки записей и перестроек в секунду
         let book = panes[i].book
+        let mod = panes[i].moduleId
         liveTask?.cancel()
-        pendingRecord = (book, c, verse)
+        pendingRecord = (book, c, verse, mod)
         liveTask = Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled else { return }
             pendingRecord = nil
-            if verse > 0 { log.record(book, c, verse) }
+            if verse > 0 { log.record(book, c, verse, module: mod) }
             save()
         }
     }
 
     /// Место, ещё не записанное из-за паузы в секунду
-    private var pendingRecord: (String, Int, Int)?
+    private var pendingRecord: (String, Int, Int, String)?
 
     /// Приложение уходит с экрана: не ждём паузу — место чтения и история пишутся сразу (iOS может выгрузить приложение)
     func flush() {
         liveTask?.cancel()
-        if let r = pendingRecord, r.2 > 0 { log.record(r.0, r.1, r.2) }
+        if let r = pendingRecord, r.2 > 0 { log.record(r.0, r.1, r.2, module: r.3) }
         pendingRecord = nil
         save()
     }
@@ -411,7 +412,7 @@ final class PanesStore: ObservableObject {
         panes[i].verse = verse
         live.verse[id] = nil
         live.chapter[id] = nil
-        log.record(book, chapter, verse)
+        log.record(book, chapter, verse, module: panes[i].moduleId)
         if record {
             var h = Array(panes[i].history.prefix(panes[i].hIndex + 1))
             // запись, с которой уходим, — там, где человек был; у нового окна история начинается с места, где оно появилось
@@ -507,7 +508,7 @@ final class PanesStore: ObservableObject {
         panes[i].book = p.book
         panes[i].chapter = p.chapter
         panes[i].verse = p.verse
-        log.record(p.book, p.chapter, p.verse)
+        log.record(p.book, p.chapter, p.verse, module: panes[i].moduleId)
         save()
     }
 
@@ -525,7 +526,7 @@ final class PanesStore: ObservableObject {
         panes[i].book = p.book
         panes[i].chapter = p.chapter
         panes[i].verse = p.verse
-        log.record(p.book, p.chapter, p.verse)
+        log.record(p.book, p.chapter, p.verse, module: panes[i].moduleId)
         save()
     }
 

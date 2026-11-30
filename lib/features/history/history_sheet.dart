@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/bible.dart' show verseAt;
 import '../../core/books.dart';
 import '../../core/i18n.dart';
+import '../../core/modules.dart' show ModuleStore;
 import '../../core/panes.dart';
 import '../../core/reading_history.dart';
 import '../../ui/ios_style.dart';
@@ -92,7 +93,12 @@ class _HistorySheetState extends ConsumerState<HistorySheet> {
   }
 
   void _open(HistoryEntry e) {
-    ref.read(panesProvider.notifier).navigate(_paneIndex, e.ref);
+    final panes = ref.read(panesProvider.notifier);
+    // в том переводе, где читали (если он ещё установлен); место встаёт новой записью наверх, прежние остаются
+    final m = e.module;
+    if (m != null && ModuleStore.instance.get(m) != null && ref.read(panesProvider)[_paneIndex].moduleId != m) panes.setModule(_paneIndex, m);
+    ReadingHistory.instance.record(e.ref, module: m, fresh: true);
+    panes.navigate(_paneIndex, e.ref);
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 

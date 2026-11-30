@@ -12,19 +12,20 @@ import 'books.dart';
 import 'settings.dart' show prefs;
 
 class HistoryEntry {
-  HistoryEntry({required this.book, required this.chapter, required this.verse, required this.start, required this.time});
+  HistoryEntry({required this.book, required this.chapter, required this.verse, required this.start, required this.time, this.module});
   final String book;
   final int chapter;
   int verse;
   final int start; // мс
   int time; // мс
+  String? module; // перевод, в котором читали: из истории место открывается в нём (у старых записей нет)
 
   VerseRef get ref => VerseRef(book, chapter, verse < 1 ? 1 : verse);
-  Map<String, Object> toJson() => {'b': book, 'c': chapter, 'v': verse, 's': start, 't': time};
+  Map<String, Object> toJson() => {'b': book, 'c': chapter, 'v': verse, 's': start, 't': time, 'm': ?module};
   static HistoryEntry? fromJson(Object? x) {
     if (x is! Map || x['b'] is! String || x['c'] is! num || x['t'] is! num) return null;
     final t = (x['t'] as num).toInt();
-    return HistoryEntry(book: x['b'] as String, chapter: (x['c'] as num).toInt(), verse: ((x['v'] as num?) ?? 0).toInt(), start: ((x['s'] as num?) ?? t).toInt(), time: t);
+    return HistoryEntry(book: x['b'] as String, chapter: (x['c'] as num).toInt(), verse: ((x['v'] as num?) ?? 0).toInt(), start: ((x['s'] as num?) ?? t).toInt(), time: t, module: x['m'] as String?);
   }
 }
 
@@ -52,21 +53,22 @@ class ReadingHistory extends ChangeNotifier {
     }
   }
 
-  /// Человек сейчас в этом месте
-  void record(VerseRef at) {
+  /// Человек сейчас в этом месте. fresh — открыли из самой истории: новая запись наверху, прежние остаются на местах
+  void record(VerseRef at, {String? module, bool fresh = false}) {
     final list = items;
     final now = DateTime.now().millisecondsSinceEpoch;
-    for (var k = list.length - 1; k >= 0 && now - list[k].time < _merge; k--) {
+    for (var k = list.length - 1; !fresh && k >= 0 && now - list[k].time < _merge; k--) {
       final e = list[k];
-      if (e.book == at.book && e.chapter == at.chapter) {
+      if (e.book == at.book && e.chapter == at.chapter && (module == null || e.module == null || e.module == module)) {
         if (at.verse > 0) e.verse = at.verse;
         e.time = now;
+        if (module != null) e.module = module;
         if (k != list.length - 1) list.add(list.removeAt(k));
         _changed();
         return;
       }
     }
-    list.add(HistoryEntry(book: at.book, chapter: at.chapter, verse: at.verse, start: now, time: now));
+    list.add(HistoryEntry(book: at.book, chapter: at.chapter, verse: at.verse, start: now, time: now, module: module));
     if (list.length > _limit) list.removeRange(0, list.length - _limit);
     _changed();
   }

@@ -274,9 +274,15 @@ struct InterlinearBar: View {
 
     var body: some View {
         HStack(spacing: compact ? 6 : 8) {
-            part("Перевод", $gloss)
-            part("Оригинал", $orig)
-            part(third, $strong)
+            // три стеклянные плашки — одним контейнером: система рисует стекло за один проход (рекомендация Apple),
+            // при прокрутке текста под панелью меньше работы на кадр
+            GlassEffectContainer(spacing: compact ? 6 : 8) {
+                HStack(spacing: compact ? 6 : 8) {
+                    part("Перевод", $gloss)
+                    part("Оригинал", $orig)
+                    part(third, $strong)
+                }
+            }
             Spacer(minLength: 4)
             // место кнопки «свернуть»; сама кнопка общая с шапкой (PaneView.ilToggle) — она переезжает и меняет иконку
             Color.clear.frame(width: compact ? 30 : 40, height: compact ? 30 : 40)

@@ -73,7 +73,7 @@ struct BookmarksView: View {
         case .notes: return marks.data.notes.count + marks.data.wordNotes.count
         case .highlights: return marks.data.highlights.count
         case .collections: return marks.data.collections.count
-        case .history: return panes.panes.first?.history.count ?? 0
+        case .history: return panes.log.items.count
         }
     }
 
@@ -104,25 +104,41 @@ struct BookmarksView: View {
     private var content: some View {
         Group {
             VStack(spacing: 0) {
-                tabs
-                List {
-                    switch tab {
-                    case .bookmarks: bookmarksList
-                    case .favorites: favoritesList
-                    case .notes: notesList
-                    case .highlights: highlightsList
-                    case .collections: collectionsList
-                    case .history: historyList
-                    }
+                // в «Заметках» — сразу под заголовком переключатель «Стихи / Слова»
+                if tab == .notes {
+                    CapsuleSwitcher(options: [(0, countTitle("Стихи", marks.data.notes.count)),
+                                              (1, countTitle("Слова", marks.data.wordNotes.count))], selection: $noteSection)
+                        .padding(.horizontal, Chrome.barInset)
+                        .padding(.top, 6)
+                        .padding(.bottom, 2)
                 }
-                .listStyle(.insetGrouped)
-                .bottomSearch($noteQuery, prompt: "Поиск по заметкам", isOn: tab == .notes && sortedNotes.count > 3)
+                if tab == .history {
+                    // вся история чтения — по дням, со временем и переводом, выбор «Всё / День / Месяц» (как «Ещё» → «История»)
+                    HistoryList(log: panes.log, embedded: true)
+                } else {
+                    List {
+                        switch tab {
+                        case .bookmarks: bookmarksList
+                        case .favorites: favoritesList
+                        case .notes: notesList
+                        case .highlights: highlightsList
+                        case .collections: collectionsList
+                        case .history: EmptyView()
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                    .bottomSearch($noteQuery, prompt: "Поиск по заметкам", isOn: tab == .notes && sortedNotes.count > 3)
+                }
             }
             // фон как у списка — строка выбора раздела выглядит так же, как строки настроек, и в светлой теме
             .background(Color(.systemGroupedBackground))
             .background(StudySheets(req: req) { b, c, v in openVerse(b, c, v) })
             .navigationTitle("Закладки и заметки")
             .navigationBarTitleDisplayMode(.inline)
+            // заголовок — это и выбор раздела: «Заметки ⌄» (как в «Фото» и «Файлах»)
+            .toolbar {
+                ToolbarItem(placement: .principal) { tabs }
+            }
             .overlay(alignment: .bottom) {
                 if let u = undo {
                     HStack(spacing: 14) {
@@ -143,29 +159,31 @@ struct BookmarksView: View {
         }
     }
 
-    /// Выбор раздела: выпадающий список (разделов много — в одну строку они не помещались); у каждого значок и число записей
+    /// «Стихи 3» — число через пробел, без точки; ноль не пишется
+    private func countTitle(_ key: String.LocalizationValue, _ n: Int) -> String {
+        n > 0 ? String(localized: key) + "  \(n)" : String(localized: key)
+    }
+
+    /// Выбор раздела — в заголовке экрана: название раздела и стрелка; нажатие — окно со всеми разделами
     private var tabs: some View {
         Button { showTabs = true } label: {
-            // как строка «Язык» в настройках: название слева, выбранное значение серым справа и ⇅
-            HStack(spacing: 6) {
-                Text("Раздел").foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                Image(systemName: tab.icon).font(.subheadline)
+            HStack(spacing: 5) {
                 Text(LocalizedStringKey(tab.rawValue))
-                Text("\(count(tab))").foregroundStyle(.tertiary)
-                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(showTabs ? 180 : 0))
+                    .animation(.snappy(duration: 0.25), value: showTabs)
             }
-            .foregroundStyle(.secondary)
             .lineLimit(1)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 52)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .padding(.horizontal, Chrome.barInset)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 36)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Раздел")
+        .accessibilityLabel(Text("Раздел: ") + Text(LocalizedStringKey(tab.rawValue)))
         // своё всплывающее окно вместо системного меню: выбранный раздел — на плашке (у меню — только галочка),
         // число записей — справа, всё в одну строку
         .popover(isPresented: $showTabs, arrowEdge: .top) {
@@ -327,14 +345,52 @@ struct BookmarksView: View {
     }
 
     @ViewBuilder private var notesList: some View {
-        // два раздела: заметки к стихам (и частям стиха) и заметки к отдельным словам
-        Section {
-            CapsuleSwitcher(options: [(0, String(localized: "Стихи") + " · \(marks.data.notes.count)"),
-                                      (1, String(localized: "Слова") + " · \(marks.data.wordNotes.count)")], selection: $noteSection)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-        }
+        // два раздела: заметки к стихам (и частям стиха) и заметки к отдельным словам; переключатель — над списком
         if noteSection == 1 { wordNotesList } else { verseNotesList }
+    }
+
+    /// Слово в заметках: сверху слово оригинала (цветом) и русское значение рядом; ниже — место, номер Стронга
+    /// маленькой плашкой (у Вульгаты — «Вульгата») и дата справа. Нажатие — страница слова в словаре
+    private func wordNoteRow(_ n: WordNote) -> some View {
+        Button { openWord(n) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                // отдельные подписи в строке слева направо: еврейское слово не переворачивает строку
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(n.word)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    if !n.gloss.isEmpty {
+                        Text(n.gloss)
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                    }
+                }
+                .lineLimit(1)
+                HStack(spacing: 8) {
+                    Text(name(n.book, n.chapter, n.verse))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    let tag = n.src == "vulg" ? String(localized: "Вульгата") : n.strongs
+                    if !tag.isEmpty {
+                        Text(tag)
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(.tertiarySystemFill), in: Capsule())
+                    }
+                    Spacer(minLength: 6)
+                    Text(date(n.at))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                }
+                .lineLimit(1)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// Страница слова в словаре — тот же запрос, что при нажатии на слово в подстрочнике
@@ -357,14 +413,8 @@ struct BookmarksView: View {
             let list = q.isEmpty ? all : all.filter { fold($0.word + " " + $0.gloss + " " + $0.strongs + " " + name($0.book, $0.chapter, $0.verse)).contains(q) }
             Section {
                 ForEach(list) { n in
-                    HStack(spacing: 10) {
-                        // нажатие на слово — его страница в словаре, как при нажатии на слово в тексте
-                        // метка «слева направо» в начале: еврейское слово не переворачивает строку — слово на языке оригинала слева, русское значение справа
-                        row(title: "\u{200E}" + n.word + (n.gloss.isEmpty ? "" : " — " + n.gloss), icon: "textformat.abc", meta: date(n.at),
-                            sub: name(n.book, n.chapter, n.verse) + (n.src == "vulg" ? " · " + String(localized: "Вульгата") : (n.strongs.isEmpty ? "" : " · " + n.strongs))) {
-                            openWord(n)
-                        }
-                        Spacer(minLength: 0)
+                    HStack(spacing: 12) {
+                        wordNoteRow(n)
                         // в Библию — к этому месту, в том же переводе, где выделили слово
                         Button {
                             panes.useModule(n.mod, store)
@@ -543,29 +593,4 @@ struct BookmarksView: View {
         }
     }
 
-    // MARK: - История
-
-    @ViewBuilder private var historyList: some View {
-        if let p = panes.panes.first {
-            Section {
-                // новые сверху; текущее место отмечено
-                ForEach(Array(p.history.indices.reversed()), id: \.self) { i in
-                    let h = p.history[i]
-                    let now = i == p.hIndex
-                    Button {
-                        panes.goHistory(p.id, i)
-                        openVerse(h.book, h.chapter, h.verse)
-                    } label: {
-                        HStack {
-                            Label(name(h.book, h.chapter, max(h.verse, 1)), systemImage: "clock")
-                                .fontWeight(now ? .semibold : .regular)
-                                .foregroundStyle(now ? Color.accentColor : .primary)
-                            Spacer()
-                            if now { Text("сейчас").font(.subheadline).foregroundStyle(Color.accentColor) }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

@@ -170,11 +170,23 @@ private struct NativeSegments: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         var index: Binding<Int>
+        /// Выбранный пальцем пункт, который ещё не передан странице (на один кадр)
+        var pending: Int?
         init(_ index: Binding<Int>) { self.index = index }
 
-        /// Страница переключается сразу при нажатии, одновременно с анимацией плашки и откликом (а не после них)
+        /// Страница переключается при нажатии — на следующем кадре: сначала система запускает анимацию стеклянной
+        /// плашки, потом страница перестраивается. Раньше перестройка шла в том же кадре, и плашка переезжала
+        /// с подтормаживанием. Задержка — один кадр, глазом не видна
         @objc func changed(_ sender: UISegmentedControl) {
-            index.wrappedValue = sender.selectedSegmentIndex
+            let i = sender.selectedSegmentIndex
+            pending = i
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.pending == i else { return }
+                self.pending = nil
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { self.index.wrappedValue = i }
+            }
         }
     }
 
@@ -200,7 +212,8 @@ private struct NativeSegments: UIViewRepresentable {
             c.removeAllSegments()
             for (i, t) in titles.enumerated() { c.insertSegment(withTitle: t, at: i, animated: false) }
         }
-        if c.selectedSegmentIndex != index { c.selectedSegmentIndex = index }
+        // пока выбранный пальцем пункт не передан странице, не возвращать плашку на прежнее место
+        if context.coordinator.pending == nil, c.selectedSegmentIndex != index { c.selectedSegmentIndex = index }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: DividedSegmentedControl, context: Context) -> CGSize? {

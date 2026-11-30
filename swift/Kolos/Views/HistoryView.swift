@@ -17,8 +17,10 @@ private struct DayGroup: Identifiable {
     var id: Date { day }
 }
 
-private struct HistoryList: View {
+/// Список истории: и в «Ещё» → «История», и во вкладке «История» в «Закладках» (embedded — без своего заголовка)
+struct HistoryList: View {
     @ObservedObject var log: ReadingHistory
+    var embedded = false
     @EnvironmentObject private var store: ModuleStore
     @EnvironmentObject private var panes: PanesStore
     @Environment(\.openVerse) private var openVerse
@@ -153,8 +155,8 @@ private struct HistoryList: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(14)
-        .navigationTitle("История")
-        .navigationBarTitleDisplayMode(.inline)
+        // во вкладке «Закладок» заголовок окна остаётся «Закладки и заметки»
+        .modifier(HistoryTitle(show: !embedded))
         .toolbar {
             if !log.items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -184,6 +186,9 @@ private struct HistoryList: View {
 
     private func row(_ e: HistoryEntry) -> some View {
         Button {
+            // в том переводе, где читали; место встаёт новой записью наверх, прежние записи остаются
+            if let m = e.moduleId { panes.useModule(m, store) }
+            log.record(e.book, e.chapter, e.verse, module: e.moduleId, fresh: true)
             openVerse(e.book, e.chapter, e.verse)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -194,7 +199,9 @@ private struct HistoryList: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Text(time(e.time)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                // перевод (если он ещё установлен) и время
+                Text([e.moduleId.flatMap { store.module($0)?.name }, time(e.time)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
             .contentShape(Rectangle())
         }
@@ -311,6 +318,20 @@ private struct HistoryList: View {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 if !Task.isCancelled { undo = nil }
             }
+        }
+    }
+}
+
+private struct HistoryTitle: ViewModifier {
+    let show: Bool
+
+    func body(content: Content) -> some View {
+        if show {
+            content
+                .navigationTitle("История")
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            content
         }
     }
 }

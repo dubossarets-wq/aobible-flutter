@@ -68,7 +68,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
     if (hist.last != to) hist.add(to);
     state = [for (var k = 0; k < state.length; k++) k == i ? p.copyWith(ref: to, nav: p.nav + 1, history: hist, hIndex: hist.length - 1) : state[k]];
     livePositions[i]?.value = to;
-    ReadingHistory.instance.record(to);
+    ReadingHistory.instance.record(to, module: p.moduleId);
     _save();
   }
 
@@ -108,7 +108,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
     hist[p.hIndex] = livePositions[i]?.value ?? p.ref;
     state = [for (var k = 0; k < state.length; k++) k == i ? p.copyWith(ref: hist[h], nav: p.nav + 1, history: hist, hIndex: h) : state[k]];
     livePositions[i]?.value = hist[h];
-    ReadingHistory.instance.record(hist[h]);
+    ReadingHistory.instance.record(hist[h], module: p.moduleId);
     _save();
   }
 
@@ -183,7 +183,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
   /// Место при прокрутке: сохраняем без перехода (раз в полсекунды, а не на каждом кадре)
   void remember(int i, VerseRef at) {
     if (i >= state.length || state[i].ref == at) return;
-    ReadingHistory.instance.record(at);
+    ReadingHistory.instance.record(at, module: state[i].moduleId);
     state =[for (var k = 0; k < state.length; k++) k == i ? state[k].copyWith(ref: at) : state[k]];
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 500), _save);
