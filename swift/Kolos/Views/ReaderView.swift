@@ -1764,7 +1764,7 @@ struct ChapterText: View {
 
     private func makeCurrent(_ c: Int, _ v: Int) {
         nav.silent = true
-        panes.go(pane.id, book, c, v, record: false)
+        panes.settle(pane.id, book, c, v)
     }
 
     /// Нажатие в главе c: в текущей — сразу; в другой — она становится текущей, и нажатие выполняется уже в ней
@@ -1776,7 +1776,9 @@ struct ChapterText: View {
         }
         nav.pending = p
         switch p {
-        case .tap(_, let n), .double(let n), .long(let n): makeCurrent(c, n)
+        case .tap(_, let n), .double(let n), .long(let n):
+            panes.markActive(pane.id) // нажали в этом окне — главу выбирает оно
+            makeCurrent(c, n)
         }
     }
 

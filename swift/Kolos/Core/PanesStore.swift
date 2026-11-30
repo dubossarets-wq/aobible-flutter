@@ -337,6 +337,21 @@ final class PanesStore: ObservableObject {
         link.say(String(localized: "Листаются вместе"))
     }
 
+    /// Прокрутка остановилась на другой главе (окно глав): она становится текущей. В связке это решает окно, которое листают:
+    /// остальные встают на ту же главу и тот же стих — у всех окон одинаковый набор глав, и прокрутка не расходится
+    /// (раньше каждое окно выбирало главу по своему верху: одни уходили на следующую, другие оставались, — разнобой)
+    func settle(_ id: UUID, _ book: String, _ chapter: Int, _ verse: Int) {
+        if link.on, panes.count > 1, activePaneID == id {
+            for p in panes where p.id != id {
+                let l = livePlace(p.id) ?? p.place
+                if l.book == book && p.chapter != chapter { go(p.id, book, chapter, verse, record: false) }
+            }
+        } else if link.on, panes.count > 1, activePaneID != id {
+            return // ведомое окно в связке главу само не меняет — её задаёт то, которое листают
+        }
+        go(id, book, chapter, verse, record: false)
+    }
+
     /// Окно, с которым работали последним (нет отметки или окно закрыто — первое)
     var activePaneID: UUID? {
         if let a = active.id, index(a) != nil { return a }
