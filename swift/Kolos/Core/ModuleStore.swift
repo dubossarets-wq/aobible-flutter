@@ -53,6 +53,16 @@ struct InstalledModule: Identifiable, Hashable {
     /// «Глава %d» и «Псалом %d» на языке перевода — из модуля; пусто — русские
     var chapterWord: String = ""
     var psalmWord: String = ""
+
+    /// Что в переводе: «ot» — Ветхий Завет, «nt» — Новый, «dc» — неканонические (по книгам модуля)
+    var scope: Set<String> {
+        var out = Set<String>()
+        for b in books {
+            guard let i = Books.info(b.id) else { continue }
+            out.insert(i.dc == true ? "dc" : (i.t == "NT" ? "nt" : "ot"))
+        }
+        return out
+    }
 }
 
 struct CatalogEntry: Identifiable {
@@ -67,6 +77,8 @@ struct CatalogEntry: Identifiable {
     var url: String? { json["url"] as? String }
     var urlGz: String? { json["urlGz"] as? String }
     var size: Int { (json["sizeGz"] as? Int) ?? (json["size"] as? Int) ?? 0 }
+    /// Что в переводе по описанию каталога: «ot», «nt», «dc» (считает сборка сайта по книгам файла)
+    var scope: Set<String> { Set((json["scope"] as? [String]) ?? []) }
     /// Перевод bible.helloao.org: скачивается целиком с их сайта и перекладывается в формат модуля
     var isHelloao: Bool { json["helloao"] != nil }
     /// Название языка по-английски (у переводов helloao — для редких языков, которых нет в таблице системы)

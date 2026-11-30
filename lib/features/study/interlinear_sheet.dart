@@ -3,13 +3,19 @@
 // Иврит — справа налево. Нажатие на слово открывает статью словаря с точной формой слова. Стрелки — соседние стихи.
 // Озвучка слов (ORIG_AUDIO) выключена, как в веб-версии.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/books.dart';
 import '../../core/i18n.dart';
 import '../../core/panes.dart';
 import '../../core/settings.dart';
 import '../../ui/kit.dart';
+import '../bookmarks/marks.dart';
+import '../bookmarks/sheets.dart' show showCollectSheet, showNoteSheet;
+import '../bookmarks/ui.dart' show toast;
+import '../hub.dart';
 import '../shell/fonts.dart' show readerTextStyle;
 import 'dictionary_sheet.dart';
 import 'interlinear.dart';
@@ -199,6 +205,72 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
     );
   }
 
+  /// Любимые, закладка, заметка, в проповедь, копировать, поделиться и меню «⋯» (подборка, картинка со стихом) над стихом
+  Widget _actions(Palette pal) {
+    final marks = ref.watch(marksProvider);
+    final at = _ref;
+    final mod = widget.moduleId;
+    final fav = marks.isFavorite(at);
+    final bm = marks.isBookmarked(at);
+    final hasNote = marks.noteOf(at) != null;
+    String cut(String x) => x.length <= 160 ? x : x.substring(0, 160);
+
+    Widget btn(IconData icon, String tip, VoidCallback f, {bool on = false}) => Expanded(
+          child: Tooltip(
+            message: tip,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: f,
+              child: SizedBox(height: 44, child: Center(child: Icon(icon, size: 21, color: on ? pal.accent : pal.text))),
+            ),
+          ),
+        );
+
+    Future<void> share() async {
+      final text = quoteText(mod, [at]);
+      try {
+        await SharePlus.instance.share(ShareParams(text: text));
+      } catch (_) {
+        Clipboard.setData(ClipboardData(text: text));
+        if (mounted) toast(context, t('Поделиться нельзя — текст скопирован'));
+      }
+    }
+
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(color: mix(pal.text, 0.055, pal.panel), borderRadius: BorderRadius.circular(22)),
+      child: Row(children: [
+        btn(LucideIcons.heart, fav ? t('Убрать из любимых') : t('В любимые'), () => ref.read(marksProvider.notifier).setFavorites([(at, selectionText(mod, [at]))], !fav), on: fav),
+        btn(bm ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, bm ? t('Убрать закладку') : t('Закладка: продолжить отсюда'),
+            () => ref.read(marksProvider.notifier).toggleBookmark(at, bm ? '' : cut(selectionText(mod, [at]))), on: bm),
+        btn(LucideIcons.notebookPen, hasNote ? t('Открыть заметку') : t('Добавить заметку'), () => showNoteSheet(context, [at], mod), on: hasNote),
+        if (Hub.addToSermon != null) btn(LucideIcons.scrollText, t('В проповедь'), () => Hub.addToSermon!(context, ref, [at], mod)),
+        btn(LucideIcons.copy, t('Копировать'), () {
+          Clipboard.setData(ClipboardData(text: quoteText(mod, [at])));
+          toast(context, t('Стих скопирован'));
+        }),
+        btn(LucideIcons.share2, t('Поделиться'), share),
+        Expanded(
+          child: PopupMenuButton<int>(
+            tooltip: t('Ещё действия'),
+            color: pal.panel,
+            padding: EdgeInsets.zero,
+            position: PopupMenuPosition.under,
+            onSelected: (i) {
+              if (i == 0) showCollectSheet(context, [at], mod);
+              if (i == 1 && Hub.openVerseImage != null) Hub.openVerseImage!(context, ref, [at], mod);
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 0, child: Text(t('В подборку…'))),
+              if (Hub.openVerseImage != null) PopupMenuItem(value: 1, child: Text(t('Картинка со стихом'))),
+            ],
+            child: SizedBox(height: 44, child: Center(child: Icon(LucideIcons.ellipsis, size: 22, color: pal.text))),
+          ),
+        ),
+      ]),
+    );
+  }
+
   /// Подсказка под словами: коротко, что это за перевод
   String get _hint => _shownCur == 'vin'
       ? t('Подстрочный перевод Нового Завета А. Винокурова.')
@@ -250,6 +322,8 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
             options: _ot ? [('heb', t('Еврейский')), ('lxx', t('Септуагинта')), ('vulg', t('Вульгата'))] : [('vin', t('Винокуров')), ('syn', t('Синодальный')), ('vulg', t('Вульгата'))],
           ),
         ),
+        // функции над стихом — те же, что на панели выделения в тексте
+        if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _actions(pal)),
         if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _QuoteCard(verse: _ref.verse, text: _ru)),
         Expanded(
           // слова уезжают целиком, на их место въезжают другие — в сторону смахивания

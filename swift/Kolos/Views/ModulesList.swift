@@ -23,6 +23,8 @@ struct ModulesList: View {
     private let kinds: [(String, String)] = [("bible", "Переводы"), ("dictionary", "Словари"), ("commentary", "Толкования"), ("crossrefs", "Параллельные места"), ("audio", "Аудио")]
 
     @State private var lang = "all"
+    /// Завет: все, только с Ветхим, только с Новым, или с обоими сразу («all» / «ot» / «nt» / «both»)
+    @State private var testament = "all"
     /// Что показывать: все, только установленные или только не установленные («all» / «installed» / «missing»)
     @AppStorage("modulesShow") private var show = "all"
 
@@ -52,10 +54,22 @@ struct ModulesList: View {
         return out
     }
 
+    /// Подходит ли перевод с таким составом под выбранный завет: «Ветхий» — где есть Ветхий (один или вместе с Новым),
+    /// «Новый» — где есть Новый (один или вместе с Ветхим), «Оба» — где есть и тот и другой. Не переводам фильтр не мешает
+    private func fits(_ scope: Set<String>) -> Bool {
+        guard kind == "bible" else { return true }
+        switch testament {
+        case "ot": return scope.contains("ot")
+        case "nt": return scope.contains("nt")
+        case "both": return scope.contains("ot") && scope.contains("nt")
+        default: return true
+        }
+    }
+
     private func rebuild() {
-        let installedHere = show == "missing" ? [] : store.allInstalled.filter { $0.type == kind && (lang == "all" || $0.language == lang) }
-        var set = Set(store.allInstalled.filter { $0.type == kind }.map { $0.language })
-        for e in store.catalog where e.type == kind && e.downloadable { set.insert(e.language) }
+        let installedHere = show == "missing" ? [] : store.allInstalled.filter { $0.type == kind && (lang == "all" || $0.language == lang) && fits($0.scope) }
+        var set = Set(store.allInstalled.filter { $0.type == kind && fits($0.scope) }.map { $0.language })
+        for e in store.catalog where e.type == kind && e.downloadable && fits(e.scope) { set.insert(e.language) }
         let langs = set.map { ($0, langName($0)) }.sorted { a, b in
             if (a.0 == "ru") != (b.0 == "ru") { return a.0 == "ru" }
             return a.1 < b.1
@@ -63,7 +77,7 @@ struct ModulesList: View {
         let installedIds = Set(store.allInstalled.map { $0.id })
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let list = show == "installed" ? [] : store.catalog.filter {
-            $0.type == kind && $0.downloadable && !installedIds.contains($0.id) && (lang == "all" || $0.language == lang)
+            $0.type == kind && $0.downloadable && !installedIds.contains($0.id) && (lang == "all" || $0.language == lang) && fits($0.scope)
                 && (q.isEmpty || $0.name.lowercased().contains(q) || $0.title.lowercased().contains(q) || langName($0.language).lowercased().contains(q))
         }
         let by = Dictionary(grouping: list, by: { $0.language })
@@ -92,6 +106,15 @@ struct ModulesList: View {
                     }
                 }
                 .pickerStyle(.menu)
+                if kind == "bible" {
+                    Picker("Завет", selection: $testament) {
+                        Text("Все").tag("all")
+                        Text("Ветхий Завет").tag("ot")
+                        Text("Новый Завет").tag("nt")
+                        Text("Оба Завета").tag("both")
+                    }
+                    .pickerStyle(.menu)
+                }
                 Picker("Показывать", selection: $show) {
                     Text("Все").tag("all")
                     Text("Установленные").tag("installed")
@@ -101,9 +124,18 @@ struct ModulesList: View {
                 .onChange(of: show) { _, _ in rebuild() }
                 .onChange(of: kind) { _, _ in
                     lang = "all"
+                    testament = "all"
                     rebuild()
                 }
                 .onChange(of: lang) { _, _ in rebuild() }
+                .onChange(of: testament) { _, _ in
+                    // выбранного языка в отфильтрованном списке может не оказаться — тогда «Все языки»
+                    rebuild()
+                    if lang != "all", !cache.languages.contains(lang) {
+                        lang = "all"
+                        rebuild()
+                    }
+                }
             }
             if !shownInstalled.isEmpty {
                 Section("Установленные") {

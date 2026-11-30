@@ -362,10 +362,19 @@ struct InterlinearSheet: View {
     }
 
     @EnvironmentObject private var store: ModuleStore
+    @EnvironmentObject private var marks: MarksStore
+    @EnvironmentObject private var sermons: SermonStore
     @Environment(\.dismiss) private var dismiss
     let book: String
     /// Перевод, из которого открыли окно: его стих написан над подстрочником
     let moduleId: String
+    /// Действия над стихом (как в читалке): заметка, проповедь, подборка, картинка, сообщение
+    @State private var noteOpen = false
+    @State private var noteText = ""
+    @State private var sermonPick: SermonPick?
+    @State private var collectItems: [MarkItem]?
+    @State private var imageReq: ImageRequest?
+    @State private var toast: String?
     /// Какой стих показан сейчас (стрелками и смахиванием листается)
     @State private var c: Int
     @State private var v: Int
@@ -446,6 +455,7 @@ struct InterlinearSheet: View {
                 // сверху закреплено: переключатель переводов и стих — прокручиваются только слова под ними
                 VStack(spacing: 10) {
                     switcher
+                    actionBar
                     quoteCard
                         .id("\(c):\(v)")
                         .transition(.push(from: dir))
@@ -510,9 +520,137 @@ struct InterlinearSheet: View {
             })
             .task(id: source.module) { await ensure(source.module) }
             .task { counts = store.verseCounts(module: moduleId, book: book) }
+            .sheet(isPresented: $noteOpen) { noteEditor }
+            .sheet(item: $sermonPick) { p in SermonPickerSheet(onPick: p.onPick) }
+            .sheet(isPresented: Binding(get: { collectItems != nil }, set: { if !$0 { collectItems = nil } })) {
+                CollectSheet(items: collectItems ?? []) { flash(String(localized: "Добавлено в подборку «\($0)»")) }
+            }
+            .sheet(item: $imageReq) { r in VerseImageSheet(text: r.text, ref: r.ref) }
+            .overlay(alignment: .top) {
+                if let t = toast {
+                    Text(t)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .glassEffect(.regular, in: Capsule())
+                        .padding(.top, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.default, value: toast)
         }
         .presentationDetents([.large])
         // Непрозрачный фон — внутри окна, а не presentationBackground: со своим presentationBackground система в iOS 26 не растягивает окно плавно из «парящего» вида на всю ширину (поднимается, а ширина прибавляется рывком)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+    }
+
+    private func flash(_ text: String) {
+        toast = text
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if toast == text { toast = nil }
+        }
+    }
+
+    private func actionLabel(_ icon: String, _ title: LocalizedStringKey) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: icon).font(.system(size: 20)).frame(height: 24)
+            Text(title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .foregroundStyle(.primary)
+        .frame(maxWidth: .infinity, minHeight: 50)
+    }
+
+    private func actionButton(_ icon: String, _ title: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { actionLabel(icon, title) }
+            .buttonStyle(.plain)
+    }
+
+    /// Функции над стихом — те же, что на панели выделения в тексте: любимые, закладка, заметка, в проповедь, копировать, поделиться,
+    /// а в меню «⋯» — цвет, подборка и картинка со стихом
+    private var actionBar: some View {
+        let q = store.verseText(module: moduleId, book: book, chapter: c, verse: v) ?? ""
+        let key = MarksStore.key(book, c, v)
+        let favorite = marks.isFavorite(key)
+        let bookmarked = marks.isBookmarked(book, c, v)
+        let short = Books.info(book)?.short ?? book
+        let ref = "\(short) \(c):\(v)"
+        let quote = "\"\(q)\" - \(ref)"
+        return HStack(spacing: 4) {
+            actionButton(favorite ? "heart.fill" : "heart", favorite ? "Убрать из любимых" : "В любимые") {
+                marks.toggleFavorite(book, c, v, text: q)
+            }
+            actionButton(bookmarked ? "bookmark.fill" : "bookmark", bookmarked ? "Убрать закладку" : "Закладка") {
+                marks.toggleBookmark(book, c, v, text: String(q.prefix(160)))
+                flash(bookmarked ? String(localized: "Закладка удалена") : String(localized: "Закладка: \(ref)"))
+            }
+            actionButton("note.text", "Заметка") {
+                noteText = marks.note(key) ?? ""
+                noteOpen = true
+            }
+            actionButton("scroll", "В проповедь") {
+                sermonPick = SermonPick { id in
+                    sermons.addVerses(to: id, items: [VerseItem(book: book, chapter: c, verse: v, text: q, moduleId: moduleId)], moduleId: moduleId)
+                    flash(String(localized: "Добавлено в проповедь"))
+                }
+            }
+            actionButton("doc.on.doc", "Копировать") {
+                UIPasteboard.general.string = quote
+                flash(String(localized: "Стих скопирован"))
+            }
+            ShareLink(item: quote, preview: SharePreview(ref)) { actionLabel("square.and.arrow.up", "Поделиться") }
+                .buttonStyle(.plain)
+            Menu {
+                Menu {
+                    ForEach(hlColors) { col in
+                        Button {
+                            marks.setHighlight(keys: [key], color: col.id)
+                        } label: {
+                            Label(marks.colorName(col), systemImage: "circle.fill")
+                        }
+                        .tint(col.color)
+                    }
+                    Button("Убрать выделение цветом", role: .destructive) { marks.setHighlight(keys: [key], color: nil) }
+                } label: { Label("Выделить цветом", systemImage: "highlighter") }
+                Button {
+                    collectItems = [MarkItem(book: book, chapter: c, verse: v, text: q)]
+                } label: { Label("В подборку…", systemImage: "folder.badge.plus") }
+                Button {
+                    imageReq = ImageRequest(text: q, ref: "\(Books.info(book)?.name ?? short) \(c):\(v)")
+                } label: { Label("Картинка со стихом", systemImage: "photo") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.primary)
+                    .frame(width: 40, height: 50)
+            }
+            .tint(.primary)
+            .accessibilityLabel("Ещё")
+        }
+        .padding(.horizontal, 6)
+        .glassEffect(.regular, in: Capsule())
+        .disabled(q.isEmpty)
+        .opacity(q.isEmpty ? 0.45 : 1)
+    }
+
+    private var noteEditor: some View {
+        NavigationStack {
+            TextEditor(text: $noteText)
+                .padding(12)
+                .navigationTitle("Заметка")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Отмена") { noteOpen = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Сохранить") {
+                            marks.setNote(MarksStore.key(book, c, v), noteText)
+                            noteOpen = false
+                        }
+                    }
+                }
+        }
+        .presentationDetents([.medium])
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 

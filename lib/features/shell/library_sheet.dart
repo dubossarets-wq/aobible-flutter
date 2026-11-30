@@ -7,6 +7,8 @@ import 'package:flutter/cupertino.dart' show CupertinoButton, CupertinoButtonSiz
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/bible.dart' show bookList;
+import '../../core/books.dart';
 import '../../core/i18n.dart';
 import '../../core/panes.dart';
 import '../hub.dart';
@@ -241,6 +243,9 @@ class LibrarySheet extends ConsumerStatefulWidget {
 class _LibrarySheetState extends ConsumerState<LibrarySheet> {
   late String _tab = widget.tab;
   String _filter = 'all', _lang = 'all', _q = '';
+  /// Завет: все, только с Ветхим, только с Новым или с обоими сразу ('all' / 'ot' / 'nt' / 'both')
+  String _testament = 'all';
+  final _scopeMemo = <String, Set<String>>{};
   final _more = <String, int>{}; // сколько строк раздела показано (по 60, «Показать ещё» — ещё 200)
   final _search = TextEditingController();
   List<CatalogEntry>? _catalog;
@@ -336,6 +341,35 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
     return h.$2.contains(q);
   }
 
+  /// Что в переводе: 'ot', 'nt', 'dc'. Из каталога (считает сборка сайта по книгам файла); нет — по книгам установленного модуля
+  Set<String> _scopeOf(_Item m) {
+    final fromJson = (m.json['scope'] as List?)?.map((x) => '$x').toSet();
+    if (fromJson != null && fromJson.isNotEmpty) return fromJson;
+    final i = m.installed;
+    if (i == null) return const {};
+    final memo = _scopeMemo[m.id];
+    if (memo != null) return memo;
+    final out = <String>{};
+    for (final b in bookList(m.id)) {
+      final info = Books.instance.all.where((x) => x.id == b['id']).firstOrNull;
+      if (info == null) continue;
+      out.add(info.dc ? 'dc' : (info.testament == 'NT' ? 'nt' : 'ot'));
+    }
+    return _scopeMemo[m.id] = out;
+  }
+
+  /// «Ветхий» — где есть Ветхий (один или вместе с Новым), «Новый» — где есть Новый (один или вместе с Ветхим), «Оба» — где есть и тот и другой.
+  /// Фильтр касается только переводов
+  bool _fitsTestament(_Item m) {
+    if (_testament == 'all' || m.type != 'bible') return true;
+    final sc = _scopeOf(m);
+    return switch (_testament) {
+      'ot' => sc.contains('ot'),
+      'nt' => sc.contains('nt'),
+      _ => sc.contains('ot') && sc.contains('nt'),
+    };
+  }
+
   bool _updatable(_Item m) {
     final c = m.cat, i = m.installed;
     return c != null && i != null && !c.unavailable && c.version.isNotEmpty && i.meta['catalogVersion'] != null && c.version != i.meta['catalogVersion'].toString();
@@ -352,10 +386,10 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
         : [for (final c in _catalog ?? <CatalogEntry>[]) _Item(c.json, installed: store.get(c.id), cat: c)];
     final q = _q.trim().toLowerCase().replaceAll('ё', 'е');
     // Числа у языков — с учётом выбранного вида и строки поиска; языков без модулей не показываем
-    final langItems = base.where((m) => (_filter == 'all' || m.type == _filter) && _matches(m, q)).toList();
+    final langItems = base.where((m) => (_filter == 'all' || m.type == _filter) && _matches(m, q) && _fitsTestament(m)).toList();
     final isImport = _tab == 'import';
     final lang = _lang != 'all' && !langItems.any((m) => m.language == _lang) ? 'all' : _lang;
-    final list = base.where((m) => (lang == 'all' || m.language == lang) && _matches(m, q)).toList()..sort((a, b) => langRank(a.language).compareTo(langRank(b.language)));
+    final list = base.where((m) => (lang == 'all' || m.language == lang) && _matches(m, q) && _fitsTestament(m)).toList()..sort((a, b) => langRank(a.language).compareTo(langRank(b.language)));
     final counts = {for (final e in moduleSections) e.$1: list.where((m) => m.type == e.$1).length};
     final langCount = <String, int>{};
     for (final m in langItems) {
@@ -400,6 +434,16 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
               AobChip(compact: true, label: t('Все'), on: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
               for (final e in sections) AobChip(compact: true, label: t(e.$2), on: _filter == e.$1, count: counts[e.$1] == 0 ? null : counts[e.$1], onTap: () => setState(() => _filter = e.$1)),
             ]),
+            // завет: у переводов — с Ветхим, с Новым или с обоими сразу
+            if (_filter == 'all' || _filter == 'bible') ...[
+              const SizedBox(height: 8),
+              chips([
+                AobChip(compact: true, label: t('Любой завет'), on: _testament == 'all', onTap: () => setState(() => _testament = 'all')),
+                AobChip(compact: true, label: t('Ветхий Завет'), on: _testament == 'ot', onTap: () => setState(() => _testament = 'ot')),
+                AobChip(compact: true, label: t('Новый Завет'), on: _testament == 'nt', onTap: () => setState(() => _testament = 'nt')),
+                AobChip(compact: true, label: t('Оба Завета'), on: _testament == 'both', onTap: () => setState(() => _testament = 'both')),
+              ]),
+            ],
             if (langCodes.length >= 2) ...[
               const SizedBox(height: 8),
               chips([
