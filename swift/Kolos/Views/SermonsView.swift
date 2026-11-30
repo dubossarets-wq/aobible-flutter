@@ -170,7 +170,8 @@ struct SermonEditor: View {
 
     /// Карточка блока: зажать — и перетащить на другую карточку или на «+» (без всплывающих меню); крестик в углу — удалить
     private func card(_ b: SermonBlock, sb: Binding<Sermon>, all: [SermonBlock]) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        // у верхнего и нижнего края — вырезы под кружок «+» с плавным скруглением, а не резким срезом
+        let shape = NotchedCard(notch: Self.plusRing / 2, offset: Self.cardGap / 2)
         return BlockRow(block: b) { updated in
             if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
                 sb.wrappedValue.blocks[i] = updated
@@ -195,15 +196,17 @@ struct SermonEditor: View {
                 // запись для «Отменить» делает сама привязка проповеди
                 withAnimation(.snappy(duration: 0.25)) { sb.wrappedValue.blocks.removeAll { $0.id == b.id } }
             } label: {
+                // контрастный: значок основного цвета (белый в тёмной теме, чёрный в светлой) на заметной серой подложке
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(Color.primary.opacity(0.85))
                     .frame(width: 26, height: 26)
-                    .background(Color(.tertiarySystemFill), in: Circle())
+                    .background(Color(.systemGray4), in: Circle())
                     .padding(10)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            // .plain — иначе система красит значок в цвет акцента
+            .buttonStyle(.plain)
             .accessibilityLabel("Удалить блок")
         }
     }
@@ -216,9 +219,8 @@ struct SermonEditor: View {
         } label: {
             let hot = dropGap == gapKey(after, before)
             ZStack {
-                // вырез цвета фона: края соседних карточек будто огибают кружок
-                Circle()
-                    .fill(Color(.systemGroupedBackground))
+                // место под кружок — вырезы в самих карточках (NotchedCard); здесь только размер нажатия
+                Color.clear
                     .frame(width: Self.plusRing, height: Self.plusRing)
                 Circle()
                     .fill(hot ? Color.accentColor : Color(.secondarySystemGroupedBackground))
@@ -470,6 +472,63 @@ private struct BlockDrag: ViewModifier {
                 onDrop(b)
                 return true
             }
+    }
+}
+
+/// Карточка блока с вырезами посередине верхнего и нижнего края под кружок «+» (он стоит на стыке карточек).
+/// Край карточки плавно переходит в вырез (скругление fillet), углы карточки — скруглены (radius)
+struct NotchedCard: Shape {
+    /// радиус выреза (половина кружка «+» с полями)
+    var notch: CGFloat
+    /// на сколько центр кружка за краем карточки (половина щели между карточками)
+    var offset: CGFloat
+    var radius: CGFloat = 22
+    var fillet: CGFloat = 9
+
+    /// Точки края с вырезом у верхней кромки (y = 0), слева направо; центр выреза — cx
+    private func notchPoints(_ cx: CGFloat) -> [CGPoint] {
+        let R = notch, f = fillet, d = offset
+        // центр скругления — на f ниже кромки, касается круга выреза снаружи
+        let dy = f + d
+        let sx = sqrt(max(0, (R + f) * (R + f) - dy * dy))
+        let n = CGPoint(x: cx, y: -d)
+        var pts: [CGPoint] = []
+        func arc(_ c: CGPoint, _ r: CGFloat, _ a0: CGFloat, _ a1: CGFloat, _ steps: Int = 14) {
+            for i in 0...steps {
+                let a = a0 + (a1 - a0) * CGFloat(i) / CGFloat(steps)
+                pts.append(CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a)))
+            }
+        }
+        let f1 = CGPoint(x: cx - sx, y: f)
+        let f2 = CGPoint(x: cx + sx, y: f)
+        // левое скругление: от кромки (верх круга) до касания с вырезом
+        let t1 = atan2(n.y - f1.y, n.x - f1.x)
+        arc(f1, f, -.pi / 2, t1)
+        // сам вырез: от левого касания через самую нижнюю точку до правого
+        let a1 = atan2(f1.y - n.y, f1.x - n.x)
+        let a2 = atan2(f2.y - n.y, f2.x - n.x)
+        arc(n, R, a1, a2, 24)
+        // правое скругление: от касания с вырезом до кромки
+        let t2 = atan2(n.y - f2.y, n.x - f2.x)
+        arc(f2, f, t2, -.pi / 2)
+        return pts
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height, r = min(radius, h / 2, w / 2)
+        let top = notchPoints(w / 2).map { CGPoint(x: rect.minX + $0.x, y: rect.minY + $0.y) }
+        // нижний вырез — зеркально, обход справа налево
+        let bottom = notchPoints(w / 2).reversed().map { CGPoint(x: rect.minX + $0.x, y: rect.maxY - $0.y) }
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+        top.forEach { p.addLine(to: $0) }
+        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY + r), radius: r)
+        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - r, y: rect.maxY), radius: r)
+        bottom.forEach { p.addLine(to: $0) }
+        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - r), radius: r)
+        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.minX + r, y: rect.minY), radius: r)
+        p.closeSubpath()
+        return p
     }
 }
 
