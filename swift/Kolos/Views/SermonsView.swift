@@ -164,6 +164,50 @@ struct SermonEditor: View {
         Button { add(SermonBlock(type: "note", text: ""), after: after, before: before) } label: { Label("Заметка для себя", systemImage: BlockIcon.note) }
     }
 
+    /// Щель между карточками и размер кружка «+» с вырезом вокруг
+    static let cardGap: CGFloat = 8
+    static let plusRing: CGFloat = 40
+
+    /// Карточка блока: зажать — и перетащить на другую карточку или на «+» (без всплывающих меню); крестик в углу — удалить
+    private func card(_ b: SermonBlock, sb: Binding<Sermon>, all: [SermonBlock]) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return BlockRow(block: b) { updated in
+            if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
+                sb.wrappedValue.blocks[i] = updated
+            }
+        }
+        .id("\(b.id)-\(version)")
+        // снизу чуть больше: в середину нижнего края заходит вырез вокруг «+»
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 22)
+        .background { BlockRow.background(b.type).clipShape(shape) }
+        .contentShape(.dragPreview, shape)
+        .modifier(BlockDrag(id: b.id) { dragged in
+            // на саму карточку: тянули вниз — встаёт под ней, вверх — над ней
+            let ids = all.map(\.id)
+            let from = ids.firstIndex(of: dragged) ?? 0
+            let to = ids.firstIndex(of: b.id) ?? 0
+            if from < to { moveBlock(dragged, after: b.id, before: nil) } else { moveBlock(dragged, after: nil, before: b.id) }
+        })
+        .overlay(alignment: .topTrailing) {
+            Button {
+                // запись для «Отменить» делает сама привязка проповеди
+                withAnimation(.snappy(duration: 0.25)) { sb.wrappedValue.blocks.removeAll { $0.id == b.id } }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 26, height: 26)
+                    .background(Color(.tertiarySystemFill), in: Circle())
+                    .padding(10)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Удалить блок")
+        }
+    }
+
     /// Кнопка «+» между карточками блоков: небольшой спокойный кружок, не спорит с текстом.
     /// Нажатие — меню «Стих / Свой текст / Заметка для себя»; когда сюда тянут блок — кружок цвета акцента со стрелкой
     private func inserter(after: String?, before: String? = nil) -> some View {
@@ -172,18 +216,21 @@ struct SermonEditor: View {
         } label: {
             let hot = dropGap == gapKey(after, before)
             ZStack {
+                // вырез цвета фона: края соседних карточек будто огибают кружок
                 Circle()
-                    .fill(hot ? Color.accentColor : Color(.tertiarySystemFill))
-                    .frame(width: hot ? 32 : 28, height: hot ? 32 : 28)
+                    .fill(Color(.systemGroupedBackground))
+                    .frame(width: Self.plusRing, height: Self.plusRing)
+                Circle()
+                    .fill(hot ? Color.accentColor : Color(.secondarySystemGroupedBackground))
+                    .frame(width: hot ? 32 : 30, height: hot ? 32 : 30)
                 Image(systemName: hot ? "arrow.down" : "plus")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(hot ? Color.white : Color.secondary)
             }
             .animation(.snappy(duration: 0.2), value: hot)
-            .frame(maxWidth: .infinity, minHeight: 34)
-            .contentShape(Rectangle())
+            .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
         .accessibilityLabel("Добавить блок")
         // сюда можно перетащить блок (зажать и перенести)
         .dropDestination(for: String.self) { items, _ in
@@ -226,41 +273,26 @@ struct SermonEditor: View {
                         }
                     }
                 } else {
-                    // каждый блок — отдельная карточка; «+» над первой, между карточками и под последней:
-                    // новый блок встаёт ровно в это место
-                    ForEach(Array(s.blocks.enumerated()), id: \.element.id) { i, b in
-                        Section {
-                            BlockRow(block: b) { updated in
-                                if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
-                                    sb.wrappedValue.blocks[i] = updated
-                                }
+                    // карточки почти вплотную; «+» — на стыках, поверх краёв карточек (над первой, между ними и под
+                    // последней): новый блок встаёт ровно в это место
+                    Section("Блоки") {
+                        VStack(spacing: Self.cardGap) {
+                            ForEach(Array(s.blocks.enumerated()), id: \.element.id) { i, b in
+                                card(b, sb: sb, all: s.blocks)
+                                    .overlay(alignment: .top) {
+                                        if i == 0 { inserter(after: nil, before: b.id).offset(y: -(Self.plusRing / 2 + Self.cardGap / 2)) }
+                                    }
+                                    .overlay(alignment: .bottom) {
+                                        inserter(after: b.id).offset(y: Self.plusRing / 2 + Self.cardGap / 2)
+                                    }
+                                    // карточка выше рисуется поверх следующей — её «+» не прячется под соседней
+                                    .zIndex(Double(s.blocks.count - i))
                             }
-                            .id("\(b.id)-\(version)")
-                            .listRowBackground(BlockRow.background(b.type))
-                            // зажать — и перетащить на другую карточку или на «+» между ними (без всплывающих меню)
-                            .modifier(BlockDrag(id: b.id) { dragged in
-                                // на саму карточку: тянули вниз — встаёт под ней, вверх — над ней
-                                let ids = s.blocks.map(\.id)
-                                let from = ids.firstIndex(of: dragged) ?? 0
-                                let to = ids.firstIndex(of: b.id) ?? 0
-                                if from < to { moveBlock(dragged, after: b.id, before: nil) } else { moveBlock(dragged, after: nil, before: b.id) }
-                            })
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    withAnimation { sb.wrappedValue.blocks.removeAll { $0.id == b.id } }
-                                } label: { Label("Удалить", systemImage: "trash") }
-                            }
-                        } header: {
-                            if i == 0 {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Блоки")
-                                    inserter(after: nil, before: b.id)
-                                }
-                            }
-                        } footer: {
-                            inserter(after: b.id)
                         }
-                        .listSectionSpacing(2)
+                        .padding(.vertical, Self.plusRing / 2 + Self.cardGap / 2)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     }
                 }
                 Section {
@@ -454,6 +486,16 @@ private struct BlockRow: View {
     let onChange: (SermonBlock) -> Void
     @State private var draft = ""
     @State private var loaded = false
+    /// Свой текст и заметка: правится (поле ввода) или показывается оформленным
+    @State private var editing = false
+    @FocusState private var focused: Bool
+
+    private var current: String { loaded ? draft : block.text }
+
+    /// Текст с оформлением: **жирный**, *курсив* — вместо звёздочек
+    private var rendered: AttributedString {
+        (try? AttributedString(markdown: current, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(current)
+    }
 
     /// Цвет вида блока: стих — акцент, заметка — оранжевый, свой текст — серый
     private var tint: Color {
@@ -481,7 +523,6 @@ private struct BlockRow: View {
                 Text(label)
                     .font(.footnote.weight(.semibold))
                     .lineLimit(1)
-                Spacer(minLength: 4)
                 if block.type == "note" {
                     // не уходит в «Поделиться»
                     Image(systemName: "eye.slash")
@@ -489,12 +530,13 @@ private struct BlockRow: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityLabel("Не уходит в «Поделиться»")
                 }
+                // место под кнопку «удалить» в углу карточки
+                Spacer(minLength: 30)
             }
             .foregroundStyle(tint)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
     }
 
     private var label: String {
@@ -525,9 +567,9 @@ private struct BlockRow: View {
                 }
             }
         default:
-            VStack(alignment: .leading, spacing: 4) {
+            if editing || current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 TextField(block.type == "note" ? "Напишите заметку" : "Текст: **жирный**, *курсив*", text: Binding(
-                    get: { loaded ? draft : block.text },
+                    get: { current },
                     set: {
                         loaded = true
                         draft = $0
@@ -536,6 +578,18 @@ private struct BlockRow: View {
                         onChange(b)
                     }
                 ), axis: .vertical)
+                .focused($focused)
+                // ушли из поля — текст снова показывается оформленным
+                .onChange(of: focused) { _, on in if !on { editing = false } }
+            } else {
+                Text(rendered)
+                    .lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        editing = true
+                        DispatchQueue.main.async { focused = true }
+                    }
             }
         }
     }
