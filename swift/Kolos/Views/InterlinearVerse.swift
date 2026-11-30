@@ -72,8 +72,8 @@ struct InterlinearVerse: View {
             if !t.strongs.isEmpty {
                 out.append(Word(id: out.count, ti: ti, k: -1, gloss: t.text, orig: t.orig, strong: Self.strongNumber(t.strongs[0]), italic: t.italic))
             } else if let o = t.orig {
-                // слово оригинала без номера Стронга (Вульгата): третьей строкой — начальная форма
-                out.append(Word(id: out.count, ti: ti, k: -1, gloss: t.text, orig: o, strong: t.morph.first, italic: t.italic))
+                // слово оригинала без номера Стронга (Вульгата): две строки — значение и латинское слово
+                out.append(Word(id: out.count, ti: ti, k: -1, gloss: t.text, orig: o, strong: nil, italic: t.italic))
             } else {
                 let ns = t.text as NSString
                 var k = 0
@@ -243,8 +243,8 @@ struct InterlinearBar: View {
     /// Высота панели вместе с отступом снизу; compact — при нескольких окнах (плашки по 30, как кнопки компактной шапки)
     static func height(_ compact: Bool) -> CGFloat { compact ? 36 : 46 }
     var compact = false
-    /// Третья строка столбика: номер Стронга, у Вульгаты — начальная форма слова (лемма)
-    var third: LocalizedStringKey = "Стронг"
+    /// Третья строка столбика — номер Стронга; nil — третьей строки нет (Вульгата: только значение и латинское слово)
+    var third: LocalizedStringKey? = "Стронг"
     /// Плавное скрытие и показ панели: лёгкая пружина без отскока
     static let motion = Animation.spring(response: 0.38, dampingFraction: 0.88)
     @AppStorage("ilGloss") private var gloss = true
@@ -253,8 +253,8 @@ struct InterlinearBar: View {
     @Environment(\.readerPalette) private var pal
 
     private func toggle(_ b: Binding<Bool>) {
-        // последнюю включённую часть выключить нельзя
-        if b.wrappedValue && [gloss, orig, strong].filter({ $0 }).count == 1 { return }
+        // последнюю включённую часть выключить нельзя (у Вульгаты строки «Стронг» нет — она не в счёт)
+        if b.wrappedValue && [gloss, orig, third != nil && strong].filter({ $0 }).count == 1 { return }
         b.wrappedValue.toggle()
     }
 
@@ -280,7 +280,7 @@ struct InterlinearBar: View {
                 HStack(spacing: compact ? 6 : 8) {
                     part("Перевод", $gloss)
                     part("Оригинал", $orig)
-                    part(third, $strong)
+                    if let third { part(third, $strong) }
                 }
             }
             Spacer(minLength: 4)

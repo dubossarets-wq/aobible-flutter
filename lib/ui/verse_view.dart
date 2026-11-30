@@ -655,8 +655,7 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
     final pal = s.palette;
     final base = readerTextStyle(s).copyWith(color: pal.text, height: 1.25);
     final heb = tk.orig != null && RegExp(r'[\u0590-\u05FF]').hasMatch(tk.orig!);
-    // у Вульгаты номера нет — третьей строкой начальная форма слова (лемма)
-    final num = tk.strongs.isNotEmpty ? tk.strongs.first.replaceFirst(RegExp(r'^[HG]0*'), '') : (tk.morph.isNotEmpty ? tk.morph.first : '');
+    final num = tk.strongs.isNotEmpty ? tk.strongs.first.replaceFirst(RegExp(r'^[HG]0*'), '') : '';
     return WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,
@@ -671,7 +670,8 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
               textDirection: heb ? TextDirection.rtl : TextDirection.ltr,
               style: TextStyle(fontSize: fs * 0.78, height: 1.2, color: mix(pal.text, 0.75, pal.bg), fontFamily: heb ? 'Noto Serif Hebrew' : null),
             ),
-          if (tk.orig != null && s.get<bool>('ilStrong') != false) Text(num, style: TextStyle(fontSize: fs * 0.5, height: 1.2, color: strongColor(s))),
+          // у Вульгаты номера нет — третьей строки тоже нет
+          if (tk.orig != null && tk.strongs.isNotEmpty && s.get<bool>('ilStrong') != false) Text(num, style: TextStyle(fontSize: fs * 0.5, height: 1.2, color: strongColor(s))),
         ]),
       ),
     );
