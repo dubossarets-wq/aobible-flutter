@@ -661,54 +661,159 @@ private struct BlockRow: View {
     }
 }
 
-/// Добавление стиха в проповедь по ссылке: «Ин 3:16», «Ин 3:16-18»; текст берётся из первого перевода
+/// Добавление стиха в проповедь — поиском, как в разделе «Поиск»: ссылка («Ин 3:16», «Ин 3:16-18») или слова
+/// («ибо так возлюбил»); результаты появляются по мере набора, нажатие на стих добавляет его в проповедь
 private struct AddVerseSheet: View {
     @EnvironmentObject private var store: ModuleStore
     @EnvironmentObject private var panes: PanesStore
     @Environment(\.dismiss) private var dismiss
     let onAdd: ([VerseItem], String) -> Void
     @State private var text = ""
-    @State private var error = false
+    @State private var hits: [SearchHit] = []
+    @State private var searching = false
+    @FocusState private var focused: Bool
 
     private var module: InstalledModule? {
-        store.module(panes.primaryModule) ?? store.bibles.first
+        store.module(panes.primaryModule) ?? store.bibles.first { !$0.online }
+    }
+
+    /// Место по ссылке: стих или несколько стихов подряд
+    private var refItems: [VerseItem] {
+        guard let m = module, let r = RefParser.parse(text) else { return [] }
+        // «Ин 3» (без стиха) — с первого стиха; конец не раньше начала
+        let first = max(1, r.verse)
+        let last = max(first, r.endVerse ?? first)
+        return (first...min(last, first + 60)).compactMap { v in
+            store.verseText(module: m.id, book: r.book, chapter: r.chapter, verse: v)
+                .map { VerseItem(book: r.book, chapter: r.chapter, verse: v, text: $0, moduleId: m.id) }
+        }
+    }
+
+    private func bookName(_ id: String) -> String {
+        module?.books.first { $0.id == id }?.name ?? Books.info(id)?.name ?? id
+    }
+
+    private func refTitle(_ items: [VerseItem]) -> String {
+        guard let f = items.first, let l = items.last else { return "" }
+        return "\(bookName(f.book)) \(f.chapter):\(f.verse)" + (l.verse != f.verse ? "–\(l.verse)" : "")
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("Ин 3:16 или Ин 3:16-18", text: $text)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .onSubmit(add)
-                } footer: {
-                    if error { Text("Не нашёл такое место в переводе.").foregroundStyle(.red) }
+            List {
+                let refs = refItems
+                if !refs.isEmpty {
+                    // ссылка — одной строкой: добавить всё место целиком
+                    Section("Место") {
+                        Button { add(refs) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(refTitle(refs), systemImage: "book").font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
+                                Text(refs.map(\.text).joined(separator: " ")).font(.callout).foregroundStyle(.primary).lineLimit(4)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                if searching && hits.isEmpty {
+                    Section { HStack(spacing: 10) { ProgressView(); Text("Ищу…").foregroundStyle(.secondary) } }
+                }
+                if !hits.isEmpty {
+                    Section {
+                        ForEach(hits.prefix(200), id: \.uid) { h in
+                            Button {
+                                add([VerseItem(book: h.book, chapter: h.chapter, verse: h.verse, text: h.text, moduleId: module?.id)])
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(bookName(h.book)) \(h.chapter):\(h.verse)")
+                                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
+                                    Text(SearchEngine.highlighted(h.text, query: text, wholeWord: false))
+                                        .font(.callout).foregroundStyle(.primary).lineLimit(3)
+                                }
+                                .padding(.vertical, 2)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } header: {
+                        Text(hits.count > 200 ? "Найдено \(hits.count) — показаны первые 200" : "Найдено: \(hits.count)")
+                    }
+                } else if !searching && refs.isEmpty && text.trimmingCharacters(in: .whitespaces).count >= 3 {
+                    Section { Text("Ничего не нашлось. Попробуйте другие слова или ссылку: «Ин 3:16».").foregroundStyle(.secondary) }
+                }
+                if text.isEmpty {
+                    Section {
+                        Text("Введите слова из стиха («ибо так возлюбил») или ссылку («Ин 3:16», «Рим 5:8-10»). Нажмите на стих — он встанет в проповедь.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .top) {
+                // строка поиска — над результатами, как в разделе «Поиск»
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Слова из стиха или «Ин 3:16»", text: $text)
+                        .focused($focused)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { if refItems.count > 0 { add(refItems) } else if hits.count == 1, let h = hits.first { add([VerseItem(book: h.book, chapter: h.chapter, verse: h.verse, text: h.text, moduleId: module?.id)]) } }
+                    if !text.isEmpty {
+                        Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color(.systemGroupedBackground))
             }
             .navigationTitle("Стих в проповедь")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Добавить", action: add).disabled(text.isEmpty) }
+            }
+            // поиск — после короткой паузы в наборе, в фоне: окно не подтормаживает
+            .task(id: text) { await search() }
+            .onAppear {
+                focused = true
+                if let m = module { SearchIndex.warm(path: m.path) }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
         // Непрозрачный фон — внутри окна, а не presentationBackground: со своим presentationBackground система в iOS 26 не растягивает окно плавно из «парящего» вида на всю ширину (поднимается, а ширина прибавляется рывком)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
-    private func add() {
-        guard let m = module, let r = RefParser.parse(text) else { error = true; return }
-        let last = max(r.verse, r.endVerse ?? r.verse)
-        var items: [VerseItem] = []
-        for v in r.verse...min(last, r.verse + 60) {
-            if let t = store.verseText(module: m.id, book: r.book, chapter: r.chapter, verse: v) {
-                items.append(VerseItem(book: r.book, chapter: r.chapter, verse: v, text: t, moduleId: m.id))
-            }
+    private func search() async {
+        let q = text.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 3, RefParser.parse(q) == nil, let m = module else {
+            hits = []
+            searching = false
+            return
         }
-        guard !items.isEmpty else { error = true; return }
+        searching = true
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        guard !Task.isCancelled else { return }
+        let path = m.path, id = m.id
+        let found = await Task.detached(priority: .userInitiated) { () -> [SearchHit] in
+            guard let idx = SearchIndex.index(path: path) else { return [] }
+            return SearchEngine.run(index: idx, query: q, wholeWord: false, ordered: true, books: nil).map { h in
+                var x = h
+                x.moduleId = id
+                return x
+            }
+        }.value
+        guard !Task.isCancelled else { return }
+        hits = found
+        searching = false
+    }
+
+    private func add(_ items: [VerseItem]) {
+        guard let m = module, !items.isEmpty else { return }
         onAdd(items, m.id)
         dismiss()
     }
