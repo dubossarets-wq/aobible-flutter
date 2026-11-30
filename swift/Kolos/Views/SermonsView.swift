@@ -164,21 +164,24 @@ struct SermonEditor: View {
         Button { add(SermonBlock(type: "note", text: ""), after: after, before: before) } label: { Label("Заметка для себя", systemImage: BlockIcon.note) }
     }
 
-    /// Кнопка «+» между блоками: линия, значок, линия. Нажатие — меню «Стих / Свой текст / Заметка для себя»
+    /// Кнопка «+» между карточками блоков: небольшой спокойный кружок, не спорит с текстом.
+    /// Нажатие — меню «Стих / Свой текст / Заметка для себя»; когда сюда тянут блок — кружок цвета акцента со стрелкой
     private func inserter(after: String?, before: String? = nil) -> some View {
         Menu {
             addMenu(after: after, before: before)
         } label: {
             let hot = dropGap == gapKey(after, before)
-            // только значок; когда сюда тянут блок — стрелка и тонкая линия цвета акцента
-            Image(systemName: hot ? "arrow.down.circle.fill" : "plus.circle.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(.tint)
-                .frame(maxWidth: .infinity, minHeight: 30)
-                .background(alignment: .center) {
-                    if hot { Capsule().fill(Color.accentColor).frame(height: 2) }
-                }
-                .contentShape(Rectangle())
+            ZStack {
+                Circle()
+                    .fill(hot ? Color.accentColor : Color(.tertiarySystemFill))
+                    .frame(width: hot ? 32 : 28, height: hot ? 32 : 28)
+                Image(systemName: hot ? "arrow.down" : "plus")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(hot ? Color.white : Color.secondary)
+            }
+            .animation(.snappy(duration: 0.2), value: hot)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Добавить блок")
@@ -216,41 +219,48 @@ struct SermonEditor: View {
                         set: { sb.wrappedValue.date = PlanLogic.localDate($0) }
                     ), displayedComponents: .date)
                 }
-                Section("Блоки") {
-                    // кнопка «+» над первым блоком, между блоками и в конце — новый блок встаёт ровно в это место
-                    // полосы над и под каждым блоком — на всю ширину блока (от значка до правого края текста)
-                    inserter(after: nil, before: s.blocks.first?.id)
-                        .modifier(FullSeparator())
-                    ForEach(s.blocks) { b in
-                        BlockRow(block: b) { updated in
-                            if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
-                                sb.wrappedValue.blocks[i] = updated
-                            }
-                        }
-                        .id("\(b.id)-\(version)")
-                        .modifier(FullSeparator())
-                        // зажать — и перетащить на другой блок или на «+» между блоками (без всплывающих меню)
-                        .modifier(BlockDrag(id: b.id) { dragged in
-                            // на сам блок: тянули вниз — встаёт под ним, вверх — над ним
-                            let ids = s.blocks.map(\.id)
-                            let from = ids.firstIndex(of: dragged) ?? 0
-                            let to = ids.firstIndex(of: b.id) ?? 0
-                            if from < to { moveBlock(dragged, after: b.id, before: nil) } else { moveBlock(dragged, after: nil, before: b.id) }
-                        })
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                withAnimation { sb.wrappedValue.blocks.removeAll { $0.id == b.id } }
-                            } label: { Label("Удалить", systemImage: "trash") }
-                        }
-                        if b.id != s.blocks.last?.id {
-                            inserter(after: b.id)
-                                .modifier(FullSeparator())
+                if s.blocks.isEmpty {
+                    Section("Блоки") {
+                        Menu { addMenu(after: nil) } label: {
+                            Label("Добавить первый блок", systemImage: "plus.circle.fill")
                         }
                     }
-                    // в конце — такая же кнопка «+», как между блоками
-                    if let last = s.blocks.last {
-                        inserter(after: last.id)
-                            .modifier(FullSeparator())
+                } else {
+                    // каждый блок — отдельная карточка; «+» над первой, между карточками и под последней:
+                    // новый блок встаёт ровно в это место
+                    ForEach(Array(s.blocks.enumerated()), id: \.element.id) { i, b in
+                        Section {
+                            BlockRow(block: b) { updated in
+                                if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
+                                    sb.wrappedValue.blocks[i] = updated
+                                }
+                            }
+                            .id("\(b.id)-\(version)")
+                            .listRowBackground(BlockRow.background(b.type))
+                            // зажать — и перетащить на другую карточку или на «+» между ними (без всплывающих меню)
+                            .modifier(BlockDrag(id: b.id) { dragged in
+                                // на саму карточку: тянули вниз — встаёт под ней, вверх — над ней
+                                let ids = s.blocks.map(\.id)
+                                let from = ids.firstIndex(of: dragged) ?? 0
+                                let to = ids.firstIndex(of: b.id) ?? 0
+                                if from < to { moveBlock(dragged, after: b.id, before: nil) } else { moveBlock(dragged, after: nil, before: b.id) }
+                            })
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    withAnimation { sb.wrappedValue.blocks.removeAll { $0.id == b.id } }
+                                } label: { Label("Удалить", systemImage: "trash") }
+                            }
+                        } header: {
+                            if i == 0 {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Блоки")
+                                    inserter(after: nil, before: b.id)
+                                }
+                            }
+                        } footer: {
+                            inserter(after: b.id)
+                        }
+                        .listSectionSpacing(2)
                     }
                 }
                 Section {
@@ -424,17 +434,6 @@ private struct BlockDrag: ViewModifier {
     }
 }
 
-/// Полоса между строками списка — на всю ширину строки: от левого края (значок блока) до правого края текста,
-/// а не от начала текста, как у системной
-private struct FullSeparator: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .listRowSeparator(.visible)
-            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-            .alignmentGuide(.listRowSeparatorTrailing) { d in d.width }
-    }
-}
-
 /// Значки видов блока: стих — Библия, свой текст — строки, заметка для себя — карандаш (те же, что в меню «+»)
 private enum BlockIcon {
     static let verse = "book"
@@ -456,29 +455,67 @@ private struct BlockRow: View {
     @State private var draft = ""
     @State private var loaded = false
 
+    /// Цвет вида блока: стих — акцент, заметка — оранжевый, свой текст — серый
+    private var tint: Color {
+        switch block.type {
+        case "verse": Color.accentColor
+        case "note": Color.orange
+        default: Color.secondary
+        }
+    }
+
+    /// Фон карточки: заметка для себя чуть подкрашена — сразу видно, что она не уйдёт в «Поделиться»
+    static func background(_ type: String) -> some View {
+        ZStack {
+            Color(.secondarySystemGroupedBackground)
+            if type == "note" { Color.orange.opacity(0.10) }
+        }
+    }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: BlockIcon.of(block.type))
-                .font(.body)
-                .foregroundStyle(block.type == "verse" ? Color.accentColor : (block.type == "note" ? Color.orange : Color.secondary))
-                .frame(width: 22)
+        // карточка: сверху маленькая подпись вида (значок + ссылка стиха / «Свой текст» / «Заметка для себя»), под ней текст
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: BlockIcon.of(block.type))
+                    .font(.footnote.weight(.semibold))
+                Text(label)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if block.type == "note" {
+                    // не уходит в «Поделиться»
+                    Image(systemName: "eye.slash")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .accessibilityLabel("Не уходит в «Поделиться»")
+                }
+            }
+            .foregroundStyle(tint)
             content
         }
-        // на всю ширину строки — полосы над и под блоком доходят до правого края
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+    }
+
+    private var label: String {
+        switch block.type {
+        case "verse": SermonStore.ref(block, full: true)
+        case "note": String(localized: "Заметка для себя")
+        default: String(localized: "Свой текст")
+        }
     }
 
     @ViewBuilder private var content: some View {
         switch block.type {
         case "verse":
             VStack(alignment: .leading, spacing: 6) {
-                Text(SermonStore.ref(block, full: true)).font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
                 if let tx = SermonStore.verseTexts(block), tx.count > 1, let v = block.verse {
                     ForEach(tx.indices, id: \.self) { i in
-                        Text("\(v + i) \(tx[i])")
+                        (Text("\(v + i) ").font(.caption.weight(.semibold)).foregroundColor(.secondary) + Text(tx[i]))
+                            .lineSpacing(3)
                     }
                 } else {
-                    Text(block.text)
+                    Text(block.text).lineSpacing(3)
                 }
                 ForEach((block.alt ?? []).indices, id: \.self) { i in
                     let a = (block.alt ?? [])[i]
@@ -489,12 +526,7 @@ private struct BlockRow: View {
             }
         default:
             VStack(alignment: .leading, spacing: 4) {
-                if block.type == "note" {
-                    Text("Заметка для себя (не уходит в «Поделиться»)")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                TextField(block.type == "note" ? "Заметка" : "Свой текст: **жирный**, *курсив*", text: Binding(
+                TextField(block.type == "note" ? "Напишите заметку" : "Текст: **жирный**, *курсив*", text: Binding(
                     get: { loaded ? draft : block.text },
                     set: {
                         loaded = true
