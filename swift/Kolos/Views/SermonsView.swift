@@ -170,14 +170,16 @@ struct SermonEditor: View {
             addMenu(after: after, before: before)
         } label: {
             let hot = dropGap == gapKey(after, before)
-            Image(systemName: hot ? "arrow.down.circle.fill" : "plus.circle.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(.tint)
-                .frame(maxWidth: .infinity, minHeight: 30)
-                .background(alignment: .center) {
-                    if hot { Capsule().fill(Color.accentColor).frame(height: 2) }
-                }
-                .contentShape(Rectangle())
+            // полосы слева и справа от «+»; когда сюда тянут блок — толще и цвета акцента, значок — стрелка
+            HStack(spacing: 10) {
+                Capsule().fill(hot ? Color.accentColor : Color(.separator)).frame(height: hot ? 3 : 1)
+                Image(systemName: hot ? "arrow.down.circle.fill" : "plus.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(.tint)
+                Capsule().fill(hot ? Color.accentColor : Color(.separator)).frame(height: hot ? 3 : 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Добавить блок")
