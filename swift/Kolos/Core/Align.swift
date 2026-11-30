@@ -241,7 +241,9 @@ extension Align {
         // слова без номера Стронга (имена, «ἀκατασκεύαστος»): значение — из «Лемм Септуагинты» (номера L…, G6000+)
         if let own = store.module("lxx-lemmas") {
             for i in words.indices {
-                guard let num = words[i].num, let e = store.dictEntry(module: own, key: num), let d = e["definition"] as? String, !d.isEmpty else { continue }
+                // только номера «Лемм Септуагинты» (L… и выше G5624): обычные номера Стронга запрашивать у словаря не нужно
+                guard let num = words[i].num, num.hasPrefix("L") || (Int(num.dropFirst()) ?? 0) > 5624,
+                      let e = store.dictEntry(module: own, key: num), let d = e["definition"] as? String, !d.isEmpty else { continue }
                 words[i].gloss = d
             }
         }

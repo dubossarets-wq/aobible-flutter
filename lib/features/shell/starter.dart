@@ -16,7 +16,7 @@ import 'sheet.dart';
 const originals = ['oshb', 'byz-rp2018'];
 
 /// Для изучения — у каждого сразу: карты, толкования Лопухина, «Неканон» (30 неканонических книг, в том числе Енох), подстрочники (большой «Подстрочник» — последним)
-const study = ['bible-maps', 'lopukhin', 'noncanon-ru', 'lxx-lemmas', 'vin-interlinear', 'rst-interlinear'];
+const study = ['bible-maps', 'lopukhin', 'noncanon-ru', 'lxx-lemmas', 'vin-interlinear', 'rst-interlinear', 'lxx-swete', 'vulg-interlinear'];
 /// Толковые словари к Стронгу (Дворецкий, modules.js LEXICONS): ставятся сами и молча, показываются внутри статьи
 /// Стронга; пока модуля нет в каталоге — доустановка пробует снова при следующем запуске
 const lexicons = ['dvoretsky-gr'];

@@ -548,6 +548,10 @@ struct InterlinearSheet: View {
             })
             .task(id: source.module) { await ensure(source.module) }
             .task { counts = store.verseCounts(module: moduleId, book: book) }
+            // остальные вкладки докачиваются сразу (не при нажатии на них) и значения слов Септуагинты считаются заранее:
+            // переключение на другой перевод — без ожидания
+            .task { await prefetchTabs() }
+            .task(id: "\(c):\(v)") { await prefetchLxx() }
             .sheet(isPresented: $noteOpen) { noteEditor }
             .sheet(item: $sermonPick) { p in SermonPickerSheet(onPick: p.onPick) }
             .sheet(isPresented: Binding(get: { collectItems != nil }, set: { if !$0 { collectItems = nil } })) {
@@ -749,6 +753,23 @@ struct InterlinearSheet: View {
         case .lxx: return "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, значение и номер Стронга. Нажмите на слово — откроется словарь."
         case .vulg: return "Латинская Вульгата; под словами — значение и начальная форма."
         }
+    }
+
+    /// Докачать модули остальных вкладок, пока человек смотрит на первую (молча: без значка загрузки и без ошибок)
+    private func prefetchTabs() async {
+        for s in sources where store.module(s.module) == nil {
+            if store.catalog.isEmpty { await store.loadCatalog() }
+            if let e = store.catalog.first(where: { $0.id == s.module }), e.downloadable { await store.install(e) }
+        }
+    }
+
+    /// Значения слов Септуагинты для показанного стиха — заранее, пока открыта другая вкладка (подбор идёт по словарям)
+    private func prefetchLxx() async {
+        guard sources.contains(.lxx), source != .lxx else { return }
+        try? await Task.sleep(nanoseconds: 350_000_000) // сначала даём окну показаться и успокоиться после листания
+        guard !Task.isCancelled, store.module(Source.lxx.module) != nil,
+              let raw = store.verseRaw(module: Source.lxx.module, book: book, chapter: c, verse: v) else { return }
+        _ = lxxList(raw)
     }
 
     /// Ставит модуль подстрочника, если его ещё нет (Вульгата не входит в стартовый набор)
