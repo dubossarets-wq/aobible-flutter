@@ -209,7 +209,8 @@ struct ModulesList: View {
         .onAppear { rebuild() }
         .onChange(of: query) { _, _ in rebuild() }
         .onChange(of: store.catalog.count) { _, _ in rebuild() }
-        .onChange(of: store.allInstalled) { _, _ in rebuild() }
+        // удалили или поставили модуль — строки съезжают плавно, а не перескакивают
+        .onChange(of: store.allInstalled) { _, _ in withAnimation(.snappy(duration: 0.3)) { rebuild() } }
         .task {
             sourceText = store.catalogSource
             if store.catalog.isEmpty { await store.loadCatalog() }

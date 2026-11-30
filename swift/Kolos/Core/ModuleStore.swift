@@ -411,15 +411,21 @@ final class ModuleStore: ObservableObject {
         }
     }
 
+    /// Удалить модуль. Из списка — сразу (строка плавно уезжает), файл — в фоне: раньше файл удалялся при нажатии,
+    /// а потом заново перечитывались все модули (scan) — список на секунду замирал и соседние строки прыгали рывком
     func remove(_ id: String) {
         opened[id] = nil
-        if let m = allInstalled.first(where: { $0.id == id }) {
-            try? FileManager.default.removeItem(atPath: m.path)
-            SearchIndex.forget(path: m.path) // индекс удалённого перевода больше не держим в памяти
-        }
+        let m = allInstalled.first { $0.id == id }
+        allInstalled.removeAll { $0.id == id }
         if disabled.remove(id) != nil { saveDisabled() }
         if UserDefaults.standard.string(forKey: "primaryModule") == id { UserDefaults.standard.removeObject(forKey: "primaryModule") }
-        scan()
+        if let m {
+            SearchIndex.forget(path: m.path) // индекс удалённого перевода больше не держим в памяти
+            // переименование мгновенное: если модуль сразу скачают заново, фоновое удаление новый файл не заденет
+            let trash = m.path + ".removed-\(UUID().uuidString)"
+            let path = (try? FileManager.default.moveItem(atPath: m.path, toPath: trash)) != nil ? trash : m.path
+            Task.detached(priority: .utility) { try? FileManager.default.removeItem(atPath: path) }
+        }
     }
 
     // MARK: - Каталог и установка
