@@ -285,11 +285,15 @@ struct SermonEditor: View {
                         Button { step(back: false) } label: { Label("Повторить", systemImage: "arrow.uturn.forward") }
                             .disabled(redo.isEmpty)
                         Divider()
+                        // размер подбирают несколькими нажатиями — меню после них не закрывается
                         Button { zoom = max(70, zoom - 10) } label: { Label("Уменьшить", systemImage: "textformat.size.smaller") }
                             .disabled(zoom <= 70)
+                            .menuActionDismissBehavior(.disabled)
                         Button { zoom = 100 } label: { Label("\(zoom) %", systemImage: "textformat.size") }
+                            .menuActionDismissBehavior(.disabled)
                         Button { zoom = min(200, zoom + 10) } label: { Label("Увеличить", systemImage: "textformat.size.larger") }
                             .disabled(zoom >= 200)
+                            .menuActionDismissBehavior(.disabled)
                         Divider()
                         ShareLink(item: SermonPDFFile(sermon: s), preview: SharePreview(s.title.isEmpty ? "PDF" : s.title)) {
                             Label("Печать и PDF", systemImage: "printer")
