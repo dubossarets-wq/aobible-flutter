@@ -30,6 +30,8 @@ struct BookmarksView: View {
 
     @State private var tab = Tab.bookmarks
     @State private var noteQuery = ""
+    /// Окно выбора раздела
+    @State private var showTabs = false
     /// Окна слова и статьи — те же, что в тексте Библии и в подстрочнике
     @StateObject private var req = StudyRequests()
     /// Заметки: 0 — к стихам, 1 — к словам (из подстрочника)
@@ -143,19 +145,14 @@ struct BookmarksView: View {
 
     /// Выбор раздела: выпадающий список (разделов много — в одну строку они не помещались); у каждого значок и число записей
     private var tabs: some View {
-        Menu {
-            Picker("Раздел", selection: $tab) {
-                ForEach(Tab.allCases) { t in
-                    Label { Text(LocalizedStringKey(t.rawValue)) + Text("  ·  \(count(t))") } icon: { Image(systemName: t.icon) }.tag(t)
-                }
-            }
-        } label: {
+        Button { showTabs = true } label: {
             // как строка «Язык» в настройках: название слева, выбранное значение серым справа и ⇅
             HStack(spacing: 6) {
                 Text("Раздел").foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 Image(systemName: tab.icon).font(.subheadline)
-                Text(LocalizedStringKey(tab.rawValue)) + Text(" · \(count(tab))")
+                Text(LocalizedStringKey(tab.rawValue))
+                Text("\(count(tab))").foregroundStyle(.tertiary)
                 Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
             }
             .foregroundStyle(.secondary)
@@ -169,6 +166,47 @@ struct BookmarksView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Раздел")
+        // своё всплывающее окно вместо системного меню: выбранный раздел — на плашке (у меню — только галочка),
+        // число записей — справа, всё в одну строку
+        .popover(isPresented: $showTabs, arrowEdge: .top) {
+            VStack(spacing: 2) {
+                ForEach(Tab.allCases) { t in
+                    let on = t == tab
+                    Button {
+                        tab = t
+                        showTabs = false
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: t.icon)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                                .frame(width: 24)
+                            Text(LocalizedStringKey(t.rawValue))
+                                .fontWeight(on ? .semibold : .regular)
+                                .foregroundStyle(on ? Color.accentColor : Color.primary)
+                                // название целиком в одну строку: окно само становится шире
+                                .fixedSize()
+                            Spacer(minLength: 16)
+                            Text("\(count(t))")
+                                .monospacedDigit()
+                                .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                        }
+                        .lineLimit(1)
+                        .padding(.horizontal, 14)
+                        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                        .background {
+                            if on { Capsule().fill(Color.accentColor.opacity(0.16)) }
+                        }
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(8)
+            .frame(minWidth: 250)
+            .presentationCompactAdaptation(.popover)
+        }
+        .sensoryFeedback(.selection, trigger: tab)
     }
 
     private func empty(_ icon: String, _ title: LocalizedStringKey, _ hint: LocalizedStringKey) -> some View {
