@@ -37,7 +37,9 @@ class InterlinearSheet extends ConsumerStatefulWidget {
 
 enum _Status { loading, install, none, error, ok }
 
-class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
+class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with SingleTickerProviderStateMixin {
+  /// На сколько сдвинуты слова, пока перевод тянут пальцем (в пикселях)
+  late final AnimationController _drag = AnimationController.unbounded(vsync: this, value: 0);
   /// Показанный сейчас стих; пока грузится соседний, на экране остаётся прежний
   late VerseRef _ref = widget.at;
   /// Стих, который загружается (быстрые нажатия стрелок идут от него)
@@ -64,6 +66,12 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
   bool get _vulg => (_ot ? _otSource : _source) == 'vulg';
   bool get _hebrew => _ot && !_lxx && !_vulg;
   String get _cur => _vulg ? 'vulg' : (_ot ? (_lxx ? 'lxx' : 'heb') : (_vin ? 'vin' : 'syn'));
+
+  @override
+  void dispose() {
+    _drag.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -131,6 +139,37 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
       }
     });
     _load();
+  }
+
+  List<String> get _order => _ot ? ['heb', 'lxx', 'vulg'] : ['vin', 'syn', 'vulg'];
+
+  /// Соседний перевод в переключателе (d = 1 — справа, -1 — слева)
+  String? _neighbor(int d) {
+    final i = _order.indexOf(_cur) + d;
+    return i >= 0 && i < _order.length ? _order[i] : null;
+  }
+
+  /// Перевод переключается перетаскиванием пальца по словам: слова идут за пальцем; отпустили далеко (или резко смахнули) —
+  /// перевод сменится с той же анимацией, что и по плашкам, иначе слова вернутся на место. У крайнего перевода — упругий предел
+  void _dragUpdate(DragUpdateDetails d) {
+    final dx = d.delta.dx;
+    final towards = _drag.value + dx;
+    final has = _neighbor(towards < 0 ? 1 : -1) != null;
+    _drag.value += has ? dx : dx * 0.3;
+  }
+
+  void _dragEnd(DragEndDetails d, double width) {
+    final v = d.primaryVelocity ?? 0;
+    final x = _drag.value;
+    var want = 0;
+    if (x < -width * 0.28 || v < -700) {
+      want = 1;
+    } else if (x > width * 0.28 || v > 700) {
+      want = -1;
+    }
+    final next = want == 0 ? null : _neighbor(want);
+    if (next != null) _pick(next);
+    _drag.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
   }
 
   /// Соседний стих по оригинальному тексту (с переходом через главу)
@@ -326,12 +365,10 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
   Widget _wordsView(Palette pal, Widget content, Key key) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      // смахивание влево — следующий стих, вправо — предыдущий (перевод переключают плашки сверху)
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        if (v < -300) _step(1);
-        if (v > 300) _step(-1);
-      },
+      // слова идут за пальцем: влево — следующий перевод, вправо — предыдущий (стих листают стрелки сверху)
+      onHorizontalDragUpdate: _dragUpdate,
+      onHorizontalDragEnd: (d) => _dragEnd(d, MediaQuery.sizeOf(context).width),
+      onHorizontalDragCancel: () => _drag.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // закреплено сверху: переключатель переводов и стих; прокручиваются только слова
         Padding(
@@ -346,7 +383,10 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
         Expanded(
           // слова уезжают целиком, на их место въезжают другие — в сторону смахивания
           child: ClipRect(
-            child: AnimatedSwitcher(
+            child: AnimatedBuilder(
+              animation: _drag,
+              builder: (_, child) => Transform.translate(offset: Offset(_drag.value, 0), child: child),
+              child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 280),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeOutCubic,
@@ -357,6 +397,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
                 return SlideTransition(position: Tween(begin: from, end: Offset.zero).animate(anim), child: child);
               },
               child: content,
+              ),
             ),
           ),
         ),

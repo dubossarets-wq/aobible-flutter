@@ -392,6 +392,10 @@ struct InterlinearSheet: View {
     @State private var counts: [Int: Int] = [:]
     /// Окно всегда открывается на Винокурове; выбранное в этом окне — пока оно открыто
     @State private var picked: Source?
+    /// Перевод тянут пальцем: на сколько сдвинуты слова, ширина области слов, горизонтальное ли это движение
+    @State private var dragX: CGFloat = 0
+    @State private var paneWidth: CGFloat = 0
+    @State private var dragHorizontal: Bool?
     /// Окна слова и статьи — те же, что в тексте Библии (со формой слова «В этом стихе»)
     @StateObject private var req = StudyRequests()
     @Environment(\.openVerse) private var openVerse
@@ -483,25 +487,22 @@ struct InterlinearSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 10)
                 .clipped()
-                // слова уезжают целиком вместе с прокруткой, на их место въезжают другие (в сторону смахивания)
+                // слова уезжают целиком вместе с прокруткой, на их место въезжают другие (в сторону смахивания); если перевод
+                // тянут пальцем — слова идут за пальцем, а рядом выезжает соседний перевод
                 ZStack {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            content
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            if !loading && !failed {
-                                Text(hint).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 4)
-                        .padding(.bottom, Self.barSpace)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    page(source)
+                        .id("\(c):\(v):\(source.rawValue)")
+                        .transition(.push(from: dir))
+                        .offset(x: dragX)
+                    if dragX != 0, let n = neighbor(dragX < 0 ? 1 : -1), paneWidth > 0 {
+                        page(n)
+                            .offset(x: dragX + (dragX < 0 ? paneWidth : -paneWidth))
                     }
-                    .id("\(c):\(v):\(source.rawValue)")
-                    .transition(.push(from: dir))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                .contentShape(Rectangle())
+                .simultaneousGesture(translationDrag)
                 // слова прокручиваются до самого низа окна (под полосой «домой»), а не обрезаются по краю безопасной
                 // зоны; отступ снизу у содержимого — та же полоса, чтобы последние слова можно было докрутить
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
@@ -517,14 +518,7 @@ struct InterlinearSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea(.container, edges: .bottom)
             }
-            // смахивание влево — следующий стих, вправо — предыдущий (перевод переключают плашки сверху)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 24).onEnded { g in
-                    let dx = g.translation.width
-                    guard abs(dx) > 60, abs(dx) > abs(g.translation.height) * 1.5 else { return }
-                    step(dx < 0 ? 1 : -1)
-                }
-            )
+            .sensoryFeedback(.selection, trigger: picked)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("\(Books.info(book)?.short ?? book) \(c):\(v)")
             .navigationBarTitleDisplayMode(.inline)
@@ -692,6 +686,67 @@ struct InterlinearSheet: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
+    /// Страница со словами одного перевода (прокручивается отдельно)
+    private func page(_ s: Source) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                content(for: s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !(s == source && (loading || failed)) && store.module(s.module) != nil {
+                    Text(hint(for: s)).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, Self.barSpace)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Соседний перевод в переключателе (d = 1 — справа, -1 — слева)
+    private func neighbor(_ d: Int) -> Source? {
+        guard let i = sources.firstIndex(of: source), sources.indices.contains(i + d) else { return nil }
+        return sources[i + d]
+    }
+
+    /// Перевод переключается перетаскиванием пальца по словам: слова идут за пальцем, рядом виден соседний перевод;
+    /// отпустили далеко (или резко смахнули) — перевод сменится, иначе слова вернутся на место. У крайнего перевода — упругий предел
+    private var translationDrag: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { g in
+                if dragHorizontal == nil {
+                    guard abs(g.translation.width) > 8 || abs(g.translation.height) > 8 else { return }
+                    dragHorizontal = abs(g.translation.width) > abs(g.translation.height) * 1.2
+                }
+                guard dragHorizontal == true else { return }
+                let dx = g.translation.width
+                dragX = neighbor(dx < 0 ? 1 : -1) != nil ? dx : dx * 0.25
+            }
+            .onEnded { g in
+                defer { dragHorizontal = nil }
+                guard dragHorizontal == true else { return }
+                let dx = g.translation.width
+                let w = max(paneWidth, 1)
+                let fling = g.predictedEndTranslation.width
+                let want = dx < -w * 0.28 || fling < -w * 0.6 ? 1 : (dx > w * 0.28 || fling > w * 0.6 ? -1 : 0)
+                guard want != 0, let t = neighbor(want), (dx < 0) == (want > 0) else {
+                    withAnimation(.snappy(duration: 0.3)) { dragX = 0 }
+                    return
+                }
+                // доезжаем до соседнего перевода, затем без анимации подменяем страницу на ту же самую — стыка не видно
+                withAnimation(.snappy(duration: 0.26)) {
+                    dragX = want > 0 ? -w : w
+                } completion: {
+                    var tr = Transaction()
+                    tr.disablesAnimations = true
+                    withTransaction(tr) {
+                        picked = t
+                        dragX = 0
+                    }
+                }
+            }
+    }
+
     private var switcher: some View {
         CapsuleSwitcher(options: sources.map { (value: $0, title: tabTitle($0)) }, selection: Binding(get: { source }, set: { select($0) }))
     }
@@ -723,17 +778,22 @@ struct InterlinearSheet: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
-        if loading {
+    @ViewBuilder private func content(for source: Source) -> some View {
+        if source == self.source && loading {
             HStack(spacing: 10) {
                 ProgressView()
                 Text("Загрузка…").foregroundStyle(.secondary)
             }
-        } else if failed {
+        } else if source == self.source && failed {
             if source == .vulg {
                 Text("Подстрочник к Вульгате пока недоступен.").foregroundStyle(.secondary)
             } else {
                 Text("Оригинальный текст пока недоступен.").foregroundStyle(.secondary)
+            }
+        } else if store.module(source.module) == nil {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Загрузка…").foregroundStyle(.secondary)
             }
         } else if let raw = store.verseRaw(module: source.module, book: book, chapter: c, verse: v) {
             // еврейский подстрочник — справа налево: первое слово стиха у правого края
@@ -753,7 +813,7 @@ struct InterlinearSheet: View {
     }
 
     /// Коротко, что это за перевод
-    private var hint: LocalizedStringKey {
+    private func hint(for source: Source) -> LocalizedStringKey {
         switch source {
         case .vin: return "Подстрочный перевод Нового Завета А. Винокурова."
         case .syn: return "Синодальный перевод; под словами — оригинал, чтение и номер Стронга."

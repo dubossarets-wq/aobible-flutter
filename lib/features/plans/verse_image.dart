@@ -28,12 +28,14 @@ class _Gradient {
 }
 
 const _gradients = [
-  _Gradient('g-dawn', 'Рассвет', [Color(0xFF3B2A4D), Color(0xFFC0705A), Color(0xFFF1C27D)], 'dark'),
-  _Gradient('g-sea', 'Море', [Color(0xFF0F2F45), Color(0xFF1F6D86), Color(0xFF7FB7C4)], 'dark'),
-  _Gradient('g-olive', 'Олива', [Color(0xFF2C3523), Color(0xFF5D6B3C), Color(0xFFA3A46B)], 'dark'),
-  _Gradient('g-night', 'Ночь', [Color(0xFF0B1020), Color(0xFF1D2440), Color(0xFF3B3F66)], 'dark'),
-  _Gradient('g-paper', 'Бумага', [Color(0xFFF6EFE1), Color(0xFFEFE3C8), Color(0xFFE5D3AD)], 'paper'),
   _Gradient('g-stone', 'Камень', [Color(0xFF2B2A28), Color(0xFF4A4741), Color(0xFF6D675C)], 'dark'),
+  _Gradient('g-night', 'Ночь', [Color(0xFF0B1026), Color(0xFF1B2A5C), Color(0xFF3A5BA9)], 'dark'),
+  _Gradient('g-dawn', 'Рассвет', [Color(0xFFC2410C), Color(0xFFF07A4D), Color(0xFFF2A65A)], 'dark'),
+  _Gradient('g-sea', 'Море', [Color(0xFF0F4C5C), Color(0xFF1E7F8E), Color(0xFF4FB3BF)], 'dark'),
+  _Gradient('g-olive', 'Олива', [Color(0xFF14352A), Color(0xFF2F6B4F), Color(0xFF6FA37E)], 'dark'),
+  _Gradient('g-wine', 'Вино', [Color(0xFF3B0F2B), Color(0xFF7A2048), Color(0xFFC25B6B)], 'dark'),
+  _Gradient('g-lavender', 'Лаванда', [Color(0xFF3A2E6E), Color(0xFF6A5BC2), Color(0xFFA99BF0)], 'dark'),
+  _Gradient('g-paper', 'Бумага', [Color(0xFFF3E9D7), Color(0xFFFAF3E6)], 'paper'),
 ];
 
 const _sizes = {'square': Size(1080, 1080), 'post': Size(1080, 1350), 'story': Size(1080, 1920)};
@@ -428,7 +430,8 @@ class _VerseImageSheetState extends ConsumerState<VerseImageSheet> {
   }
 }
 
-/// .vimg-bg: 52×64, скругление 10, без обводки; выбранный — рамка цвета акцента поверх края, проявляется плавно
+/// Плитка выбора фона в стиле iOS: одинаковые скруглённые квадраты 56×56, у градиента — мягкий блик в углу; выбранная
+/// чуть уменьшается и обводится кольцом цвета акцента с зазором (как выбор фото и цвета в системных настройках)
 class _Bg extends StatelessWidget {
   const _Bg({required this.pal, required this.on, required this.onTap, required this.tip, this.child, this.gradient});
   final Palette pal;
@@ -439,23 +442,45 @@ class _Bg extends StatelessWidget {
   final List<Color>? gradient;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tip,
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.fastOutSlowIn,
-            width: 52,
-            height: 64,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              gradient: gradient == null ? null : LinearGradient(begin: const Alignment(-0.34, -1), end: const Alignment(0.34, 1), colors: gradient!),
+  Widget build(BuildContext context) {
+    final tile = ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(
+        width: 56,
+        height: 56,
+        child: Stack(fit: StackFit.expand, children: [
+          if (gradient != null) ...[
+            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: gradient!))),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.topLeft,
+                  radius: 1.1,
+                  colors: [Colors.white.withValues(alpha: gradient!.length == 2 ? 0.5 : 0.16), Colors.white.withValues(alpha: 0)],
+                ),
+              ),
             ),
-            foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: on ? pal.accent : pal.accent.withValues(alpha: 0), width: 2.5)),
-            child: child,
+          ] else
+            ?child,
+          DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: pal.text.withValues(alpha: 0.08), width: 0.5))),
+        ]),
+      ),
+    );
+    return Tooltip(
+      message: tip,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutBack,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: on ? pal.accent : pal.accent.withValues(alpha: 0), width: 2.5),
           ),
+          child: AnimatedScale(scale: on ? 0.88 : 1, duration: const Duration(milliseconds: 260), curve: Curves.easeOutBack, child: tile),
         ),
-      );
+      ),
+    );
+  }
 }

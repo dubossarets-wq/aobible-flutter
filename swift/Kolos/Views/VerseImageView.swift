@@ -16,10 +16,51 @@ private struct ArtGradient: Identifiable {
 
 private let artGradients: [ArtGradient] = [
     ArtGradient(id: "g-stone", title: "Камень", colors: [Color(hex: 0x2B2A28), Color(hex: 0x4A4741), Color(hex: 0x6D675C)], paper: false),
-    ArtGradient(id: "g-night", title: "Ночь", colors: [Color(hex: 0x0F1A2A), Color(hex: 0x1F3150), Color(hex: 0x2F4B7C)], paper: false),
-    ArtGradient(id: "g-dawn", title: "Рассвет", colors: [Color(hex: 0xB4451F), Color(hex: 0xE88C6B), Color(hex: 0xF6C177)], paper: false),
+    ArtGradient(id: "g-night", title: "Ночь", colors: [Color(hex: 0x0B1026), Color(hex: 0x1B2A5C), Color(hex: 0x3A5BA9)], paper: false),
+    ArtGradient(id: "g-dawn", title: "Рассвет", colors: [Color(hex: 0xC2410C), Color(hex: 0xF07A4D), Color(hex: 0xF2A65A)], paper: false),
+    ArtGradient(id: "g-ocean", title: "Океан", colors: [Color(hex: 0x0F4C5C), Color(hex: 0x1E7F8E), Color(hex: 0x4FB3BF)], paper: false),
+    ArtGradient(id: "g-forest", title: "Лес", colors: [Color(hex: 0x14352A), Color(hex: 0x2F6B4F), Color(hex: 0x6FA37E)], paper: false),
+    ArtGradient(id: "g-wine", title: "Вино", colors: [Color(hex: 0x3B0F2B), Color(hex: 0x7A2048), Color(hex: 0xC25B6B)], paper: false),
+    ArtGradient(id: "g-lavender", title: "Лаванда", colors: [Color(hex: 0x3A2E6E), Color(hex: 0x6A5BC2), Color(hex: 0xA99BF0)], paper: false),
     ArtGradient(id: "g-paper", title: "Бумага", colors: [Color(hex: 0xF3E9D7), Color(hex: 0xFAF3E6)], paper: true),
 ]
+
+/// Фон-градиент: диагональная заливка и мягкий блик в верхнем углу — глубина, как у обоев iOS
+private struct GradientFill: View {
+    let g: ArtGradient
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                LinearGradient(colors: g.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [Color.white.opacity(g.paper ? 0.5 : 0.16), .clear], center: .topLeading, startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.9)
+            }
+        }
+    }
+}
+
+/// Плитка выбора фона: одинаковые скруглённые плитки; выбранная чуть уменьшается и обводится кольцом цвета акцента
+/// с зазором (как выбор фото в «Фото» и цвета в системных настройках)
+private struct SwatchStyle: ViewModifier {
+    let selected: Bool
+    func body(content: Content) -> some View {
+        content
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            .scaleEffect(selected ? 0.88 : 1)
+            .padding(4)
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 2.5)
+                    .opacity(selected ? 1 : 0)
+            }
+            .animation(.spring(response: 0.3, dampingFraction: 0.72), value: selected)
+    }
+}
+
+extension View {
+    fileprivate func swatch(selected: Bool) -> some View { modifier(SwatchStyle(selected: selected)) }
+}
 
 private enum ArtFormat: String, CaseIterable, Identifiable {
     case square, portrait, story
@@ -64,7 +105,7 @@ private struct ArtView: View {
                 Image(uiImage: photo).resizable().scaledToFill().frame(width: size.width, height: size.height).clipped()
                 Color.black.opacity(0.28)
             } else {
-                LinearGradient(colors: gradient.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                GradientFill(g: gradient)
             }
             VStack(spacing: baseFont * 0.7) {
                 Text("«\(text)»")
@@ -172,23 +213,23 @@ struct VerseImageSheet: View {
                         .accessibilityLabel("Сбросить")
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 4) {
                             PhotosPicker(selection: $item, matching: .images) {
-                                VStack {
-                                    Image(systemName: "photo.badge.plus").font(.title2)
-                                    Text("Своё фото").font(.caption2)
+                                VStack(spacing: 3) {
+                                    Image(systemName: "photo.badge.plus").font(.title3)
+                                    Text("Своё фото").font(.system(size: 10, weight: .medium))
                                 }
-                                .frame(width: 64, height: 64)
-                                .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 56, height: 56)
+                                .background(.fill.tertiary)
+                                .swatch(selected: bg == "own")
                             }
                             ForEach(artGradients) { g in
                                 Button { pick(g.id) } label: {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(LinearGradient(colors: g.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                        .frame(width: 64, height: 64)
-                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(bg == g.id ? Color.accentColor : Color.clear, lineWidth: 3))
+                                    GradientFill(g: g).swatch(selected: bg == g.id)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(Text(LocalizedStringKey(g.title)))
                             }
                             ForEach(Array(photos.enumerated()), id: \.offset) { _, p in
                                 if let id = p["id"] as? String, let thumb = p["thumb"] as? String {
@@ -196,16 +237,15 @@ struct VerseImageSheet: View {
                                         AsyncImage(url: URL(string: Net.bases[0] + "images/verse-bg/" + thumb)) { img in
                                             img.resizable().scaledToFill()
                                         } placeholder: {
-                                            Color.gray.opacity(0.3)
+                                            Color.gray.opacity(0.25)
                                         }
-                                        .frame(width: 64, height: 64)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(bg == id ? Color.accentColor : Color.clear, lineWidth: 3))
+                                        .swatch(selected: bg == id)
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
                         }
+                        .padding(.vertical, 2)
                     }
                     .bleedingRow()
                     if let p = photos.first(where: { ($0["id"] as? String) == bg }) {
