@@ -23,7 +23,7 @@ struct ModulesList: View {
     private let kinds: [(String, String)] = [("bible", "Переводы"), ("dictionary", "Словари"), ("commentary", "Толкования"), ("crossrefs", "Параллельные места"), ("audio", "Аудио")]
 
     @State private var lang = "all"
-    /// Завет: все, только с Ветхим, только с Новым, или с обоими сразу («all» / «ot» / «nt» / «both»)
+    /// Раздел: вся Библия (без отбора), с Ветхим Заветом, с Новым, с неканоническими книгами («all» / «ot» / «nt» / «dc»)
     @State private var testament = "all"
     /// Что показывать: все, только установленные или только не установленные («all» / «installed» / «missing»)
     @AppStorage("modulesShow") private var show = "all"
@@ -61,7 +61,7 @@ struct ModulesList: View {
         switch testament {
         case "ot": return scope.contains("ot")
         case "nt": return scope.contains("nt")
-        case "both": return scope.contains("ot") && scope.contains("nt")
+        case "dc": return scope.contains("dc")
         default: return true
         }
     }
@@ -107,11 +107,11 @@ struct ModulesList: View {
                 }
                 .pickerStyle(.menu)
                 if kind == "bible" {
-                    Picker("Завет", selection: $testament) {
-                        Text("Все").tag("all")
-                        Text("Вся Библия").tag("both")
+                    Picker("Раздел", selection: $testament) {
+                        Text("Вся Библия").tag("all")
                         Text("Ветхий Завет").tag("ot")
                         Text("Новый Завет").tag("nt")
+                        Text("Неканон").tag("dc")
                     }
                     .pickerStyle(.menu)
                 }

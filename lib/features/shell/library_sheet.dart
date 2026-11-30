@@ -243,7 +243,7 @@ class LibrarySheet extends ConsumerStatefulWidget {
 class _LibrarySheetState extends ConsumerState<LibrarySheet> {
   late String _tab = widget.tab;
   String _filter = 'all', _lang = 'all', _q = '';
-  /// Завет: все, только с Ветхим, только с Новым или с обоими сразу ('all' / 'ot' / 'nt' / 'both')
+  /// Раздел: вся Библия (без отбора), с Ветхим Заветом, с Новым, с неканоническими книгами ('all' / 'ot' / 'nt' / 'dc')
   String _testament = 'all';
   final _scopeMemo = <String, Set<String>>{};
   final _more = <String, int>{}; // сколько строк раздела показано (по 60, «Показать ещё» — ещё 200)
@@ -358,7 +358,7 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
     return _scopeMemo[m.id] = out;
   }
 
-  /// «Ветхий» — где есть Ветхий (один или вместе с Новым), «Новый» — где есть Новый (один или вместе с Ветхим), «Вся Библия» — где есть и тот и другой.
+  /// «Ветхий» — где есть Ветхий (один или вместе с Новым), «Новый» — где есть Новый (один или вместе с Ветхим), «Неканон» — где есть неканонические книги.
   /// Фильтр касается только переводов
   bool _fitsTestament(_Item m) {
     if (_testament == 'all' || m.type != 'bible') return true;
@@ -366,7 +366,7 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
     return switch (_testament) {
       'ot' => sc.contains('ot'),
       'nt' => sc.contains('nt'),
-      _ => sc.contains('ot') && sc.contains('nt'),
+      _ => sc.contains('dc'),
     };
   }
 
@@ -434,14 +434,14 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
               AobChip(compact: true, label: t('Все'), on: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
               for (final e in sections) AobChip(compact: true, label: t(e.$2), on: _filter == e.$1, count: counts[e.$1] == 0 ? null : counts[e.$1], onTap: () => setState(() => _filter = e.$1)),
             ]),
-            // завет: у переводов — с Ветхим, с Новым или с обоими сразу
+            // раздел: у переводов — вся Библия, с Ветхим, с Новым или с неканоническими книгами
             if (_filter == 'all' || _filter == 'bible') ...[
               const SizedBox(height: 8),
               chips([
-                AobChip(compact: true, label: t('Любой завет'), on: _testament == 'all', onTap: () => setState(() => _testament = 'all')),
-                AobChip(compact: true, label: t('Вся Библия'), on: _testament == 'both', onTap: () => setState(() => _testament = 'both')),
+                AobChip(compact: true, label: t('Вся Библия'), on: _testament == 'all', onTap: () => setState(() => _testament = 'all')),
                 AobChip(compact: true, label: t('Ветхий Завет'), on: _testament == 'ot', onTap: () => setState(() => _testament = 'ot')),
                 AobChip(compact: true, label: t('Новый Завет'), on: _testament == 'nt', onTap: () => setState(() => _testament = 'nt')),
+                AobChip(compact: true, label: t('Неканон'), on: _testament == 'dc', onTap: () => setState(() => _testament = 'dc')),
               ]),
             ],
             if (langCodes.length >= 2) ...[
