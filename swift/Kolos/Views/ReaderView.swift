@@ -25,15 +25,25 @@ struct ReaderView: View {
                     VStack(spacing: 0) {
                         ForEach(panes.panes) { p in
                             PaneView(paneID: p.id, chrome: panes.chrome)
-                            if p.id != panes.panes.last?.id { LinkDivider(link: panes.link).zIndex(1) }
+                            if p.id != panes.panes.last?.id { LinkSeam(link: panes.link, vertical: false) }
                         }
                     }
                 } else {
                     HStack(spacing: 0) {
                         ForEach(panes.panes) { p in
                             PaneView(paneID: p.id, chrome: panes.chrome)
-                            if p.id != panes.panes.last?.id { LinkDivider(link: panes.link).zIndex(1) }
+                            if p.id != panes.panes.last?.id { LinkSeam(link: panes.link, vertical: true) }
                         }
+                    }
+                }
+            }
+            // звено связи окон — на каждом стыке, поверх окон (а не внутри линии толщиной в полпикселя: там первое касание
+            // забирал текст соседнего окна, и нажимать приходилось дважды)
+            .overlayPreferenceValue(SeamAnchorKey.self) { anchors in
+                GeometryReader { g in
+                    ForEach(Array(anchors.enumerated()), id: \.offset) { _, a in
+                        let r = g[a]
+                        LinkChip(link: panes.link).position(x: r.midX, y: r.midY)
                     }
                 }
             }
@@ -413,52 +423,82 @@ struct PaneView: View {
     }
 }
 
-/// Граница между окнами со звеном посередине: окна листаются вместе (звено цвета акцента) или отдельно (разорвано).
-/// Нажатие связывает (остальные окна переходят к месту активного) или разъединяет. Пока окна на одной главе, но не связаны, —
-/// звено мягко пульсирует: их можно сравнивать. Рядом на пару секунд — что произошло
-struct LinkDivider: View {
+/// Стык окон: тонкая линия. Окна связаны — линия цвета акцента и мягко светится (видно, что окна «сшиты»)
+struct LinkSeam: View {
+    @ObservedObject var link: PaneLink
+    let vertical: Bool
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Color(.separator))
+            Rectangle()
+                .fill(LinearGradient(colors: [.accentColor.opacity(0), .accentColor.opacity(0.75), .accentColor.opacity(0)],
+                                     startPoint: vertical ? .top : .leading, endPoint: vertical ? .bottom : .trailing))
+                .opacity(link.on ? 1 : 0)
+                .shadow(color: .accentColor.opacity(link.on ? 0.45 : 0), radius: 3)
+        }
+        .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+        .animation(.easeInOut(duration: 0.35), value: link.on)
+        .allowsHitTesting(false)
+        // где стык — для звена поверх окон
+        .anchorPreference(key: SeamAnchorKey.self, value: .bounds) { [$0] }
+    }
+}
+
+/// Положения стыков окон (звено встаёт ровно на линию)
+struct SeamAnchorKey: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) { value += nextValue() }
+}
+
+/// Звено на стыке окон: связаны — круглое стекло цвета акцента с белым звеном; отдельно — прозрачное стекло с разорванным
+/// звеном; окна на одной главе, но не связаны — звено пульсирует (можно сравнивать). Одно нажатие — связать или разъединить.
+/// Что произошло — коротко всплывает над звеном и гаснет
+struct LinkChip: View {
     @EnvironmentObject private var panes: PanesStore
     @ObservedObject var link: PaneLink
 
     var body: some View {
-        Divider()
-            .overlay {
-                let suggest = !link.on && panes.canLink
-                Button { panes.toggleLink() } label: {
-                    HStack(spacing: 6) {
-                        ZStack {
-                            Image(systemName: "link")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(link.on || suggest ? Color.accentColor : Color.secondary)
-                                .symbolEffect(.pulse, isActive: suggest)
-                            if !link.on {
-                                // разорванное звено — косая черта поверх
-                                Capsule()
-                                    .fill(Color.secondary)
-                                    .frame(width: 1.6, height: 18)
-                                    .rotationEffect(.degrees(-45))
-                                    .opacity(suggest ? 0.5 : 0.9)
-                            }
-                        }
-                        .frame(width: 18, height: 18)
-                        if let n = link.notice {
-                            Text(n)
-                                .font(.caption.weight(.semibold))
-                                .lineLimit(1)
-                                .fixedSize()
-                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                        }
-                    }
-                    .padding(.horizontal, link.notice == nil ? 6 : 12)
-                    .frame(minWidth: 30, minHeight: 30)
-                    .glassEffect(.regular.interactive(), in: Capsule())
+        let suggest = !link.on && panes.canLink
+        Button { panes.toggleLink() } label: {
+            ZStack {
+                Image(systemName: "link")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(link.on ? Color.white : (suggest ? Color.accentColor : Color.secondary))
+                    .symbolEffect(.pulse, isActive: suggest)
+                    .rotationEffect(.degrees(link.on ? 0 : -12))
+                if !link.on {
+                    Capsule()
+                        .fill(suggest ? Color.accentColor.opacity(0.6) : Color.secondary)
+                        .frame(width: 1.8, height: 20)
+                        .rotationEffect(.degrees(-45))
+                        .transition(.scale.combined(with: .opacity))
                 }
-                .buttonStyle(.plain)
-                .animation(.snappy(duration: 0.3), value: link.notice)
-                .animation(.snappy(duration: 0.25), value: link.on)
-                .sensoryFeedback(.selection, trigger: link.on)
-                .accessibilityLabel(link.on ? "Окна листаются вместе. Разъединить" : "Окна листаются отдельно. Связать")
             }
+            .frame(width: 34, height: 34)
+            .glassEffect(link.on ? .regular.tint(Color.accentColor).interactive() : .regular.interactive(), in: Circle())
+            .frame(width: 48, height: 48) // нажимается шире видимого круга
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) {
+            if let n = link.notice {
+                Text(n)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .glassEffect(.regular, in: Capsule())
+                    .offset(y: -44)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: link.on)
+        .animation(.snappy(duration: 0.3), value: link.notice)
+        .sensoryFeedback(.impact(weight: .light), trigger: link.on)
+        .accessibilityLabel(link.on ? "Окна листаются вместе. Разъединить" : "Окна листаются отдельно. Связать")
     }
 }
 
