@@ -83,13 +83,19 @@ class _HistorySheetState extends ConsumerState<HistorySheet> {
 
   String _title(HistoryEntry e) => e.verse > 0 ? Books.instance.formatRef(e.book, e.chapter, e.verse, full: true) : '${Books.instance.meta(e.book).name} ${e.chapter}';
 
+  /// Начало стиха под местом: из перевода, где читали; нет его или в нём нет книги (Молитва Манассии в RST+) —
+  /// из перевода окна, затем любого установленного; стиха с таким номером нет — первый стих главы
   String? _preview(HistoryEntry e) {
-    try {
-      final s = verseAt(ref.read(panesProvider)[_paneIndex].moduleId, e.ref);
-      return s == null || s.isEmpty ? null : s;
-    } catch (_) {
-      return null;
+    final ids = <String>{?e.module, ref.read(panesProvider)[_paneIndex].moduleId, for (final m in ModuleStore.instance.bibles) m.id};
+    for (final id in ids) {
+      for (final v in {e.ref.verse, 1}) {
+        try {
+          final s = verseAt(id, VerseRef(e.book, e.chapter, v));
+          if (s != null && s.trim().isNotEmpty) return s;
+        } catch (_) {}
+      }
     }
+    return null;
   }
 
   void _open(HistoryEntry e) {

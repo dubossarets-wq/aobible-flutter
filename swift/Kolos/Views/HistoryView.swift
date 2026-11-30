@@ -96,10 +96,24 @@ struct HistoryList: View {
         e.verse > 0 ? "\(bookName(e.book)) \(e.chapter):\(e.verse)" : "\(bookName(e.book)) \(e.chapter)"
     }
 
+    /// Начало стиха под местом. Перевод — тот, где читали; нет его или в нём нет книги (Молитва Манассии
+    /// в RST+) — основной, затем любой установленный с этой книгой. Стиха с таким номером нет
+    /// (номер остался от прошлой книги: «2 Цар 4:17») — первый стих главы
     private func preview(_ e: HistoryEntry) -> String? {
-        let t = store.verseText(module: panes.primaryModule, book: e.book, chapter: e.chapter, verse: max(e.verse, 1))
-        guard let t, !t.isEmpty else { return nil }
-        return String(t.prefix(140))
+        var ids: [String] = []
+        if let m = e.moduleId { ids.append(m) }
+        ids.append(panes.primaryModule)
+        ids += store.bibles.filter { m in !m.online && m.books.contains { $0.id == e.book } }.map(\.id)
+        var seen = Set<String>()
+        for id in ids where seen.insert(id).inserted {
+            for v in [max(e.verse, 1), 1] {
+                if let t = store.verseText(module: id, book: e.book, chapter: e.chapter, verse: v)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+                    return String(t.prefix(140))
+                }
+            }
+        }
+        return nil
     }
 
     private func time(_ d: Date) -> String {
