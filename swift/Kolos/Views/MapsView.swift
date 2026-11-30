@@ -949,13 +949,16 @@ struct InterlinearSheet: View {
                 flash(String(localized: "Слово скопировано"))
             } label: { Label("Копировать", systemImage: "doc.on.doc") }
             Menu {
-                ForEach(hlColors) { col in
-                    Button { setMark(i, col.id) } label: { Label(marks.colorName(col), systemImage: current?.style == col.id ? "checkmark.circle.fill" : "circle.fill") }
-                        .tint(col.color)
+                // жирным — первым; повторное нажатие снимает
+                Button { setMark(i, current?.style == "bold" ? nil : "bold") } label: { Label("Жирным", systemImage: current?.style == "bold" ? "checkmark" : "bold") }
+                // «Нет цвета» — только когда слово уже выделено цветом: снимает выделение
+                if hlColor(current?.style) != nil {
+                    Button { setMark(i, nil) } label: { Label("Нет цвета", systemImage: "circle") }
                 }
-                Button { setMark(i, "bold") } label: { Label("Жирным", systemImage: current?.style == "bold" ? "checkmark" : "bold") }
-                if current != nil {
-                    Button("Убрать выделение", role: .destructive) { setMark(i, nil) }
+                // выбранный цвет — кружок с «точкой» внутри (кольцо), остальные — сплошные
+                ForEach(hlColors) { col in
+                    Button { setMark(i, col.id) } label: { Label(marks.colorName(col), systemImage: current?.style == col.id ? "largecircle.fill.circle" : "circle.fill") }
+                        .tint(col.color)
                 }
             } label: { Label("Выделить", systemImage: "highlighter") }
             Button {
