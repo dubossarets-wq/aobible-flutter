@@ -660,6 +660,19 @@ struct PulpitView: View {
     @EnvironmentObject private var sermons: SermonStore
     let id: String
     @AppStorage("pulpitSize") private var size = 28.0
+    /// Размер в начале щипка двумя пальцами
+    @State private var pinchStart: Double?
+
+    /// Масштаб двумя пальцами: развести — крупнее, свести — мельче (как в «Фото»); границы те же, что у ползунка
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .onChanged { v in
+                let base = pinchStart ?? size
+                if pinchStart == nil { pinchStart = size }
+                size = min(60, max(18, (base * v.magnification).rounded()))
+            }
+            .onEnded { _ in pinchStart = nil }
+    }
 
     var body: some View {
         if let s = sermons.get(id) {
@@ -694,6 +707,9 @@ struct PulpitView: View {
                 }
                 .padding(20)
             }
+            // щипок не мешает прокрутке одним пальцем
+            .simultaneousGesture(pinch)
+            .sensoryFeedback(.selection, trigger: size == 18 || size == 60)
             .navigationTitle("Кафедра")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
