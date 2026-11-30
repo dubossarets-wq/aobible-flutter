@@ -2212,7 +2212,9 @@ struct ChapterText: View {
         var wSpans: [(Int, Int, UIColor)] = []
         func wordColor(_ keys: [String], strong: [String] = []) -> UIColor? {
             guard let st = keys.compactMap({ wmarks[$0] }).first ?? strong.compactMap({ smarks[$0] }).first, let hl = hlColor(st) else { return nil }
-            return UIColor(hl.wordFill(dark: colorScheme == .dark))
+            // тёмная ли страница — по теме чтения («Как в системе» — по телефону): на светлой «Сепии» при тёмном
+            // телефоне плашка была бы бледной
+            return UIColor(hl.wordFill(dark: theme == "system" ? colorScheme == .dark : pal.dark))
         }
         func noteWord(_ from: Int, _ to: Int, _ c: UIColor) {
             if let l = wSpans.last, l.2 == c, from - l.1 <= 1 { wSpans[wSpans.count - 1].1 = to } else { wSpans.append((from, to, c)) }

@@ -916,14 +916,18 @@ struct InterlinearSheet: View {
     /// остаётся пустой, но место держит: перевод у всех слов на одном уровне)
     private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String, guess: Bool = false, mark: WordMark? = nil) -> some View {
         let hl = hlColor(mark?.style)
+        // на выделенном слове весь текст — основного цвета (белый на тёмной теме, чёрный на светлой), подписи чуть
+        // бледнее: синее слово и серые подписи на цветной плашке любого цвета читались плохо
+        let main: Color = hl == nil ? Color.accentColor : Color.primary
+        let sub: Color = hl == nil ? Color.secondary : Color.primary.opacity(0.82)
         return VStack(spacing: 2) {
-            Text(top.isEmpty ? " " : top).font(.system(size: 19, design: .serif)).foregroundStyle(.tint)
+            Text(top.isEmpty ? " " : top).font(.system(size: 19, design: .serif)).foregroundStyle(main)
             // чтение русскими буквами — у греческого и еврейского; у латинского слова строки нет
             if let reading {
-                Text(reading.isEmpty ? " " : reading).font(.system(size: 13)).italic().foregroundStyle(.secondary)
+                Text(reading.isEmpty ? " " : reading).font(.system(size: 13)).italic().foregroundStyle(sub)
             }
-            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold))
-            Text(foot.isEmpty ? " " : foot).font(.caption2).foregroundStyle(.secondary)
+            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.primary)
+            Text(foot.isEmpty ? " " : foot).font(.caption2.weight(hl == nil ? .regular : .medium)).foregroundStyle(sub)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
