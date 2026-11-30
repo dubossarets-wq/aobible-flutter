@@ -218,7 +218,7 @@ struct DictionarySheet: View {
                     Text("В переводе нет номеров Стронга. Примерные варианты по симфонии RST+:")
                     FlowRow {
                         ForEach(mapping.strongs, id: \.self) { s in
-                            StrongChip(text: "\(s) · \(Int(((mapping.weights[s] ?? 0) * 100).rounded()))%")
+                            StrongChip(text: "\(s) · \(Int(((mapping.weights[s] ?? 0) * 100).rounded()))%", solid: true)
                         }
                     }
                 }
@@ -506,7 +506,8 @@ struct WarnBox<C: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             if icon {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(Color(hex: 0xb7791f))
+                // системный оранжевый — ярче на тёмной теме и темнее на светлой: значок читается на жёлтой плашке
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(.systemOrange))
             }
             content().font(.system(size: 15)).foregroundStyle(pal.text)
         }
@@ -520,14 +521,16 @@ struct WarnBox<C: View>: View {
 struct StrongChip: View {
     @Environment(\.readerPalette) private var pal
     let text: String
+    /// На цветной плашке (жёлтое предупреждение): плотная подложка цвета фона — синий номер читается контрастно
+    var solid = false
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12.7, design: .monospaced))
+            .font(.system(size: 12.7, weight: solid ? .semibold : .regular, design: .monospaced))
             .foregroundStyle(pal.accent)
             .padding(.horizontal, 7)
-            .padding(.vertical, 1)
-            .background(pal.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .padding(.vertical, solid ? 3 : 1)
+            .background(solid ? AnyShapeStyle(Color(.systemBackground)) : AnyShapeStyle(pal.accent.opacity(0.12)), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
