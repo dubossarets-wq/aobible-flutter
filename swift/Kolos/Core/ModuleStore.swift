@@ -518,6 +518,22 @@ final class ModuleStore: ObservableObject {
     }
 }
 
+/// Когда последний раз работали с модулем (скачали, обновили, открыли в окне): в выборе перевода такие — первыми в «Остальных».
+/// Фоновые установки (стартовый набор, докачка для подстрочника) не считаются
+enum ModuleRecency {
+    private static let key = "moduleRecent"
+
+    static func touch(_ id: String) {
+        var d = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
+        d[id] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(d, forKey: key)
+    }
+
+    static func all() -> [String: Double] {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
+    }
+}
+
 // MARK: - gzip
 
 enum Gzip {

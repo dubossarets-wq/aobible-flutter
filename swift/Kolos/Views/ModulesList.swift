@@ -240,7 +240,7 @@ struct ModulesList: View {
                 ProgressView()
                 Text(state).font(.caption).foregroundStyle(.secondary)
             } else if store.hasUpdate(m), let e = store.catalogEntry(m.id) {
-                Button("Обновить") { Task { await store.install(e) } }
+                Button("Обновить") { ModuleRecency.touch(e.id); Task { await store.install(e) } }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }
@@ -277,7 +277,7 @@ struct ModulesList: View {
         }
         .contextMenu {
             if let e = store.catalogEntry(m.id), e.downloadable {
-                Button { Task { await store.install(e) } } label: { Label("Переустановить", systemImage: "arrow.clockwise") }
+                Button { ModuleRecency.touch(e.id); Task { await store.install(e) } } label: { Label("Переустановить", systemImage: "arrow.clockwise") }
             }
             Button(role: .destructive) { deleting = m } label: { Label("Удалить", systemImage: "trash") }
         }
@@ -300,6 +300,7 @@ struct ModulesList: View {
                 Text(state).font(.caption).foregroundStyle(.secondary)
             } else {
                 Button("Скачать") {
+                    ModuleRecency.touch(e.id)
                     Task {
                         await store.install(e)
                         if e.type == "bible" && store.module(selected) == nil { selected = e.id }

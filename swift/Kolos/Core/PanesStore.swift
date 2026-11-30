@@ -563,6 +563,7 @@ final class PanesStore: ObservableObject {
         if let c = live.chapter[id] { panes[i].chapter = c }
         if let v = live.verse[id] { panes[i].verse = v }
         panes[i].moduleId = moduleId
+        ModuleRecency.touch(moduleId)
         // в другом переводе может не быть этой книги — тогда первая
         if let m = store.module(moduleId), !m.books.contains(where: { $0.id == panes[i].book }), let f = m.books.first {
             panes[i].book = f.id
@@ -583,6 +584,7 @@ final class PanesStore: ObservableObject {
         if let c = live.chapter[id] { here.chapter = c }
         let p = PaneState(moduleId: moduleId, book: here.book, chapter: here.chapter, verse: here.verse, history: [here])
         panes.insert(p, at: i + 1)
+        ModuleRecency.touch(moduleId)
         // со вторым окном человек работает дальше: найденное откроется в нём
         active.id = p.id
         save()

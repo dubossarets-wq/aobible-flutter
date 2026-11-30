@@ -28,9 +28,15 @@ struct TranslationPicker: View {
         return panes.favorites.compactMap { id in all.first { $0.id == id } }.filter(shown)
     }
 
+    /// Не избранные: сверху те, с которыми работали последними (скачали, обновили, открыли), дальше — по прежнему порядку
     private var others: [InstalledModule] {
         let f = Set(panes.favorites)
-        return bibles.filter { !f.contains($0.id) && shown($0) }
+        let recent = ModuleRecency.all()
+        let list = bibles.filter { !f.contains($0.id) && shown($0) }
+        return list.enumerated().sorted { a, b in
+            let x = recent[a.element.id] ?? 0, y = recent[b.element.id] ?? 0
+            return x != y ? x > y : a.offset < b.offset
+        }.map(\.element)
     }
 
     var body: some View {
