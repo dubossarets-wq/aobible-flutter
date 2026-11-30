@@ -432,10 +432,8 @@ struct LinkSeam: View {
         ZStack {
             Rectangle().fill(Color(.separator))
             Rectangle()
-                .fill(LinearGradient(colors: [.accentColor.opacity(0), .accentColor.opacity(0.75), .accentColor.opacity(0)],
-                                     startPoint: vertical ? .top : .leading, endPoint: vertical ? .bottom : .trailing))
+                .fill(Color.accentColor.opacity(0.7))
                 .opacity(link.on ? 1 : 0)
-                .shadow(color: .accentColor.opacity(link.on ? 0.45 : 0), radius: 3)
         }
         .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
         .animation(.easeInOut(duration: 0.35), value: link.on)
@@ -461,24 +459,29 @@ struct LinkChip: View {
     var body: some View {
         let suggest = !link.on && panes.canLink
         Button { panes.toggleLink() } label: {
+            // плоская «ручка» ровно на линии: тонкая, почти не занимает места и не спорит с шапкой нижнего окна
             ZStack {
                 Image(systemName: "link")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 10, weight: .heavy))
                     .foregroundStyle(link.on ? Color.white : (suggest ? Color.accentColor : Color.secondary))
                     .symbolEffect(.pulse, isActive: suggest)
-                    .rotationEffect(.degrees(link.on ? 0 : -12))
                 if !link.on {
                     Capsule()
                         .fill(suggest ? Color.accentColor.opacity(0.6) : Color.secondary)
-                        .frame(width: 1.8, height: 20)
+                        .frame(width: 1.4, height: 14)
                         .rotationEffect(.degrees(-45))
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .frame(width: 34, height: 34)
-            .glassEffect(link.on ? .regular.tint(Color.accentColor).interactive() : .regular.interactive(), in: Circle())
-            .frame(width: 48, height: 48) // нажимается шире видимого круга
-            .contentShape(Circle())
+            .frame(width: 40, height: 20)
+            .background {
+                Capsule()
+                    .fill(link.on ? Color.accentColor : Color(.secondarySystemBackground))
+                    .overlay(Capsule().strokeBorder(link.on ? Color.clear : Color(.separator), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+            }
+            .frame(width: 56, height: 36) // нажимается шире видимой ручки
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .overlay(alignment: .top) {
@@ -490,7 +493,7 @@ struct LinkChip: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .glassEffect(.regular, in: Capsule())
-                    .offset(y: -44)
+                    .offset(y: -36)
                     .allowsHitTesting(false)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
