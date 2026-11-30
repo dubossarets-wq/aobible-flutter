@@ -141,8 +141,10 @@ struct InterlinearVerse: View {
                     .onTapGesture { onTap(URL(string: "aobxref:\(verse.num)"), verse.num) }
             }
             if illus > 0 {
-                Text("🖼\(illus)")
-                    .font(.system(size: fontSize * 0.62, weight: .medium))
+                // тот же значок, что в обычном тексте: символ «фото» и число, цвета акцента (не эмодзи)
+                (Text(Image(systemName: "photo")).font(.system(size: fontSize * 0.6, weight: .semibold))
+                    + Text("\(illus)").font(.system(size: fontSize * 0.62, weight: .medium)))
+                    .foregroundStyle(accent)
                     .onTapGesture { onTap(URL(string: "aobillus:\(verse.num)"), verse.num) }
             }
         }
