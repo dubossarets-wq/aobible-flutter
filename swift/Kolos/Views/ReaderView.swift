@@ -451,7 +451,6 @@ struct SeamAnchorKey: PreferenceKey {
 
 /// Звено на стыке окон: связаны — круглое стекло цвета акцента с белым звеном; отдельно — прозрачное стекло с разорванным
 /// звеном; окна на одной главе, но не связаны — звено пульсирует (можно сравнивать). Одно нажатие — связать или разъединить.
-/// Что произошло — коротко всплывает над звеном и гаснет
 struct LinkChip: View {
     @EnvironmentObject private var panes: PanesStore
     @ObservedObject var link: PaneLink
@@ -484,22 +483,7 @@ struct LinkChip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .top) {
-            if let n = link.notice {
-                Text(n)
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .glassEffect(.regular, in: Capsule())
-                    .offset(y: -36)
-                    .allowsHitTesting(false)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: link.on)
-        .animation(.snappy(duration: 0.3), value: link.notice)
         .sensoryFeedback(.impact(weight: .light), trigger: link.on)
         .accessibilityLabel(link.on ? "Окна листаются вместе. Разъединить" : "Окна листаются отдельно. Связать")
     }
