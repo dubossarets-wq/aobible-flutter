@@ -59,6 +59,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
   /// Переход. highlight — слово из поиска: подсвечивается в тексте 8 с (как в веб-версии), стих мигает (flash)
   void navigate(int i, VerseRef to, {String? highlight, bool flash = true}) {
     readerMarks.value = {...readerMarks.value, i: (ref: to, highlight: highlight, flash: flash, stamp: DateTime.now().millisecondsSinceEpoch)};
+    activePane.value = i;
     final p = state[i];
     // История: текущее место (куда долистали) — на свою позицию, новое — следом; «вперёд» отбрасываем
     final at = livePositions[i]?.value ?? p.ref;
@@ -99,6 +100,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
 
   /// «←» / «→» по истории переходов
   void go(int i, int dir) {
+    activePane.value = i;
     final p = state[i];
     final h = p.hIndex + dir;
     if (h < 0 || h >= p.history.length) return;
@@ -111,6 +113,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
   }
 
   void setModule(int i, String moduleId) {
+    activePane.value = i;
     final at = livePositions[i]?.value ?? state[i].ref;
     state = [for (var k = 0; k < state.length; k++) k == i ? state[k].copyWith(moduleId: moduleId, ref: at, nav: state[k].nav + 1) : state[k]];
     _save();
@@ -153,6 +156,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
     if (place != null) marks[i + 1] = (ref: place, highlight: null, flash: true, stamp: DateTime.now().millisecondsSinceEpoch);
     readerMarks.value = marks;
     state = out;
+    activePane.value = i + 1; // со второй панелью человек работает дальше: найденное откроется в ней
     _save();
   }
 
@@ -189,6 +193,13 @@ class PanesNotifier extends Notifier<List<PaneState>> {
 }
 
 final panesProvider = NotifierProvider<PanesNotifier, List<PaneState>>(PanesNotifier.new);
+
+/// Номер окна, с которым работали последним (касание текста, переход, смена перевода): туда открывается найденное
+/// в поиске из нижнего меню. У одного окна всегда 0
+final activePane = ValueNotifier<int>(0);
+
+/// Активное окно с поправкой на число окон (закрытое окно не должно оставаться «главным»)
+int activePaneIndex(int count) => count <= 1 ? 0 : activePane.value.clamp(0, count - 1);
 
 /// Карта места во второй половине экрана: место (объект функции карт) или null. Не сохраняется —
 /// после перезапуска снова чтение; вторая панель чтения под картой не теряется.

@@ -192,3 +192,97 @@ enum Align {
         return out
     }
 }
+
+// MARK: - Подстрочник Септуагинты
+
+/// Слово Септуагинты со значением по словарю
+struct LxxWord {
+    let text: String
+    let num: String?
+    let strongs: [String]
+    var gloss: String
+}
+
+extension Align {
+    private static func ruKey(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е") }
+
+    /// Одно и то же слово в другой форме: общее начало не короче трёх букв, расходятся не больше чем на два
+    private static func near(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        let x = Array(a), y = Array(b)
+        let n = min(x.count, y.count)
+        if n < 3 { return false }
+        var p = 0
+        while p < n && x[p] == y[p] { p += 1 }
+        return p >= 3 && p >= n - 2
+    }
+
+    /// Подстрочник Ветхого Завета по Септуагинте (издание Свита): греческие слова в порядке LXX, под каждым — значение
+    /// по номеру Стронга. Значение подбирается по словам синодального стиха: из вариантов перевода этого слова («Симфония
+    /// RST+») берётся тот, что есть в стихе (сначала точное совпадение, затем — то же слово в другой форме); нет — самый
+    /// частый вариант или начало статьи русского словаря Стронга. Это значение по словарю, а не перевод Септуагинты
+    @MainActor
+    static func lxxWords(store: ModuleStore, raw: String, book: String, chapter: Int, verse: Int) -> [LxxWord] {
+        var words = tokenize(raw).filter { $0.isWord }.map {
+            LxxWord(text: $0.text, num: $0.strongs.first.map(strongNum), strongs: $0.strongs, gloss: "")
+        }
+        guard words.contains(where: { $0.num != nil }) else { return words }
+        // слова синодального стиха — из первого установленного синодального текста, где этот стих есть
+        var synText = ""
+        for id in ["rst-plus", "rst", "rst-dc"] where store.module(id) != nil {
+            if let v = store.verseRaw(module: id, book: book, chapter: chapter, verse: verse), !v.isEmpty {
+                synText = v
+                break
+            }
+        }
+        var syn: [(text: String, key: String, used: Bool)] = tokenize(Markup.plain(synText)).filter { $0.isWord }.map { ($0.text, ruKey($0.text), false) }
+        let symphony = store.module("rst-symphony")
+        let dict = store.module("strongs-ru-greek")
+        var optCache: [String: [String]] = [:]
+        func options(_ sn: String) -> [String] {
+            if let c = optCache[sn] { return c }
+            var all: [(word: String, count: Double, order: Int)] = []
+            if let m = symphony {
+                for n in aliases[sn] ?? [sn] {
+                    guard let r = store.dictEntry(module: m, key: n)?["renderings"] as? [[Any]] else { continue }
+                    for x in r {
+                        guard let w = x.first as? String else { continue }
+                        let c = x.count > 1 ? ((x[1] as? NSNumber)?.doubleValue ?? 0) : 0
+                        all.append((w, c, all.count))
+                    }
+                }
+            }
+            all.sort { $0.count != $1.count ? $0.count > $1.count : $0.order < $1.order }
+            var out: [String] = []
+            for x in all {
+                let kept = String(String.UnicodeScalarView(x.word.unicodeScalars.filter { CharacterSet.letters.contains($0) || CharacterSet.whitespaces.contains($0) || $0 == "-" }))
+                let key = ruKey(kept).trimmingCharacters(in: .whitespaces)
+                if !key.isEmpty { out.append(key) }
+            }
+            optCache[sn] = out
+            return out
+        }
+        func pick(_ wi: Int, _ same: (String, String) -> Bool) {
+            guard let num = words[wi].num else { return }
+            for o in options(num) {
+                if let si = syn.firstIndex(where: { !$0.used && same(o, $0.key) }) {
+                    syn[si].used = true
+                    words[wi].gloss = syn[si].text
+                    return
+                }
+            }
+        }
+        let silent: Set<String> = ["G3588"] // артикль — без отдельного перевода
+        let todo = words.indices.filter { words[$0].num != nil && !silent.contains(words[$0].num ?? "") }
+        for i in todo { pick(i) { $0 == $1 } }
+        for i in todo where words[i].gloss.isEmpty { pick(i) { near($0, $1) } }
+        for i in todo where words[i].gloss.isEmpty {
+            guard let num = words[i].num else { continue }
+            let first = options(num).first
+            let def = dict.flatMap { store.dictEntry(module: $0, key: num)?["definition"] as? String } ?? ""
+            let start = def.split(whereSeparator: { ",;(".contains($0) }).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+            words[i].gloss = first ?? start
+        }
+        return words
+    }
+}

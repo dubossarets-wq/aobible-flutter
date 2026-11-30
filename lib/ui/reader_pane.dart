@@ -706,6 +706,7 @@ class _ReaderPaneState extends ConsumerState<ReaderPane> with SingleTickerProvid
     // касание текста прячет клавиатуру, если она осталась от поля ввода (на iPhone её иначе не закрыть)
     if (FocusManager.instance.primaryFocus?.context != null && ModalRoute.of(context)?.isCurrent != false) FocusManager.instance.primaryFocus?.unfocus();
     SyncHub.driver = widget.index;
+    activePane.value = widget.index; // касание окна — оно «главное» (туда откроется найденное)
     _dropHighlight();
     _pointers[e.pointer] = e.position;
     if (_pointers.length == 2) {

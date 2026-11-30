@@ -85,6 +85,7 @@ struct PaneView: View {
     @EnvironmentObject private var plans: PlansStore
     @Environment(\.readerPalette) private var pal
     @State private var planDay: PlanReturn?
+    @Environment(\.openSearch) private var openSearch
     @State private var headerH: CGFloat = 52
     /// Панель подстрочника этого окна развёрнута (у каждого окна своя)
     private var ilBar: Bool { panes.ilBar(paneID) }
@@ -306,7 +307,15 @@ struct PaneView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Вперёд")
             }
+            // поиск из шапки этого окна: найденное откроется в нём
             Button {
+                panes.markActive(paneID)
+                openSearch.run(paneID)
+            } label: { Image(systemName: "magnifyingglass").chromeCircle(30) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Поиск")
+            Button {
+                panes.markActive(paneID)
                 Task { await audio.listen(store: store, moduleId: p.moduleId, from: Place(book: p.book, chapter: p.chapter, verse: max(1, p.verse))) }
             } label: { Image(systemName: "headphones").chromeCircle(30) }
                 .buttonStyle(.plain)
@@ -333,7 +342,7 @@ struct PaneView: View {
     private func placePill(_ p: PaneState, _ m: InstalledModule, compact: Bool) -> some View {
         let pad: CGFloat = compact ? 12 : 16
         return HStack(spacing: 0) {
-            Button { showModules = true } label: {
+            Button { panes.markActive(paneID); showModules = true } label: {
                 Text(m.shortName)
                     .font(compact ? .subheadline.weight(.semibold) : .headline)
                     .fixedSize()
@@ -348,7 +357,7 @@ struct PaneView: View {
                 .fill(Color.primary.opacity(0.18))
                 .frame(width: 1, height: compact ? 14 : 18)
                 .allowsHitTesting(false)
-            Button { showGoto = true } label: {
+            Button { panes.markActive(paneID); showGoto = true } label: {
                 HStack(spacing: compact ? 4 : 5) {
                     LiveTitle(live: panes.live, id: paneID, name: bookName(p, m), chapter: p.chapter, fallback: max(p.verse, 1))
                     Image(systemName: "chevron.down").font((compact ? Font.caption2 : Font.caption).weight(.bold))
@@ -364,6 +373,8 @@ struct PaneView: View {
         .foregroundStyle(.primary)
         .frame(height: compact ? 30 : 40)
         .glassEffect(.regular.interactive(), in: Capsule())
+        // несколько окон: рамка у того, с которым работали последним, — туда откроется найденное в поиске
+        .overlay { if compact { ActiveRing(active: panes.active, id: paneID, first: panes.panes.first?.id) } }
     }
 
     private func fullHeader(_ p: PaneState, _ m: InstalledModule) -> some View {
@@ -399,6 +410,22 @@ struct PaneView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 6)
+    }
+}
+
+/// Рамка вокруг плашки окна, с которым работали последним (нет отметки — у первого окна)
+struct ActiveRing: View {
+    @ObservedObject var active: ActivePane
+    let id: UUID
+    let first: UUID?
+
+    var body: some View {
+        if (active.id ?? first) == id {
+            Capsule()
+                .stroke(Color.accentColor.opacity(0.85), lineWidth: 1.5)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
     }
 }
 
@@ -1093,6 +1120,9 @@ struct ChapterText: View {
         }
         .sheet(isPresented: Binding(get: { noteVerse != nil }, set: { if !$0 { noteVerse = nil } })) {
             noteEditor
+        }
+        .onChange(of: selected) { _, new in
+            if !new.isEmpty { panes.markActive(pane.id) } // выделили стих в этом окне — оно «главное»
         }
         .onChange(of: "\(book)|\(chapter)") { _, _ in // и смена книги с тем же номером главы (Ин 3 → Быт 3) сбрасывает выделение
             selected = []

@@ -78,11 +78,44 @@ struct SearchPage: View {
     @EnvironmentObject private var store: ModuleStore
     @Binding var query: String
     let onClose: () -> Void
-    let onOpen: (String, Int, Int) -> Void
+    let onOpen: (PaneTarget, String, Int, Int) -> Void
+    /// Окно, из шапки которого открыли поиск: найденное откроется в нём (из нижнего меню — в том, с которым работали последним)
+    var preset: UUID? = nil
 
     @EnvironmentObject private var panes: PanesStore
-    private var moduleId: String { panes.primaryModule }
-    private var currentBook: String { panes.panes.first?.book ?? "Gen" }
+    /// Куда открыть найденное: выбор человека, иначе окно из шапки, иначе то, с которым работали последним
+    @State private var chosen: PaneTarget?
+
+    private var target: PaneTarget {
+        if let c = chosen {
+            if case .pane(let id) = c, panes.index(id) == nil {} else { return c }
+        }
+        if let p = preset, panes.index(p) != nil { return .pane(p) }
+        return .pane(panes.activePaneID ?? panes.panes.first?.id ?? UUID())
+    }
+
+    /// Окно, по чьему переводу и книге ищем: выбранное; «новое» — как активное
+    private var targetPane: PaneState? {
+        if case .pane(let id) = target, let p = panes.panes.first(where: { $0.id == id }) { return p }
+        return panes.activePaneID.flatMap { id in panes.panes.first { $0.id == id } } ?? panes.panes.first
+    }
+
+    // несколько окон — ищем в переводе выбранного окна, а не только основного
+    private var moduleId: String { panes.panes.count > 1 ? (targetPane?.moduleId ?? panes.primaryModule) : panes.primaryModule }
+    private var currentBook: String { (panes.panes.count > 1 ? targetPane : panes.panes.first)?.book ?? "Gen" }
+
+    private func openHit(_ b: String, _ c: Int, _ v: Int) { onOpen(target, b, c, v) }
+
+    /// Переключатель «куда открыть»: окна по номерам и перевод в каждом, «Новое» — если есть место
+    private var targetSwitcher: some View {
+        let list = panes.panes
+        let compact = list.count > 3
+        var options: [(value: PaneTarget, title: String)] = list.enumerated().map { i, p in
+            (value: PaneTarget.pane(p.id), title: compact ? "\(i + 1)" : "\(i + 1) · \(store.module(p.moduleId)?.shortName ?? "")")
+        }
+        if list.count < panes.paneLimit { options.append((value: PaneTarget.new, title: compact ? "+" : String(localized: "Новое"))) }
+        return CapsuleSwitcher(options: options, selection: Binding(get: { target }, set: { chosen = $0 }))
+    }
     @AppStorage("searchWhole") private var whole = false
     /// слова в заданном порядке (иначе — в любом порядке и с пропусками)
     @AppStorage("searchOrdered") private var ordered = false
@@ -165,6 +198,17 @@ struct SearchPage: View {
     var body: some View {
         NavigationStack {
             List {
+                // несколько окон — куда открывать найденное (по умолчанию окно, с которым работали последним)
+                if panes.panes.count > 1 {
+                    Section {
+                        targetSwitcher
+                            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    } header: {
+                        Text("Открывать в окне")
+                    }
+                }
                 // где искать — переключатель прямо на сером фоне, вне белого блока с настройками
                 Section {
                     // название книги — целиком, если помещается («Сирах», «Руфь»); нет — сокращённое («1Фес»)
@@ -191,7 +235,7 @@ struct SearchPage: View {
                     Section {
                         Button {
                             remember(query)
-                            onOpen(r.book, r.chapter, r.verse)
+                            openHit(r.book, r.chapter, r.verse)
                         } label: {
                             Label("Перейти: \(label(r.book, r.chapter, r.verse))", systemImage: "arrow.turn.down.right")
                         }
@@ -265,7 +309,7 @@ struct SearchPage: View {
                                 remember(query)
                                 // в открытом стихе найденные слова на пару секунд подсветятся
                                 panes.pendingWords = (query, whole)
-                                onOpen(h.book, h.chapter, h.verse)
+                                openHit(h.book, h.chapter, h.verse)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
@@ -309,7 +353,7 @@ struct SearchPage: View {
             .onSubmit(of: .search) {
                 if let r = RefParser.parse(query) {
                     remember(query)
-                    onOpen(r.book, r.chapter, r.verse)
+                    openHit(r.book, r.chapter, r.verse)
                 } else {
                     remember(query)
                     rerun()

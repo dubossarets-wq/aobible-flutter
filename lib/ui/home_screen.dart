@@ -286,7 +286,11 @@ class _Pane extends ConsumerWidget {
                   tp.dispose();
                   return Align(
                     alignment: Alignment.centerLeft,
-                    child: ValueListenableBuilder<VerseRef>(
+                    child: _ActiveRing(
+                      active: split,
+                      index: index,
+                      color: pal.accent,
+                      child: ValueListenableBuilder<VerseRef>(
                       valueListenable: livePosition(index, initial),
                       builder: (_, r, _) => _BarCrumb(
                         bg: chipBg,
@@ -305,6 +309,7 @@ class _Pane extends ConsumerWidget {
                         onModule: () => _pickModule(context),
                         onPlace: () => openNavigator(context, index),
                       ),
+                    ),
                     ),
                   );
                 }),
@@ -942,6 +947,28 @@ class _BarCrumb extends StatelessWidget {
   }
 }
 
+/// Рамка вокруг плашки окна, с которым работали последним (когда окон несколько): туда откроется найденное в поиске
+class _ActiveRing extends StatelessWidget {
+  const _ActiveRing({required this.active, required this.index, required this.color, required this.child});
+  final bool active;
+  final int index;
+  final Color color;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (!active) return child;
+    return ValueListenableBuilder<int>(
+      valueListenable: activePane,
+      child: child,
+      builder: (_, a, ch) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(shape: StadiumBorder(side: a == index ? BorderSide(color: color.withValues(alpha: 0.85), width: 1.4) : BorderSide.none)),
+        child: ch,
+      ),
+    );
+  }
+}
+
 // Окно, открытое с вкладки: пока оно открыто, вкладка подсвечена
 Route<dynamic>? _tabBound;
 
@@ -952,7 +979,7 @@ void _tabRun(WidgetRef ref, BuildContext nav, String id) {
     case 'plans':
       call(Hub.openPlans);
     case 'search':
-      openSearch(nav, 0, fromTab: true);
+      openSearch(nav, activePaneIndex(ref.read(panesProvider).length), fromTab: true); // в том окне, с которым работали последним
     case 'saved':
       call(Hub.openBookmarks);
     case 'more':

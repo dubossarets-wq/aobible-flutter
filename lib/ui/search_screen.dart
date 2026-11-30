@@ -185,7 +185,26 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     super.dispose();
   }
 
-  PaneState get _pane => ref.read(panesProvider)[widget.pane];
+  /// Куда открыть найденное: номер окна (по умолчанию — окно, из шапки которого открыли поиск, или с которым работали
+  /// последним) либо «Новое» окно. Переводом и книгой поиск тоже следует за выбранным окном
+  late int _target = widget.pane;
+  bool _toNew = false;
+
+  PaneState get _pane {
+    final l = ref.read(panesProvider);
+    return l[_target.clamp(0, l.length - 1)];
+  }
+
+  /// Окно, куда пойдёт результат: выбранное либо только что созданное новое
+  int _openIndex() {
+    final n = ref.read(panesProvider.notifier);
+    final len = ref.read(panesProvider).length;
+    if (_toNew && len < maxPanes) {
+      n.addPane();
+      return ref.read(panesProvider).length - 1;
+    }
+    return _target.clamp(0, len - 1);
+  }
   List<InstalledModule> get _bibles => ModuleStore.instance.bibles.where((m) => m.features['helper'] != true).toList();
   InstalledModule? get _module => ModuleStore.instance.get(_pane.moduleId) ?? (_bibles.isEmpty ? null : _bibles.first);
 
@@ -375,7 +394,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
   void _goRef(VerseRef r) {
     _remember(_q.text.trim());
     closeToReader(context); // сразу в Библию
-    ref.read(panesProvider.notifier).navigate(widget.pane, r);
+    ref.read(panesProvider.notifier).navigate(_openIndex(), r);
   }
 
   void _submit() {
@@ -391,8 +410,9 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     _remember(_ran);
     closeToReader(context);
     final n = ref.read(panesProvider.notifier);
-    if (moduleId != _pane.moduleId && ModuleStore.instance.get(moduleId) != null) n.setModule(widget.pane, moduleId);
-    n.navigate(widget.pane, h.ref, highlight: _ran.isEmpty ? null : _ran);
+    final to = _openIndex();
+    if (moduleId != ref.read(panesProvider)[to].moduleId && ModuleStore.instance.get(moduleId) != null) n.setModule(to, moduleId);
+    n.navigate(to, h.ref, highlight: _ran.isEmpty ? null : _ran);
   }
 
   Future<void> _copy(SearchHit h) async {
@@ -433,6 +453,29 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
 
     // поле поиска — отдельно, закреплённой шапкой (ниже); под ним всё, что уезжает при прокрутке
     final top = <Widget>[
+      // несколько окон — куда открывать найденное (по умолчанию то, с которым работали последним)
+      if (ref.watch(panesProvider.select((l) => l.length)) > 1) ...[
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(t('Открывать в окне'), style: TextStyle(fontSize: 13.2, fontWeight: FontWeight.w600, color: paletteOf(ref).muted)),
+        ),
+        Builder(builder: (context) {
+          final list = ref.read(panesProvider);
+          final compact = list.length > 3;
+          return Segmented<int>(
+            options: [
+              for (final (i, p) in list.indexed) (i, compact ? '${i + 1}' : '${i + 1} · ${ModuleStore.instance.get(p.moduleId)?.name ?? ''}'),
+              if (list.length < maxPanes) (-1, compact ? '+' : t('Новое')),
+            ],
+            value: _toNew ? -1 : _target.clamp(0, list.length - 1),
+            onChanged: (v) => setState(() {
+              _toNew = v == -1;
+              if (v != -1) _target = v;
+            }),
+          );
+        }),
+        gap,
+      ],
       // название книги — целиком, если помещается в строку («Сирах», «Руфь»); нет — сокращённое («1Фес»)
       LayoutBuilder(builder: (context, c) {
         final meta = Books.instance.meta(_pane.ref.book);
@@ -496,7 +539,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
       if (_strongHit != null && Hub.strongSearchCard != null)
         for (final num in _strongHit!) ...[
           gap,
-          Hub.strongSearchCard!(context, ref, widget.pane, num, _strongFilter, _goRef, () => _remember(_q.text.trim())),
+          Hub.strongSearchCard!(context, ref, _target, num, _strongFilter, _goRef, () => _remember(_q.text.trim())),
         ],
       if (hits == null && _refHit == null && _strongHit == null && _history.isNotEmpty) ...[gap, ..._historyList(pal)],
       if (hits != null) ...[

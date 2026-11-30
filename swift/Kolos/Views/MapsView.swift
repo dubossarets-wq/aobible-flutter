@@ -336,12 +336,13 @@ struct ZoomScrollImage: UIViewRepresentable {
 /// Над словами закреплены переключатель переводов и стих; кнопки в шапке и смахивание влево-вправо листают стихи
 struct InterlinearSheet: View {
     private enum Source: String {
-        case vin, syn, vulg
+        case vin, syn, lxx, vulg
 
         var module: String {
             switch self {
             case .vin: return "vin-interlinear"
             case .syn: return "rst-interlinear"
+            case .lxx: return "lxx-swete"
             case .vulg: return "vulg-interlinear"
             }
         }
@@ -350,6 +351,7 @@ struct InterlinearSheet: View {
             switch self {
             case .vin: return String(localized: "Винокуров")
             case .syn: return String(localized: "Синодальный")
+            case .lxx: return String(localized: "Септуагинта")
             case .vulg: return String(localized: "Вульгата")
             }
         }
@@ -375,6 +377,12 @@ struct InterlinearSheet: View {
     @State private var collectItems: [MarkItem]?
     @State private var imageReq: ImageRequest?
     @State private var toast: String?
+    /// Подобранные значения слов Септуагинты для показанного стиха (считаются один раз, а не при каждой перерисовке)
+    private final class LxxMemo {
+        var key = ""
+        var words: [LxxWord] = []
+    }
+    @State private var lxxMemo = LxxMemo()
     /// Какой стих показан сейчас (стрелками и смахиванием листается)
     @State private var c: Int
     @State private var v: Int
@@ -398,13 +406,15 @@ struct InterlinearSheet: View {
         _v = State(initialValue: verse)
     }
 
-    /// Винокуров переводит только Новый Завет
+    /// Винокуров переводит только Новый Завет; у Ветхого — ещё Септуагинта (греческий текст)
     private var sources: [Source] {
-        Books.info(book)?.t == "NT" ? [.vin, .syn, .vulg] : [.syn, .vulg]
+        Books.info(book)?.t == "NT" ? [.vin, .syn, .vulg] : [.syn, .lxx, .vulg]
     }
 
     private var source: Source {
         if let p = picked, sources.contains(p) { return p }
+        // окно открыли из греческого текста Септуагинты — подстрочник тоже по ней, а не по еврейскому тексту
+        if moduleId.hasPrefix("lxx-"), sources.contains(.lxx) { return .lxx }
         return sources[0]
     }
 
@@ -455,7 +465,6 @@ struct InterlinearSheet: View {
                 // сверху закреплено: переключатель переводов и стих — прокручиваются только слова под ними
                 VStack(spacing: 10) {
                     switcher
-                    actionBar
                     quoteCard
                         .id("\(c):\(v)")
                         .transition(.push(from: dir))
@@ -476,7 +485,7 @@ struct InterlinearSheet: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, 4)
-                        .padding(.bottom, 24 + bottomInset)
+                        .padding(.bottom, Self.barSpace)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .id("\(c):\(v):\(source.rawValue)")
@@ -488,6 +497,12 @@ struct InterlinearSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
                 .clipped()
                 .ignoresSafeArea(.container, edges: .bottom)
+            }
+            // функции над стихом — внизу, плавающей панелью: отступ от нижнего края экрана такой же, как по бокам (16)
+            .overlay(alignment: .bottom) {
+                actionBar
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16 - bottomInset)
             }
             // смахивание влево — следующий стих, вправо — предыдущий (перевод переключают плашки сверху)
             .simultaneousGesture(
@@ -565,8 +580,8 @@ struct InterlinearSheet: View {
             .buttonStyle(.plain)
     }
 
-    /// Функции над стихом — те же, что на панели выделения в тексте: любимые, закладка, заметка, в проповедь, копировать, поделиться,
-    /// а в меню «⋯» — цвет, подборка и картинка со стихом
+    /// Функции над стихом — внизу окна: любимые, закладка, заметка, в проповедь, копировать; остальное — в меню «⋯»
+    /// (поделиться, цвет, подборка, картинка со стихом)
     private var actionBar: some View {
         let q = store.verseText(module: moduleId, book: book, chapter: c, verse: v) ?? ""
         let key = MarksStore.key(book, c, v)
@@ -597,9 +612,8 @@ struct InterlinearSheet: View {
                 UIPasteboard.general.string = quote
                 flash(String(localized: "Стих скопирован"))
             }
-            ShareLink(item: quote, preview: SharePreview(ref)) { actionLabel("square.and.arrow.up", "Поделиться") }
-                .buttonStyle(.plain)
             Menu {
+                ShareLink(item: quote, preview: SharePreview(ref)) { Label("Поделиться", systemImage: "square.and.arrow.up") }
                 Menu {
                     ForEach(hlColors) { col in
                         Button {
@@ -658,8 +672,11 @@ struct InterlinearSheet: View {
         CapsuleSwitcher(options: sources.map { (value: $0, title: $0.title) }, selection: Binding(get: { source }, set: { select($0) }))
     }
 
-    /// Высота полосы «домой» под словами — столько добавляем снизу к прокрутке
+    /// Высота полосы «домой» под словами — по ней панель действий встаёт на 16 от нижнего края экрана
     @State private var bottomInset: CGFloat = 0
+    /// Сколько прибавлено снизу к прокрутке слов: панель (50) + отступ от края (16) + небольшой зазор — последние слова
+    /// поднимаются над панелью и не перекрываются ею
+    private static let barSpace: CGFloat = 50 + 16 + 14
 
     /// Высота текста стиха — чтобы длинный стих прокручивался внутри карточки, а короткий не оставлял пустоты
     @State private var quoteHeight: CGFloat = 0
@@ -698,6 +715,8 @@ struct InterlinearSheet: View {
             FlowLayout(spacing: 10) {
                 if source == .vulg {
                     ForEach(Array(vulgWords(raw).enumerated()), id: \.offset) { _, w in vulgColumn(w) }
+                } else if source == .lxx {
+                    ForEach(Array(lxxList(raw).enumerated()), id: \.offset) { _, w in lxxColumn(w) }
                 } else {
                     let toks = Markup.parse(raw)
                     ForEach(Array(toks.enumerated()), id: \.offset) { i, t in column(t, i, toks) }
@@ -713,6 +732,7 @@ struct InterlinearSheet: View {
         switch source {
         case .vin: return "Подстрочный перевод Нового Завета А. Винокурова."
         case .syn: return "Синодальный перевод; под словами — оригинал, чтение и номер Стронга."
+        case .lxx: return "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, значение и номер Стронга. Нажмите на слово — откроется словарь."
         case .vulg: return "Латинская Вульгата; под словами — значение и начальная форма."
         }
     }
@@ -741,19 +761,40 @@ struct InterlinearSheet: View {
 
     /// Колонка слова: четыре строки одной высоты у всех слов — оригинал, чтение, перевод, номер (пустая строка
     /// остаётся пустой, но место держит: перевод у всех слов на одном уровне)
-    private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String) -> some View {
+    private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String, guess: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(top.isEmpty ? " " : top).font(.system(size: 19, design: .serif)).foregroundStyle(.tint)
             // чтение русскими буквами — у греческого и еврейского; у латинского слова строки нет
             if let reading {
                 Text(reading.isEmpty ? " " : reading).font(.system(size: 13)).italic().foregroundStyle(.secondary)
             }
-            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold))
+            // значение по словарю (Септуагинта), а не перевод — бледнее перевода
+            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold)).foregroundStyle(guess ? .secondary : .primary)
             Text(foot.isEmpty ? " " : foot).font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func lxxList(_ raw: String) -> [LxxWord] {
+        let key = "\(book):\(c):\(v)"
+        if lxxMemo.key == key { return lxxMemo.words }
+        let w = Align.lxxWords(store: store, raw: raw, book: book, chapter: c, verse: v)
+        lxxMemo.key = key
+        lxxMemo.words = w
+        return w
+    }
+
+    /// Септуагинта: греческое слово, чтение, значение по словарю (бледное) и номер Стронга; нажатие — статья словаря
+    private func lxxColumn(_ w: LxxWord) -> some View {
+        cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true)
+            .onTapGesture {
+                guard let n = w.strongs.first else { return }
+                req.openedAt = Date()
+                req.open(.word(WordRequest(text: w.text, strongs: w.strongs, morph: [], book: book, chapter: c, verse: v,
+                                            origWord: OrigInfo(orig: w.text, morph: nil, num: Align.strongNum(n)))))
+            }
     }
 
     /// Вульгата — в том же виде, что Винокуров: слово, значение по словарю, начальная форма

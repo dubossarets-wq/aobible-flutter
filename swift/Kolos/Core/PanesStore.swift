@@ -23,6 +23,20 @@ struct PaneState: Identifiable, Codable, Hashable {
 /// Сколько панелей чтения можно открыть рядом
 let maxPanes = 6
 
+/// Куда открыть найденное или перейденное место: в окно, либо в новое окно рядом
+enum PaneTarget: Hashable {
+    case pane(UUID)
+    case new
+}
+
+/// Какое окно «главное» для человека сейчас: то, с которым работали последним (листали пальцем, нажимали в шапке, перешли,
+/// выделили стих). Туда открывается найденное в поиске, а также места из закладок, планов и ссылок. Отдельный объект:
+/// меняется часто, перерисовывается только метка в шапке окна
+@MainActor
+final class ActivePane: ObservableObject {
+    @Published var id: UUID?
+}
+
 /// Живое место: верхний видимый стих каждой панели. Меняется при прокрутке, поэтому лежит отдельно от панелей —
 /// перерисовывается только то, что его читает (шапка), а не весь экран
 @MainActor
@@ -50,6 +64,7 @@ final class ChromeState: ObservableObject {
 final class PanesStore: ObservableObject {
     @Published var panes: [PaneState] = []
     let live = LivePlace()
+    let active = ActivePane()
     let chrome = ChromeState()
     /// История всех мест с датой и временем («Ещё» → «История»)
     let log = ReadingHistory()
@@ -229,6 +244,18 @@ final class PanesStore: ObservableObject {
         panes.firstIndex { $0.id == id }
     }
 
+    /// Окно, с которым работали последним (нет отметки или окно закрыто — первое)
+    var activePaneID: UUID? {
+        if let a = active.id, index(a) != nil { return a }
+        return panes.first?.id
+    }
+
+    /// С окном работают: оно становится «главным» (туда откроется найденное). Дёшево: ничего не делает, если оно уже такое
+    func markActive(_ id: UUID) {
+        guard panes.count > 1, active.id != id, index(id) != nil else { return }
+        active.id = id
+    }
+
     /// Вторая и следующие панели, лежащие под первой: шапка у них не прячется при прокрутке и не заходит под строку
     /// состояния — стоит на месте, высотой ровно по содержимому
     func isLowerPane(_ id: UUID) -> Bool {
@@ -258,6 +285,11 @@ final class PanesStore: ObservableObject {
 
     func go(_ id: UUID, _ book: String, _ chapter: Int, _ verse: Int, record: Bool = true) {
         guard let i = index(id) else { return }
+        markActive(id)
+        // где человек был на самом деле (верхний видимый стих): сюда вернёт «назад»
+        var before = panes[i].place
+        if let v = live.verse[id] { before.verse = v }
+        if let c = live.chapter[id] { before.chapter = c }
         liveTask?.cancel() // отложенная запись прежнего места не должна лечь в историю поверх нового
         pendingRecord = nil
         if record && verse > 0 && verse < 9999 {
@@ -273,18 +305,37 @@ final class PanesStore: ObservableObject {
         log.record(book, chapter, verse)
         if record {
             var h = Array(panes[i].history.prefix(panes[i].hIndex + 1))
+            // запись, с которой уходим, — там, где человек был; у нового окна история начинается с места, где оно появилось
+            if h.isEmpty { h = [before] } else { h[h.count - 1] = before }
             let p = Place(book: book, chapter: chapter, verse: verse)
-            if h.last?.book != book || h.last?.chapter != chapter { h.append(p) }
+            // новая запись — другая книга или глава, а также переход к другому стиху той же главы (поиск, ссылка, закладка)
+            let jump = verse > 0 && verse < 9999 && verse != before.verse
+            if before.book != book || before.chapter != chapter || jump { h.append(p) }
             panes[i].history = Array(h.suffix(60))
             panes[i].hIndex = panes[i].history.count - 1
         }
         save()
     }
 
-    /// Открыть место в первой панели (из поиска, закладок, планов)
+    /// Открыть место в том окне, с которым работали последним (из закладок, планов, ссылок); окно одно — в нём
     func open(_ book: String, _ chapter: Int, _ verse: Int) {
-        guard let first = panes.first else { return }
-        go(first.id, book, chapter, verse)
+        guard let id = activePaneID else { return }
+        go(id, book, chapter, verse)
+    }
+
+    /// Открыть место в выбранном окне или в новом (нет места под новое — в активном)
+    func openIn(_ target: PaneTarget, _ book: String, _ chapter: Int, _ verse: Int) {
+        switch target {
+        case .pane(let id):
+            if index(id) != nil { go(id, book, chapter, verse) } else { open(book, chapter, verse) }
+        case .new:
+            if panes.count < paneLimit, let last = panes.last, let base = activePaneID.flatMap({ index($0) }).map({ panes[$0] }) ?? panes.first,
+               let nid = addPane(after: last.id, moduleId: base.moduleId) {
+                go(nid, book, chapter, verse)
+            } else {
+                open(book, chapter, verse)
+            }
+        }
     }
 
     /// Открыть место во второй панели относительно данной; если её нет — она создаётся (параллельные места)
@@ -308,6 +359,15 @@ final class PanesStore: ObservableObject {
         go(id, p.book, p.chapter, p.verse, record: false)
     }
 
+    /// Текущая запись истории — местом, где человек сейчас на самом деле: вернуться «вперёд» — туда, откуда ушли
+    private func stampCurrent(_ i: Int, _ id: UUID) {
+        guard panes[i].hIndex < panes[i].history.count else { return }
+        var here = panes[i].place
+        if let v = live.verse[id] { here.verse = v }
+        if let c = live.chapter[id] { here.chapter = c }
+        panes[i].history[panes[i].hIndex] = here
+    }
+
     func canBack(_ id: UUID) -> Bool {
         guard let i = index(id) else { return false }
         return panes[i].hIndex > 0
@@ -320,7 +380,9 @@ final class PanesStore: ObservableObject {
 
     func back(_ id: UUID) {
         guard let i = index(id), panes[i].hIndex > 0 else { return }
+        markActive(id)
         liveTask?.cancel()
+        stampCurrent(i, id)
         panes[i].hIndex -= 1
         let p = panes[i].history[panes[i].hIndex]
         live.verse[id] = nil
@@ -334,7 +396,9 @@ final class PanesStore: ObservableObject {
 
     func forward(_ id: UUID) {
         guard let i = index(id), panes[i].hIndex < panes[i].history.count - 1 else { return }
+        markActive(id)
         liveTask?.cancel()
+        stampCurrent(i, id)
         panes[i].hIndex += 1
         let p = panes[i].history[panes[i].hIndex]
         live.verse[id] = nil
@@ -382,19 +446,24 @@ final class PanesStore: ObservableObject {
 
     // MARK: - Панели
 
-    func addPane(after id: UUID, moduleId: String) {
-        guard panes.count < paneLimit, let i = index(id) else { return }
+    @discardableResult
+    func addPane(after id: UUID, moduleId: String) -> UUID? {
+        guard panes.count < paneLimit, let i = index(id) else { return nil }
         var here = panes[i].place
         if let v = live.verse[id] { here.verse = v }
         if let c = live.chapter[id] { here.chapter = c }
         let p = PaneState(moduleId: moduleId, book: here.book, chapter: here.chapter, verse: here.verse, history: [here])
         panes.insert(p, at: i + 1)
+        // со вторым окном человек работает дальше: найденное откроется в нём
+        active.id = p.id
         save()
+        return p.id
     }
 
     func closePane(_ id: UUID) {
         guard panes.count > 1 else { return }
         panes.removeAll { $0.id == id }
+        if active.id == id { active.id = nil }
         scrollSync.detach(id)
         save()
     }

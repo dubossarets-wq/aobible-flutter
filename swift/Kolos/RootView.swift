@@ -127,6 +127,8 @@ struct RootView: View {
     @State private var lastTab: AppTab = Self.startTab()
     @State private var query = ""
     @State private var showSearch = false
+    /// Окно, из шапки которого открыли поиск (nil — из нижнего меню)
+    @State private var searchTarget: UUID?
     @AppStorage("theme") private var theme = "system"
     @EnvironmentObject private var panes: PanesStore
     @EnvironmentObject private var audio: AudioEngine
@@ -215,9 +217,17 @@ struct RootView: View {
         }
     }
 
-    /// Открыть место в чтении
+    /// Открыть место в чтении: в окне, с которым работали последним
     private func open(_ book: String, _ chapter: Int, _ verse: Int) {
         panes.open(book, chapter, verse)
+        showSearch = false
+        tab = .bible
+        lastTab = .bible
+    }
+
+    /// То же, но в выбранное окно (из поиска) или в новое
+    private func openIn(_ target: PaneTarget, _ book: String, _ chapter: Int, _ verse: Int) {
+        panes.openIn(target, book, chapter, verse)
         showSearch = false
         tab = .bible
         lastTab = .bible
@@ -311,6 +321,7 @@ struct RootView: View {
         // (слева всегда «назад», рядом системное поле поиска), а выбранной остаётся прежняя вкладка
         .onChange(of: tab) { _, new in
             if new == .search {
+                searchTarget = nil
                 tab = lastTab
                 // страница поиска появляется сразу, без анимации выезда — как системная вкладка, и клавиатура
                 // не ждёт окончания анимации
@@ -322,12 +333,19 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $showSearch) {
-            SearchPage(query: $query, onClose: { showSearch = false }, onOpen: open)
+            SearchPage(query: $query, onClose: { showSearch = false }, onOpen: openIn, preset: searchTarget)
                 .preferredColorScheme(scheme)
                 // фон окна прозрачный: когда страницу смахивают вправо, под ней видна прежняя страница
                 .presentationBackground(.clear)
         }
         .environment(\.openVerse, OpenVerse(run: open))
+        .environment(\.openSearch, OpenSearch(run: { id in
+            // из шапки окна — найденное откроется в этом окне; из нижнего меню — в том, с которым работали последним
+            searchTarget = id
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { showSearch = true }
+        }))
         .environment(\.readerPalette, AppThemes.palette(theme))
         .environment(\.locale, Locale(identifier: lang == "zh" ? "zh-Hans" : lang))
         .tint(theme == "system" ? nil : AppThemes.palette(theme).accent)

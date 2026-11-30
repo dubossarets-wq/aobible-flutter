@@ -398,6 +398,22 @@ struct OpenVerse {
     }
 }
 
+/// Открыть поиск; id — окно, из шапки которого его открыли (найденное откроется в нём), nil — поиск из нижнего меню
+struct OpenSearch {
+    var run: (UUID?) -> Void = { _ in }
+}
+
+private struct OpenSearchKey: EnvironmentKey {
+    static let defaultValue = OpenSearch()
+}
+
+extension EnvironmentValues {
+    var openSearch: OpenSearch {
+        get { self[OpenSearchKey.self] }
+        set { self[OpenSearchKey.self] = newValue }
+    }
+}
+
 private struct OpenVerseKey: EnvironmentKey {
     static let defaultValue = OpenVerse()
 }

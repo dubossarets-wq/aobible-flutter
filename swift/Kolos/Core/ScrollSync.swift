@@ -279,6 +279,7 @@ final class ScrollSync {
         guard !applying, let store else { return }
         // только движение от пальца: переходы к стиху и смещения, поставленные отсюда же, никуда не передаются
         guard sv.isTracking || sv.isDragging || sv.isDecelerating else { return }
+        store.markActive(id) // листают это окно — оно «главное»
         guard store.panes.count > 1, UserDefaults.standard.object(forKey: "syncScroll") as? Bool ?? true else {
             session = nil
             return

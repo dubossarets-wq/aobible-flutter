@@ -109,9 +109,9 @@ struct ModulesList: View {
                 if kind == "bible" {
                     Picker("Завет", selection: $testament) {
                         Text("Все").tag("all")
+                        Text("Вся Библия").tag("both")
                         Text("Ветхий Завет").tag("ot")
                         Text("Новый Завет").tag("nt")
-                        Text("Оба Завета").tag("both")
                     }
                     .pickerStyle(.menu)
                 }

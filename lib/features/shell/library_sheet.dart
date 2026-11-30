@@ -358,7 +358,7 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
     return _scopeMemo[m.id] = out;
   }
 
-  /// «Ветхий» — где есть Ветхий (один или вместе с Новым), «Новый» — где есть Новый (один или вместе с Ветхим), «Оба» — где есть и тот и другой.
+  /// «Ветхий» — где есть Ветхий (один или вместе с Новым), «Новый» — где есть Новый (один или вместе с Ветхим), «Вся Библия» — где есть и тот и другой.
   /// Фильтр касается только переводов
   bool _fitsTestament(_Item m) {
     if (_testament == 'all' || m.type != 'bible') return true;
@@ -439,9 +439,9 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
               const SizedBox(height: 8),
               chips([
                 AobChip(compact: true, label: t('Любой завет'), on: _testament == 'all', onTap: () => setState(() => _testament = 'all')),
+                AobChip(compact: true, label: t('Вся Библия'), on: _testament == 'both', onTap: () => setState(() => _testament = 'both')),
                 AobChip(compact: true, label: t('Ветхий Завет'), on: _testament == 'ot', onTap: () => setState(() => _testament = 'ot')),
                 AobChip(compact: true, label: t('Новый Завет'), on: _testament == 'nt', onTap: () => setState(() => _testament = 'nt')),
-                AobChip(compact: true, label: t('Оба Завета'), on: _testament == 'both', onTap: () => setState(() => _testament = 'both')),
               ]),
             ],
             if (langCodes.length >= 2) ...[

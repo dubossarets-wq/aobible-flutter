@@ -68,6 +68,8 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
   @override
   void initState() {
     super.initState();
+    // открыли из греческого текста Септуагинты — подстрочник тоже по ней (выбор в окне запоминается, как раньше)
+    if (!isNt(widget.at.book) && widget.moduleId.startsWith('lxx-') && prefs.getString('ilSourceOT') == null) _otSource = 'lxx';
     _load();
   }
 
@@ -238,7 +240,13 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
 
     return Container(
       height: 44,
-      decoration: BoxDecoration(color: mix(pal.text, 0.055, pal.panel), borderRadius: BorderRadius.circular(22)),
+      // плавает над словами: непрозрачная плашка с тенью
+      decoration: BoxDecoration(
+        color: pal.panel,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: mix(pal.text, 0.09, pal.panel)),
+        boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 14, offset: Offset(0, 4))],
+      ),
       child: Row(children: [
         btn(LucideIcons.heart, fav ? t('Убрать из любимых') : t('В любимые'), () => ref.read(marksProvider.notifier).setFavorites([(at, selectionText(mod, [at]))], !fav), on: fav),
         btn(bm ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, bm ? t('Убрать закладку') : t('Закладка: продолжить отсюда'),
@@ -249,7 +257,6 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
           Clipboard.setData(ClipboardData(text: quoteText(mod, [at])));
           toast(context, t('Стих скопирован'));
         }),
-        btn(LucideIcons.share2, t('Поделиться'), share),
         Expanded(
           child: PopupMenuButton<int>(
             tooltip: t('Ещё действия'),
@@ -257,10 +264,12 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
             padding: EdgeInsets.zero,
             position: PopupMenuPosition.under,
             onSelected: (i) {
+              if (i == 2) share();
               if (i == 0) showCollectSheet(context, [at], mod);
               if (i == 1 && Hub.openVerseImage != null) Hub.openVerseImage!(context, ref, [at], mod);
             },
             itemBuilder: (_) => [
+              PopupMenuItem(value: 2, child: Text(t('Поделиться'))),
               PopupMenuItem(value: 0, child: Text(t('В подборку…'))),
               if (Hub.openVerseImage != null) PopupMenuItem(value: 1, child: Text(t('Картинка со стихом'))),
             ],
@@ -290,7 +299,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
     final content = Builder(
       key: key,
       builder: (inner) => SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 6, 16, 24 + MediaQuery.paddingOf(inner).bottom),
+      padding: EdgeInsets.fromLTRB(16, 6, 16, 24 + MediaQuery.paddingOf(inner).bottom + 44 + 16 + 8), // 44 — панель действий, 16 — её отступ от края
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_words.isEmpty) Text(t('В оригинале этого стиха нет.'), style: TextStyle(color: pal.muted)),
         if ((_shownCur == 'lxx' || _shownCur == 'vulg') && _words.isNotEmpty)
@@ -304,6 +313,17 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
       ]),
     ),
     );
+    // функции над стихом — плавающей панелью внизу окна, отступ от края 16, как по бокам; выше вкладок (они лежат поверх окна)
+    return Builder(builder: (ctx) {
+      final inset = MediaQuery.paddingOf(ctx).bottom;
+      return Stack(children: [
+        Positioned.fill(child: _wordsView(pal, content, key)),
+        if (_ru.isNotEmpty) Positioned(left: 16, right: 16, bottom: inset + 16, child: _actions(pal)),
+      ]);
+    });
+  }
+
+  Widget _wordsView(Palette pal, Widget content, Key key) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       // смахивание влево — следующий стих, вправо — предыдущий (перевод переключают плашки сверху)
@@ -322,8 +342,6 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
             options: _ot ? [('heb', t('Еврейский')), ('lxx', t('Септуагинта')), ('vulg', t('Вульгата'))] : [('vin', t('Винокуров')), ('syn', t('Синодальный')), ('vulg', t('Вульгата'))],
           ),
         ),
-        // функции над стихом — те же, что на панели выделения в тексте
-        if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _actions(pal)),
         if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _QuoteCard(verse: _ref.verse, text: _ru)),
         Expanded(
           // слова уезжают целиком, на их место въезжают другие — в сторону смахивания
