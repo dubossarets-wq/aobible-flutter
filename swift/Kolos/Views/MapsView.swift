@@ -876,7 +876,9 @@ struct FlowLayout: Layout {
             // и блок целиком съезжал влево (отступы по бокам менялись от перевода к переводу)
             w = max(w, x - spacing)
         }
-        return CGSize(width: min(w, maxW), height: y + rowH)
+        // справа налево — на всю ширину: строки прижаты к правому краю контейнера, а перенос считается по той же ширине, что и
+        // при размещении (иначе высота выходила меньше, и последний ряд наезжал на подпись под словами)
+        return CGSize(width: rtl && maxW.isFinite ? maxW : min(w, maxW), height: y + rowH)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
