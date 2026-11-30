@@ -89,7 +89,34 @@ struct WordNote: Codable, Hashable, Identifiable {
     var gloss: String
     var strongs: String = ""
     var src: String = ""
+    /// перевод (модуль), в котором читали, когда добавили слово: «в Библию» открывает это место в нём
+    var mod: String = ""
     var at: Double = Date().timeIntervalSince1970 * 1000
+
+    init(book: String, chapter: Int, verse: Int, word: String, gloss: String, strongs: String = "", src: String = "", mod: String = "") {
+        self.book = book
+        self.chapter = chapter
+        self.verse = verse
+        self.word = word
+        self.gloss = gloss
+        self.strongs = strongs
+        self.src = src
+        self.mod = mod
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        book = try c.decode(String.self, forKey: .book)
+        chapter = try c.decode(Int.self, forKey: .chapter)
+        verse = try c.decode(Int.self, forKey: .verse)
+        word = try c.decode(String.self, forKey: .word)
+        gloss = try c.decodeIfPresent(String.self, forKey: .gloss) ?? ""
+        strongs = try c.decodeIfPresent(String.self, forKey: .strongs) ?? ""
+        src = try c.decodeIfPresent(String.self, forKey: .src) ?? ""
+        mod = try c.decodeIfPresent(String.self, forKey: .mod) ?? ""
+        at = try c.decodeIfPresent(Double.self, forKey: .at) ?? Date().timeIntervalSince1970 * 1000
+    }
 }
 
 /// Часть стиха: номера слов от и до

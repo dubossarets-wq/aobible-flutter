@@ -16,10 +16,22 @@ struct BookmarksView: View {
         case collections = "Подборки"
         case history = "История"
         var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .bookmarks: "bookmark"
+            case .favorites: "heart"
+            case .notes: "note.text"
+            case .highlights: "highlighter"
+            case .collections: "folder"
+            case .history: "clock"
+            }
+        }
     }
 
     @State private var tab = Tab.bookmarks
     @State private var noteQuery = ""
+    /// Окна слова и статьи — те же, что в тексте Библии и в подстрочнике
+    @StateObject private var req = StudyRequests()
     /// Заметки: 0 — к стихам, 1 — к словам (из подстрочника)
     @State private var noteSection = 0
     @State private var colorFilter = "all"
@@ -104,6 +116,7 @@ struct BookmarksView: View {
                 .listStyle(.insetGrouped)
                 .bottomSearch($noteQuery, prompt: "Поиск по заметкам", isOn: tab == .notes && sortedNotes.count > 3)
             }
+            .background(StudySheets(req: req) { b, c, v in openVerse(b, c, v) })
             .navigationTitle("Закладки и заметки")
             .navigationBarTitleDisplayMode(.inline)
             .overlay(alignment: .bottom) {
@@ -126,28 +139,31 @@ struct BookmarksView: View {
         }
     }
 
+    /// Выбор раздела: выпадающий список (разделов много — в одну строку они не помещались); у каждого значок и число записей
     private var tabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+        Menu {
+            Picker("Раздел", selection: $tab) {
                 ForEach(Tab.allCases) { t in
-                    Button {
-                        tab = t
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(LocalizedStringKey(t.rawValue))
-                            Text("\(count(t))").foregroundStyle(tab == t ? .white.opacity(0.8) : .secondary)
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(tab == t ? Color.accentColor : Color.secondary.opacity(0.14), in: Capsule())
-                        .foregroundStyle(tab == t ? Color.white : Color.primary)
-                    }
-                    .buttonStyle(.plain)
+                    Label { Text(LocalizedStringKey(t.rawValue)) + Text("  ·  \(count(t))") } icon: { Image(systemName: t.icon) }.tag(t)
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: tab.icon).foregroundStyle(Color.accentColor).frame(width: 24)
+                Text(LocalizedStringKey(tab.rawValue)).font(.headline).foregroundStyle(.primary)
+                Text("\(count(tab))").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 50)
+            .glassEffect(.regular, in: Capsule())
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
-        .softEdges()
+        .buttonStyle(.plain)
+        .accessibilityLabel("Раздел")
     }
 
     private func empty(_ icon: String, _ title: LocalizedStringKey, _ hint: LocalizedStringKey) -> some View {
@@ -278,6 +294,17 @@ struct BookmarksView: View {
         if noteSection == 1 { wordNotesList } else { verseNotesList }
     }
 
+    /// Страница слова в словаре — тот же запрос, что при нажатии на слово в подстрочнике
+    private func openWord(_ n: WordNote) {
+        let st = n.strongs.split(separator: " ").map(String.init)
+        // у Септуагинты и Вульгаты ищется слово оригинала, у остальных — слово перевода
+        let text = (n.src == "lxx" || n.src == "vulg" || n.gloss.isEmpty) ? n.word : n.gloss
+        var ow: OrigInfo?
+        if let f = st.first, n.src != "vulg" { ow = OrigInfo(orig: n.word, morph: nil, num: Align.strongNum(f)) }
+        req.openedAt = Date()
+        req.open(.word(WordRequest(text: text, strongs: st, morph: [], book: n.book, chapter: n.chapter, verse: n.verse, origWord: ow)))
+    }
+
     @ViewBuilder private var wordNotesList: some View {
         let all = marks.data.wordNotes
         if all.isEmpty {
@@ -287,9 +314,27 @@ struct BookmarksView: View {
             let list = q.isEmpty ? all : all.filter { fold($0.word + " " + $0.gloss + " " + $0.strongs + " " + name($0.book, $0.chapter, $0.verse)).contains(q) }
             Section {
                 ForEach(list) { n in
-                    row(title: n.word + (n.gloss.isEmpty ? "" : " — " + n.gloss), icon: "textformat.abc", meta: date(n.at),
-                        sub: name(n.book, n.chapter, n.verse) + (n.strongs.isEmpty ? "" : " · " + n.strongs)) {
-                        openVerse(n.book, n.chapter, n.verse)
+                    HStack(spacing: 10) {
+                        // нажатие на слово — его страница в словаре, как при нажатии на слово в тексте
+                        // метка «слева направо» в начале: еврейское слово не переворачивает строку — слово на языке оригинала слева, русское значение справа
+                        row(title: "\u{200E}" + n.word + (n.gloss.isEmpty ? "" : " — " + n.gloss), icon: "textformat.abc", meta: date(n.at),
+                            sub: name(n.book, n.chapter, n.verse) + (n.src == "vulg" ? " · " + String(localized: "Вульгата") : (n.strongs.isEmpty ? "" : " · " + n.strongs))) {
+                            openWord(n)
+                        }
+                        Spacer(minLength: 0)
+                        // в Библию — к этому месту, в том же переводе, где выделили слово
+                        Button {
+                            panes.useModule(n.mod, store)
+                            openVerse(n.book, n.chapter, n.verse)
+                        } label: {
+                            Image(systemName: "book")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 38, height: 38)
+                                .background(Color.accentColor.opacity(0.13), in: Circle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Открыть в Библии")
                     }
                     .swipeActions {
                         Button("Удалить", role: .destructive) {

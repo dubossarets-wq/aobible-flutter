@@ -432,6 +432,12 @@ final class PanesStore: ObservableObject {
         go(id, book, chapter, verse)
     }
 
+    /// Переключить активное окно на перевод (если он установлен) — перед открытием места «в том же переводе»
+    func useModule(_ moduleId: String, _ store: ModuleStore) {
+        guard !moduleId.isEmpty, store.module(moduleId) != nil, let id = activePaneID, let i = index(id), panes[i].moduleId != moduleId else { return }
+        setModule(id, moduleId, store)
+    }
+
     /// Открыть место в выбранном окне или в новом (нет места под новое — в активном)
     func openIn(_ target: PaneTarget, _ book: String, _ chapter: Int, _ verse: Int) {
         switch target {

@@ -959,7 +959,7 @@ struct InterlinearSheet: View {
                 }
             } label: { Label("Выделить", systemImage: "highlighter") }
             Button {
-                marks.addWordNote(WordNote(book: book, chapter: c, verse: v, word: i.word, gloss: i.gloss, strongs: i.strongs, src: i.src))
+                marks.addWordNote(WordNote(book: book, chapter: c, verse: v, word: i.word, gloss: i.gloss, strongs: i.strongs, src: i.src, mod: moduleId))
                 flash(String(localized: "Слово добавлено в заметки — раздел «Слова»"))
             } label: { Label("В заметки", systemImage: "note.text.badge.plus") }
         }
