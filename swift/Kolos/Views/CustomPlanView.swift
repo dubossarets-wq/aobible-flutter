@@ -110,6 +110,16 @@ struct CustomPlanView: View {
 
     private var cardColor: Color { Color(.secondarySystemGroupedBackground) }
 
+    /// Фон выбранной плашки: карточка с лёгким оттенком акцента поверх — светлее невыбранной, а не темнее
+    /// (полупрозрачный акцент прямо на чёрном фоне был темнее карточки и сливался)
+    private func selectedFill(_ on: Bool) -> some View {
+        let r = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return ZStack {
+            r.fill(cardColor)
+            if on { r.fill(Color.accentColor.opacity(0.18)) }
+        }
+    }
+
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         content()
             .padding(16)
@@ -229,7 +239,7 @@ struct CustomPlanView: View {
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(on ? Color.accentColor.opacity(0.12) : cardColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(selectedFill(on))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? Color.accentColor : Color.clear, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
@@ -301,7 +311,8 @@ struct CustomPlanView: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 54)
-        .background(on ? Color.accentColor.opacity(0.08) : cardColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(selectedFill(on))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? Color.accentColor.opacity(0.9) : Color.clear, lineWidth: 1.5))
     }
 
     /// Неканонические книги, которые есть в тексте (в основном переводе их нет — главы берутся из «Синодального
@@ -335,7 +346,8 @@ struct CustomPlanView: View {
         // одна плитка: заголовок такой же, как у «Вся Библия», «Свои книги» (высота, значок, отступы), а книги раскрываются внутри неё
         return VStack(spacing: 0) {
             Button {
-                withAnimation(.smooth(duration: 0.38)) { dcOpen.toggle() }
+                // плитка растёт плавно, без отскока; сворачивается быстрее, чем раскрывается
+                withAnimation(dcOpen ? .snappy(duration: 0.24) : .snappy(duration: 0.34)) { dcOpen.toggle() }
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "books.vertical")
@@ -426,8 +438,12 @@ struct CustomPlanView: View {
                     }
                 }
                 .padding(.bottom, 6)
-                // книги выезжают вниз из-под заголовка: плитка растёт, содержимое проявляется
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                // книги не выезжают из-под заголовка, а проявляются на месте, пока плитка растёт;
+                // при сворачивании сразу гаснут
+                .transition(.asymmetric(
+                    insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.06)),
+                    removal: .opacity.animation(.easeIn(duration: 0.1))
+                ))
             }
         }
         .background(cardColor, in: shape)
@@ -443,13 +459,15 @@ struct CustomPlanView: View {
 
     private func stepButton(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
+            // заметная серая подложка и значок основного цвета — видно на любой плашке
             Image(systemName: icon)
                 .font(.footnote.weight(.bold))
+                .foregroundStyle(Color.primary)
                 .frame(width: 30, height: 30)
-                .background(Color.secondary.opacity(0.15), in: Circle())
+                .background(Color(.systemGray4), in: Circle())
         }
         .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.35)
+        .opacity(enabled ? 1 : 0.4)
         .disabled(!enabled)
     }
 
