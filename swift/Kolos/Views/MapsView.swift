@@ -495,12 +495,15 @@ struct InterlinearSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
                 .clipped()
                 .ignoresSafeArea(.container, edges: .bottom)
-                // функции над стихом — плавающей панелью у самого низа экрана: отступ снизу такой же, как по бокам (16)
-                .overlay(alignment: .bottom) {
-                    actionBar
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
-                }
+            }
+            // функции над стихом — плавающей панелью у самого низа экрана: отступ снизу такой же, как по бокам (16). Слой
+            // растянут на весь экран, включая полосу «домой», — иначе 16 отсчитывались бы от её верха (получалось около 50)
+            .overlay {
+                actionBar
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(.container, edges: .bottom)
             }
             // смахивание влево — следующий стих, вправо — предыдущий (перевод переключают плашки сверху)
             .simultaneousGesture(
