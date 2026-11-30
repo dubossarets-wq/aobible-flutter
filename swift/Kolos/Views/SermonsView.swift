@@ -186,12 +186,9 @@ struct SermonEditor: View {
         .padding(.bottom, 22)
         .background { BlockRow.background(b.type).clipShape(shape) }
         .contentShape(.dragPreview, shape)
-        .modifier(BlockDrag(id: b.id) { dragged in
-            // на саму карточку: тянули вниз — встаёт под ней, вверх — над ней
-            let ids = all.map(\.id)
-            let from = ids.firstIndex(of: dragged) ?? 0
-            let to = ids.firstIndex(of: b.id) ?? 0
-            if from < to { moveBlock(dragged, after: b.id, before: nil) } else { moveBlock(dragged, after: nil, before: b.id) }
+        .modifier(BlockDrag(id: b.id) { dragged, above in
+            // где отпустили палец на карточке: над ней или под ней
+            if above { moveBlock(dragged, after: nil, before: b.id) } else { moveBlock(dragged, after: b.id, before: nil) }
         })
         .overlay(alignment: .topTrailing) {
             Button {
@@ -247,39 +244,57 @@ struct SermonEditor: View {
     var body: some View {
         if let sb = binding {
             let s = sb.wrappedValue
-            List {
-                Section {
-                    TextField("Название", text: sb.title)
-                        .font(.headline)
-                    TextField("Подзаголовок", text: Binding(get: { s.subtitle ?? "" }, set: { sb.wrappedValue.subtitle = $0 }))
-                    Button { showTopics = true } label: {
-                        HStack {
-                            Text("Тема").foregroundStyle(.primary)
-                            Spacer()
-                            let t = (s.series ?? "").trimmingCharacters(in: .whitespaces)
-                            Text(t.isEmpty ? String(localized: "Не выбрана") : t)
-                                .foregroundStyle(t.isEmpty ? Color.secondary : Color.accentColor)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.tertiary)
+            // не системный список, а колонка карточек: в списке все блоки лежали одной строкой, и зажатие поднимало
+            // её целиком (все карточки и «+» разом); здесь зажатие поднимает только одну карточку
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(spacing: 0) {
+                        TextField("Название", text: sb.title)
+                            .font(.headline)
+                            .modifier(FormRow())
+                        Divider().padding(.leading, 16)
+                        TextField("Подзаголовок", text: Binding(get: { s.subtitle ?? "" }, set: { sb.wrappedValue.subtitle = $0 }))
+                            .modifier(FormRow())
+                        Divider().padding(.leading, 16)
+                        Button { showTopics = true } label: {
+                            HStack {
+                                Text("Тема").foregroundStyle(.primary)
+                                Spacer()
+                                let t = (s.series ?? "").trimmingCharacters(in: .whitespaces)
+                                Text(t.isEmpty ? String(localized: "Не выбрана") : t)
+                                    .foregroundStyle(t.isEmpty ? Color.secondary : Color.accentColor)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.tertiary)
+                            }
+                            .modifier(FormRow())
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 16)
+                        DatePicker("Дата", selection: Binding(
+                            get: { PlanLogic.day0(s.date ?? PlanLogic.localDate()) },
+                            set: { sb.wrappedValue.date = PlanLogic.localDate($0) }
+                        ), displayedComponents: .date)
+                        .modifier(FormRow())
                     }
-                    .buttonStyle(.plain)
-                    DatePicker("Дата", selection: Binding(
-                        get: { PlanLogic.day0(s.date ?? PlanLogic.localDate()) },
-                        set: { sb.wrappedValue.date = PlanLogic.localDate($0) }
-                    ), displayedComponents: .date)
-                }
-                if s.blocks.isEmpty {
-                    Section("Блоки") {
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+
+                    Text("Блоки")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 22)
+                        .padding(.bottom, s.blocks.isEmpty ? 8 : 0)
+                    if s.blocks.isEmpty {
                         Menu { addMenu(after: nil) } label: {
                             Label("Добавить первый блок", systemImage: "plus.circle.fill")
+                                .modifier(FormRow())
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                         }
-                    }
-                } else {
-                    // карточки почти вплотную; «+» — на стыках, поверх краёв карточек (над первой, между ними и под
-                    // последней): новый блок встаёт ровно в это место
-                    Section("Блоки") {
+                    } else {
+                        // карточки почти вплотную; «+» — на стыках, поверх краёв карточек (над первой, между ними и под
+                        // последней): новый блок встаёт ровно в это место
                         VStack(spacing: Self.cardGap) {
                             ForEach(Array(s.blocks.enumerated()), id: \.element.id) { i, b in
                                 card(b, sb: sb, all: s.blocks)
@@ -294,32 +309,44 @@ struct SermonEditor: View {
                             }
                         }
                         .padding(.vertical, Self.plusRing / 2 + Self.cardGap / 2)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
                     }
-                }
-                Section {
-                    Button { if let n = sermons.duplicate(id) { copyId = n } } label: { Label("Сделать копию", systemImage: "doc.on.doc") }
-                    Button(role: .destructive) { askDelete = true } label: {
-                        Label { Text("Удалить проповедь") } icon: { Image(systemName: "trash") }
-                    }
-                    // и значок красный, не только надпись
-                    .foregroundStyle(.red)
-                    .confirmationDialog("Удалить проповедь?", isPresented: $askDelete, titleVisibility: .visible) {
-                        Button("Удалить проповедь", role: .destructive) {
-                            sermons.remove(id)
-                            dismiss()
+
+                    VStack(spacing: 0) {
+                        Button { if let n = sermons.duplicate(id) { copyId = n } } label: {
+                            Label("Сделать копию", systemImage: "doc.on.doc")
+                                .modifier(FormRow())
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
-                        Button("Отмена", role: .cancel) {}
+                        Divider().padding(.leading, 52)
+                        Button(role: .destructive) { askDelete = true } label: {
+                            Label { Text("Удалить проповедь") } icon: { Image(systemName: "trash") }
+                                .modifier(FormRow())
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        // и значок красный, не только надпись
+                        .foregroundStyle(.red)
+                        .confirmationDialog("Удалить проповедь?", isPresented: $askDelete, titleVisibility: .visible) {
+                            Button("Удалить проповедь", role: .destructive) {
+                                sermons.remove(id)
+                                dismiss()
+                            }
+                            Button("Отмена", role: .cancel) {}
+                        }
                     }
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .padding(.top, 22)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 40)
             }
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
             // размер текста блоков — плавно (не ступенями системного размера шрифта)
             .environment(\.sermonScale, CGFloat(zoom) / 100)
             .simultaneousGesture(pinch, including: .all)
             .sensoryFeedback(.selection, trigger: zoom == 70 || zoom == 200)
-            .environment(\.defaultMinListRowHeight, 30)
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -472,16 +499,40 @@ private struct TopicPickerSheet: View {
 /// Блок можно зажать и перетащить: на другой блок или на кнопку «+» между блоками
 private struct BlockDrag: ViewModifier {
     let id: String
-    let onDrop: (String) -> Void
+    /// перенесённый блок и куда: true — над этой карточкой, false — под ней
+    let onDrop: (String, Bool) -> Void
+    @State private var height: CGFloat = 1
+    @State private var targeted = false
 
     func body(content: Content) -> some View {
         content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = max(1, $0) }
+            // карточка поднимается одна и остаётся под пальцем в той точке, за которую её взяли
             .draggable(id)
-            .dropDestination(for: String.self) { items, _ in
+            // место — там, где отпустили палец: верхняя половина карточки — блок встаёт над ней, нижняя — под ней
+            .dropDestination(for: String.self) { items, location in
                 guard let b = items.first, b != id else { return false }
-                onDrop(b)
+                onDrop(b, location.y < height / 2)
                 return true
+            } isTargeted: { targeted = $0 }
+            // карточка, на которую сейчас наведён блок, — в рамке цвета акцента
+            .overlay {
+                if targeted {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
             }
+            .animation(.snappy(duration: 0.2), value: targeted)
+    }
+}
+
+/// Строка в карточке-форме (название, тема, дата…): поля и высота — как у строки системного списка
+private struct FormRow: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
     }
 }
 
