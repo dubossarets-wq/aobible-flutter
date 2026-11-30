@@ -53,6 +53,9 @@ struct InstalledModule: Identifiable, Hashable {
     /// «Глава %d» и «Псалом %d» на языке перевода — из модуля; пусто — русские
     var chapterWord: String = ""
     var psalmWord: String = ""
+    /// Описание модуля и его версия — для окна «О модуле»
+    var about: String = ""
+    var version: String = ""
 
     /// Что в переводе: «ot» — Ветхий Завет, «nt» — Новый, «dc» — неканонические (по книгам модуля)
     var scope: Set<String> {
@@ -74,6 +77,10 @@ struct CatalogEntry: Identifiable {
     var title: String { json["title"] as? String ?? name }
     var language: String { json["language"] as? String ?? "ru" }
     var version: String { json["version"].map { "\($0)" } ?? "" }
+    var about: String { json["description"] as? String ?? "" }
+    var author: String { json["author"] as? String ?? "" }
+    var license: String { json["license"] as? String ?? "" }
+    var source: String { json["source"] as? String ?? "" }
     var url: String? { json["url"] as? String }
     var urlGz: String? { json["urlGz"] as? String }
     var size: Int { (json["sizeGz"] as? Int) ?? (json["size"] as? Int) ?? 0 }
@@ -216,7 +223,9 @@ final class ModuleStore: ObservableObject {
                 helper: ((j["features"] as? [String: Any])?["helper"] as? Bool) == true,
                 catalogVersion: j["catalogVersion"].map { "\($0)" },
                 chapterWord: j["chapterWord"] as? String ?? "",
-                psalmWord: j["psalmWord"] as? String ?? ""
+                psalmWord: j["psalmWord"] as? String ?? "",
+                about: j["description"] as? String ?? "",
+                version: j["version"].map { "\($0)" } ?? ""
             ))
         }
         // подстрочники: Винокуров — главный, синодальный — вторым (по названию «Подстрочник» шёл бы первым)

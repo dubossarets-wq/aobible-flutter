@@ -17,6 +17,8 @@ struct ModulesList: View {
     @State private var importError: String?
     @State private var query = ""
     @State private var sourceText = ""
+    /// Окно «О модуле» (зажать модуль → «О модуле»)
+    @State private var about: ModuleAbout?
     @EnvironmentObject private var panes: PanesStore
 
     private let kinds: [(String, String)] = [("bible", "Переводы"), ("dictionary", "Словари"), ("commentary", "Толкования"), ("crossrefs", "Параллельные места"), ("audio", "Аудио")]
@@ -203,6 +205,7 @@ struct ModulesList: View {
         } message: {
             Text(importError ?? "")
         }
+        .sheet(item: $about) { ModuleAboutView(info: $0) }
         .onAppear { rebuild() }
         .onChange(of: query) { _, _ in rebuild() }
         .onChange(of: store.catalog.count) { _, _ in rebuild() }
@@ -264,6 +267,7 @@ struct ModulesList: View {
             Button("Удалить", role: .destructive) { withAnimation { store.remove(m.id) } }
         }
         .contextMenu {
+            Button { about = ModuleAbout(m, catalog: store.catalogEntry(m.id)) } label: { Label("О модуле", systemImage: "info.circle") }
             if let e = store.catalogEntry(m.id), e.downloadable {
                 Button { ModuleRecency.touch(e.id); Task { await store.install(e) } } label: { Label("Переустановить", systemImage: "arrow.clockwise") }
             }
@@ -296,6 +300,10 @@ struct ModulesList: View {
                 }
                 .buttonStyle(.bordered)
             }
+        }
+        // зажать модуль каталога — «О модуле» (подробности до скачивания)
+        .contextMenu {
+            Button { about = ModuleAbout(e) } label: { Label("О модуле", systemImage: "info.circle") }
         }
     }
 }

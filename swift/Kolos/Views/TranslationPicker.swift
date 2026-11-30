@@ -11,7 +11,8 @@ struct TranslationPicker: View {
     var active: Set<String> = []
     /// Выбрали перевод (окно закрывает вызывающий)
     let onPick: (String) -> Void
-    /// Перевод, который спрашиваем удалить
+    /// Окно «О модуле» (зажать перевод → «О модуле»)
+    @State private var about: ModuleAbout?
     /// Язык переводов: «all» — все (запоминается)
     @AppStorage("translationLang") private var lang = "all"
 
@@ -85,6 +86,7 @@ struct TranslationPicker: View {
         .animation(.snappy(duration: 0.3), value: panes.favorites)
         .animation(.snappy(duration: 0.3), value: lang)
         .sensoryFeedback(.selection, trigger: panes.favorites)
+        .sheet(item: $about) { ModuleAboutView(info: $0) }
     }
 
     private func row(_ m: InstalledModule) -> some View {
@@ -125,6 +127,7 @@ struct TranslationPicker: View {
         }
         // выбранный перевод — как в библиотеке модулей: название цветом акцента, без плашки
         .contextMenu {
+            Button { about = ModuleAbout(m, catalog: store.catalogEntry(m.id)) } label: { Label("О модуле", systemImage: "info.circle") }
             Button { panes.toggleFavorite(m.id) } label: {
                 Label(fav ? "Убрать из избранного" : "В избранное", systemImage: fav ? "star.slash" : "star")
             }
