@@ -2190,11 +2190,15 @@ struct ChapterText: View {
         var wi = 0
         // слова, выделенные из подстрочника (цветом или жирным): считаем одинаковые слова стиха по порядку
         let wmarks = marks.wordTextMarks(book, ch, v.num)
+        // и по номерам Стронга (в RST+ слово перевода может отличаться от подстрочника: «Увидевший» — «Увидев»)
+        let smarks = marks.wordStrongMarks(book, ch, v.num)
+        let tokens = Markup.parse(v.text)
+        let skeys = smarks.isEmpty ? [] : WordKey.strongKeys(tokens.map(\.strongs))
         var wocc: [String: Int] = [:]
         // выделенные слова — плашкой, как выделенная часть стиха: соседние слова одного цвета сливаются в одну плашку
         var wSpans: [(Int, Int, UIColor)] = []
-        func wordColor(_ keys: [String]) -> UIColor? {
-            guard !wmarks.isEmpty, let st = keys.compactMap({ wmarks[$0] }).first, let hl = hlColor(st) else { return nil }
+        func wordColor(_ keys: [String], strong: [String] = []) -> UIColor? {
+            guard let st = keys.compactMap({ wmarks[$0] }).first ?? strong.compactMap({ smarks[$0] }).first, let hl = hlColor(st) else { return nil }
             return UIColor(hl.wordFill(dark: colorScheme == .dark))
         }
         func noteWord(_ from: Int, _ to: Int, _ c: UIColor) {
@@ -2210,13 +2214,13 @@ struct ChapterText: View {
             if let r = sel, r.contains(i) { selSpan = (selSpan?.0 ?? a, b) }
             if let r = fav, r.contains(i) { favSpan = (favSpan?.0 ?? a, b) }
         }
-        for (ti, t) in Markup.parse(v.text).enumerated() {
+        for (ti, t) in tokens.enumerated() {
             let slant: [K: Any] = t.italic ? [.obliqueness: 0.2] : [:]
             if !t.strongs.isEmpty {
                 // слово с номером Стронга — целиком одна ссылка на окно слова
                 var a = slant
                 a[.aobURL] = URL(string: "aobword:\(v.num),\(ti),-1")!
-                let wc = wmarks.isEmpty ? nil : wordColor(WordKey.keys(t.text, occ: &wocc))
+                let wc = wmarks.isEmpty && smarks.isEmpty ? nil : wordColor(WordKey.keys(t.text, occ: &wocc), strong: ti < skeys.count ? skeys[ti] : [])
                 let at = out.length
                 add(t.text, a)
                 if let wc { noteWord(at, out.length, wc) }

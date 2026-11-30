@@ -767,20 +767,36 @@ struct InterlinearSheet: View {
     @State private var quoteHeight: CGFloat = 0
 
     /// Текст стиха; слова, выделенные в подстрочнике, — цветом или жирным
-    private func markedQuote(_ q: String) -> Text {
+    /// raw — стих с разметкой: у слов RST+ номера Стронга, по ним находится слово, выделенное на любой вкладке
+    private func markedQuote(_ raw: String) -> Text {
         let marked = marks.wordTextMarks(book, c, v)
-        var a = AttributedString(q)
+        let smarked = marks.wordStrongMarks(book, c, v)
+        let toks = Markup.parse(raw)
+        var a = AttributedString(toks.map(\.text).joined())
         a.font = .system(size: 17, design: .serif)
-        guard !marked.isEmpty else { return Text(a) }
+        guard !marked.isEmpty || !smarked.isEmpty else { return Text(a) }
+        let skeys = WordKey.strongKeys(toks.map(\.strongs))
         var occ: [String: Int] = [:]
-        let ns = q as NSString
-        for r in WordKey.ranges(q) {
-            let w = WordKey.norm(ns.substring(with: r))
-            let n = occ[w, default: 0]
-            occ[w] = n + 1
-            guard let st = marked["\(w)#\(n)"], let ar = Range(r, in: a) else { continue }
-            if let hl = hlColor(st) {
-                a[ar].backgroundColor = hl.wordFill(dark: colorScheme == .dark)
+        var pos = 0
+        let fill = { (st: String) in hlColor(st)?.wordFill(dark: colorScheme == .dark) }
+        for (ti, t) in toks.enumerated() {
+            let ns = t.text as NSString
+            defer { pos += ns.length }
+            if !t.strongs.isEmpty {
+                // слово с номером — целиком, как в тексте чтения
+                let keys = WordKey.keys(t.text, occ: &occ)
+                guard let st = keys.compactMap({ marked[$0] }).first ?? skeys[ti].compactMap({ smarked[$0] }).first,
+                      let col = fill(st), let ar = Range(NSRange(location: pos, length: ns.length), in: a) else { continue }
+                a[ar].backgroundColor = col
+            } else {
+                for r in WordKey.ranges(t.text) {
+                    let w = WordKey.norm(ns.substring(with: r))
+                    let n = occ[w, default: 0]
+                    occ[w] = n + 1
+                    guard let st = marked["\(w)#\(n)"], let col = fill(st),
+                          let ar = Range(NSRange(location: pos + r.location, length: r.length), in: a) else { continue }
+                    a[ar].backgroundColor = col
+                }
             }
         }
         return Text(a)
@@ -788,8 +804,8 @@ struct InterlinearSheet: View {
 
     /// Стих с номером на карточке: компактная (длинный стих прокручивается внутри, не отнимая место у слов)
     @ViewBuilder private var quoteCard: some View {
-        let q = store.verseText(module: moduleId, book: book, chapter: c, verse: v) ?? ""
-        if !q.isEmpty {
+        let q = store.verseRaw(module: moduleId, book: book, chapter: c, verse: v) ?? ""
+        if !Markup.plain(q).isEmpty {
             ScrollView(showsIndicators: false) {
                 (Text("\(v) ").font(.system(size: 12, weight: .bold)).foregroundColor(.accentColor).baselineOffset(5)
                     + markedQuote(q))
@@ -920,6 +936,8 @@ struct InterlinearSheet: View {
         let strongs: String
         /// какие слова текста стиха подсвечивать вместе с этим словом
         let texts: [String]
+        /// и по номеру Стронга — в переводе с номерами (RST+) слово может быть другим: «Увидевший» — «Увидев»
+        var strongKeys: [String] = []
     }
 
     private func markId(_ i: WordInfo) -> String { WordMark.id(book, c, v, i.src, i.index) }
@@ -927,8 +945,11 @@ struct InterlinearSheet: View {
     private func mark(_ i: WordInfo) -> WordMark? { marks.wordMark(markId(i)) }
 
     private func setMark(_ i: WordInfo, _ style: String?) {
-        let m = marks.wordMark(markId(i)) ?? WordMark(id: markId(i), book: book, chapter: c, verse: v, src: i.src, index: i.index,
+        var m = marks.wordMark(markId(i)) ?? WordMark(id: markId(i), book: book, chapter: c, verse: v, src: i.src, index: i.index,
                                                        word: i.word, gloss: i.gloss, style: hlColors[0].id, texts: i.texts)
+        // слова для подсветки в тексте — каждый раз заново: у выделенных раньше не было номера Стронга
+        m.texts = i.texts
+        m.strongKeys = i.strongKeys.isEmpty ? nil : i.strongKeys
         marks.setWordMark(m, style: style)
     }
 
@@ -976,7 +997,7 @@ struct InterlinearSheet: View {
         var occ: [String: Int] = [:]
         for p in all[..<index] { _ = WordKey.keys(p.text, occ: &occ) }
         let info = WordInfo(src: Source.lxx.rawValue, index: index, word: w.text, gloss: w.gloss, strongs: w.strongs.joined(separator: " "),
-                            texts: WordKey.keys(w.text, occ: &occ))
+                            texts: WordKey.keys(w.text, occ: &occ), strongKeys: WordKey.strongKeys(all.map(\.strongs))[index])
         return wordMenu(cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true, mark: mark(info)), info)
             .onTapGesture {
                 guard let n = w.strongs.first else { return }
@@ -1017,7 +1038,7 @@ struct InterlinearSheet: View {
                 let own = WordKey.keys(t.text, occ: &occ)
                 let orig = t.orig.map { WordKey.keys($0, occ: &occO) } ?? []
                 return WordInfo(src: source.rawValue, index: index, word: t.orig ?? shown, gloss: t.orig == nil ? "" : shown, strongs: strongs,
-                                texts: own + orig)
+                                texts: own + orig, strongKeys: WordKey.strongKeys(toks.map(\.strongs))[index])
             }()
             wordMenu(cell(t.orig ?? "", t.orig.map { Translit.of($0) } ?? "", shown, strongs, mark: mark(info)), info)
                 .onTapGesture {

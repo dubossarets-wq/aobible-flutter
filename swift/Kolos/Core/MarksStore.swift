@@ -58,6 +58,42 @@ enum WordKey {
             return "\(w)#\(n)"
         }
     }
+
+    /// Номера Стронга одного слова в разных словарях: у одного глагола бывают разные номера для разных форм
+    /// (ἰδών — у Винокурова G3708 «ὁράω», в RST+ G1492 «εἴδω»; εἶπεν — G2036 / G3004). Сводим их к одному
+    private static let strongSame: [String: String] = {
+        let groups: [[String]] = [
+            ["G3708", "G1492", "G3700"],                  // видеть
+            ["G3004", "G2036", "G2046", "G4483"],         // говорить, сказать
+            ["G2068", "G5315"],                           // есть
+            ["G1510", "G2258", "G5600", "G2071", "G1511", "G1488", "G1526", "G2070", "G2075", "G2468", "G5607", "G2252", "G2277"], // быть
+        ]
+        var m: [String: String] = [:]
+        for g in groups where g.count > 1 { for s in g { m[s] = g[0] } }
+        return m
+    }()
+
+    static func strongGroup(_ s: String) -> String {
+        let n = Align.strongNum(s)
+        return strongSame[n] ?? n
+    }
+
+    /// Ключи по номерам Стронга для каждого слова стиха: «номер#n/всего» — n-е по счёту слово с этим номером из всех
+    /// таких в стихе. По ним выделенное в подстрочнике слово находится в переводе с номерами (RST+), даже когда
+    /// слово перевода другое («Увидевший» у Винокурова — «Увидев» в Синодальном)
+    static func strongKeys(_ tokens: [[String]]) -> [[String]] {
+        let groups = tokens.map { st in Array(Set(st.filter { !$0.isEmpty }.map(strongGroup))).sorted() }
+        var total: [String: Int] = [:]
+        for g in groups { for s in g { total[s, default: 0] += 1 } }
+        var occ: [String: Int] = [:]
+        return groups.map { g in
+            g.map { s in
+                let n = occ[s, default: 0]
+                occ[s] = n + 1
+                return "\(s)#\(n)/\(total[s] ?? 0)"
+            }
+        }
+    }
 }
 
 /// Слово подстрочника, выделенное цветом или жирным. Выделяется и в окне подстрочника, и в тексте стиха
@@ -72,6 +108,8 @@ struct WordMark: Codable, Hashable, Identifiable {
     var gloss: String       // перевод / значение
     var style: String       // номер цвета (как у стихов) или «bold»
     var texts: [String] = [] // какие слова текста стиха подсвечены (ключи «слово#n»)
+    /// номер Стронга слова («G1492#0/1»): по нему слово находится в переводе с номерами (RST+), когда само слово перевода другое
+    var strongKeys: [String]? = nil
     var at: Double = Date().timeIntervalSince1970 * 1000
 
     static func id(_ book: String, _ chapter: Int, _ verse: Int, _ src: String, _ index: Int) -> String {
@@ -242,16 +280,21 @@ final class MarksStore: ObservableObject {
 
     /// Выделенные слова по стихам: «книга.глава.стих» -> ключ слова текста -> стиль
     private var wordTextIndex: [String: [String: String]] = [:]
+    /// То же по номерам Стронга: «книга.глава.стих» -> «номер#n/всего» -> стиль
+    private var wordStrongIndex: [String: [String: String]] = [:]
 
     private func reindex() {
         bookmarkKeys = Set(data.bookmarks.map { Self.key($0.book, $0.chapter, $0.verse) })
         favoriteKeys = Set(data.favorites.map(\.id))
         var idx: [String: [String: String]] = [:]
+        var sidx: [String: [String: String]] = [:]
         for m in data.wordMarks.values {
             let k = Self.key(m.book, m.chapter, m.verse)
             for t in m.texts { idx[k, default: [:]][t] = m.style }
+            for s in m.strongKeys ?? [] { sidx[k, default: [:]][s] = m.style }
         }
         wordTextIndex = idx
+        wordStrongIndex = sidx
     }
 
     init() {
@@ -320,10 +363,15 @@ final class MarksStore: ObservableObject {
         wordTextIndex[Self.key(book, chapter, verse)] ?? [:]
     }
 
+    /// Слова стиха, выделенные из подстрочника, по номерам Стронга: «номер#n/всего» -> номер цвета
+    func wordStrongMarks(_ book: String, _ chapter: Int, _ verse: Int) -> [String: String] {
+        wordStrongIndex[Self.key(book, chapter, verse)] ?? [:]
+    }
+
     /// Признак для перестройки текста главы, когда слова выделили или сняли
     func wordMarksSignature(_ book: String, _ chapter: Int) -> String {
         let p = "\(book).\(chapter)."
-        return data.wordMarks.values.filter { $0.id.hasPrefix(p) && !$0.texts.isEmpty }.map { "\($0.id)\($0.style)" }.sorted().joined(separator: ",")
+        return data.wordMarks.values.filter { $0.id.hasPrefix(p) && !($0.texts.isEmpty && ($0.strongKeys ?? []).isEmpty) }.map { "\($0.id)\($0.style)\(($0.strongKeys ?? []).joined())" }.sorted().joined(separator: ",")
     }
 
     // MARK: - Слова в заметках
