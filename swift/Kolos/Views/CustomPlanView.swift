@@ -54,6 +54,13 @@ struct CustomPlanView: View {
 
     private func setOwn(_ ids: Set<String>) { ownRaw = ids.sorted().joined(separator: ",") }
 
+    /// «Свои книги» включили, а книги ещё не выбраны — сразу отмечены все книги Ветхого и Нового Завета
+    /// (и выбранные неканонические): лишние снимаются нажатием
+    private func fillOwnIfEmpty() {
+        guard own.isEmpty else { return }
+        setOwn(Set(Books.all.filter { $0.dc != true || dcSel.contains($0.id) }.map(\.id)))
+    }
+
     private var streams: [String: Int] {
         var d: [String: Int] = [:]
         for p in streamsRaw.split(separator: ",") {
@@ -94,16 +101,32 @@ struct CustomPlanView: View {
         }
     }
 
+    /// Выбранные плитки «Что читать» (несколько через запятую: «gospels,ps»); «Вся Библия» — только одна
+    private var scopeSet: [String] {
+        let ids = scope.split(separator: ",").map(String.init).filter { id in scopes.contains { $0.id == id } }
+        return ids.isEmpty ? ["nt"] : ids
+    }
+
+    private func setScopes(_ ids: [String]) {
+        scope = scopes.map(\.id).filter { ids.contains($0) }.joined(separator: ",")
+    }
+
+    /// Книги всех выбранных плиток — по порядку Библии, без повторов (Евангелия входят и в Новый Завет)
+    private var selectedBooks: [String] {
+        let set = Set(scopeSet.flatMap { scopeBooks($0) })
+        return Books.all.map(\.id).filter { set.contains($0) }
+    }
+
     private var par: Bool { mode == "par" }
     private var period: Bool { par && parMode == "period" }
     private var sel: [StreamSel] { PlanLogic.streamList(on: streams, own: own, dcBooks: dcSel) }
     private var parBooks: [String] { sel.flatMap { $0.books } }
     private var parDays: Int { period ? 0 : PlanLogic.parallelDays(sel, chapters: chapters) }
-    private var needOwn: Bool { (par ? streams["own"] != nil : scope == "own") && own.isEmpty }
+    private var needOwn: Bool { (par ? streams["own"] != nil : scopeSet.contains("own")) && own.isEmpty }
     private var canStart: Bool {
         if needOwn { return false }
         if par && !period { return parDays > 0 }
-        return !(par ? parBooks : scopeBooks(scope)).isEmpty
+        return !(par ? parBooks : selectedBooks).isEmpty
     }
 
     // MARK: вид
@@ -181,6 +204,8 @@ struct CustomPlanView: View {
             .padding(.bottom, 8)
         }
         .navigationTitle("Свой план")
+        // «Свои книги» уже включены, а книги не выбраны — отмечаются все
+        .onAppear { if scopeSet.contains("own") || streams["own"] != nil { fillOwnIfEmpty() } }
         .navigationBarTitleDisplayMode(.inline)
         .overlay(alignment: .top) {
             if let m = message {
@@ -215,14 +240,27 @@ struct CustomPlanView: View {
             }
         }
         dcToggle
-        if scope == "own" { card { BookPicker(selected: Set(own), dcBooks: dcSel, onChange: setOwn) } }
-        daysCard(binding: $days, books: scopeBooks(scope))
+        if scopeSet.contains("own") { card { BookPicker(selected: Set(own), dcBooks: dcSel, onChange: setOwn) } }
+        daysCard(binding: $days, books: selectedBooks)
     }
 
     @ViewBuilder private func scopeTile(_ s: (id: String, label: String, icon: String, books: [String])) -> some View {
-        let on = scope == s.id
+        let on = scopeSet.contains(s.id)
         Button {
-            scope = s.id
+            // можно отметить несколько плиток («Евангелия» + «Псалтирь»); «Вся Библия» — отдельно от остальных;
+            // последнюю отмеченную снять нельзя — читать было бы нечего
+            if s.id == "all" {
+                setScopes(["all"])
+            } else {
+                var ids = scopeSet.filter { $0 != "all" }
+                if let i = ids.firstIndex(of: s.id) {
+                    if ids.count > 1 { ids.remove(at: i) }
+                } else {
+                    ids.append(s.id)
+                }
+                setScopes(ids)
+            }
+            if s.id == "own" && scopeSet.contains("own") { fillOwnIfEmpty() }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: s.icon)
@@ -262,18 +300,41 @@ struct CustomPlanView: View {
         } else {
             let first = PlanLogic.firstDayText(sel, chapters: chapters)
             card {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     if !first.isEmpty {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Image(systemName: "sun.max.fill").foregroundStyle(.orange)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Первый день").font(.caption).foregroundStyle(.secondary)
-                                Text(first).font(.subheadline.weight(.semibold))
+                        // заголовок: солнце в кружке, «Первый день» и сколько всего дней в плане
+                        HStack(spacing: 10) {
+                            Image(systemName: "sun.max.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(.orange)
+                                .frame(width: 32, height: 32)
+                                .background(Color.orange.opacity(0.16), in: Circle())
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Первый день").font(.subheadline.weight(.semibold))
+                                if parDays > 0 {
+                                    Text("В плане \(parDays) \(PlanLogic.daysWord(parDays))").font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
+                        // чтения первого дня — отдельными плашками, а не одной строкой через точки
+                        // (она переносилась посреди названия: «Деян. / 1–2»)
+                        FlowLayout(spacing: 6) {
+                            ForEach(first.components(separatedBy: " · "), id: \.self) { part in
+                                Text(part)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Color(.tertiarySystemFill), in: Capsule())
+                            }
+                        }
+                        Divider()
                     }
-                    Text("Псалтирь и Притчи читаются по кругу, остальные разделы — один раз. Чтобы все разделы закончились в один день, выберите «За срок».")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                        Text("Псалтирь и Притчи читаются по кругу, остальные разделы — один раз. Чтобы все разделы закончились в один день, выберите «За срок».")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -287,6 +348,7 @@ struct CustomPlanView: View {
                 var d = streams
                 if on { d.removeValue(forKey: s.key) } else { d[s.key] = 1 }
                 setStreams(d)
+                if !on && s.key == "own" { fillOwnIfEmpty() }
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
@@ -577,9 +639,9 @@ struct CustomPlanView: View {
             }.joined(separator: " + ")
             name = period ? "\(parts) за \(readings.count) \(PlanLogic.daysWord(readings.count))" : "\(parts) параллельно"
         } else {
-            let books = scopeBooks(scope)
+            let books = selectedBooks
             readings = PlanLogic.splitChapters(chapters(books), days: days)
-            let label = scope == "own" ? ownLabel() : (scopes.first { $0.id == scope }?.label ?? "")
+            let label = scopeSet.map { id in id == "own" ? ownLabel() : (scopes.first { $0.id == id }?.label ?? "") }.joined(separator: " + ")
             name = "\(label) за \(readings.count) \(PlanLogic.daysWord(readings.count))"
         }
         guard !readings.isEmpty else {
@@ -631,7 +693,22 @@ struct BookPicker: View {
     }
 
     var body: some View {
+        let all = Set(groups.flatMap { $0.2.map(\.id) })
+        let allOn = !all.isEmpty && all.isSubset(of: selected)
         VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Нажмите книгу, чтобы убрать или добавить").font(.footnote).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Button { onChange(allOn ? [] : all) } label: {
+                    Text(allOn ? "Снять все" : "Выбрать все")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.accentColor.opacity(0.13), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
             ForEach(groups, id: \.0) { _, title, books in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(LocalizedStringKey(title)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)

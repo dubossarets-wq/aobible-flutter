@@ -120,6 +120,13 @@ class _PlansSheetState extends ConsumerState<PlansSheet> {
         _recalc();
       });
 
+  /// «Свои книги» включили, а книги ещё не выбраны — сразу отмечены все (лишние снимаются нажатием)
+  void _fillOwnIfEmpty() {
+    if (_own.isNotEmpty) return;
+    _own = planScopes.firstWhere((s) => s.id == 'all').books();
+    prefs.setString('customPlanBooks', jsonEncode(_own));
+  }
+
   void _toggleBook(String id) => setState(() {
         _own = _own.contains(id) ? [for (final x in _own) if (x != id) x] : [..._own, id];
         prefs.setString('customPlanBooks', jsonEncode(_own));
@@ -397,7 +404,10 @@ class _PlansSheetState extends ConsumerState<PlansSheet> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Color.lerp(plateEdge(pal), pal.accent, v)!, width: 1.5)),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => setState(() => _scope = s.$1),
+                      onTap: () => setState(() {
+                        _scope = s.$1;
+                        if (s.$1 == 'own') _fillOwnIfEmpty();
+                      }),
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 44),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -463,7 +473,10 @@ class _PlansSheetState extends ConsumerState<PlansSheet> {
             label: t(s.label),
             per: _streams[s.key],
             steps: _parMode != 'period',
-            onToggle: () => _setStreams(_streams.containsKey(s.key) ? {for (final e in _streams.entries) if (e.key != s.key) e.key: e.value} : {..._streams, s.key: 1}),
+            onToggle: () {
+              if (!_streams.containsKey(s.key) && s.key == 'own') _fillOwnIfEmpty();
+              _setStreams(_streams.containsKey(s.key) ? {for (final e in _streams.entries) if (e.key != s.key) e.key: e.value} : {..._streams, s.key: 1});
+            },
             onPer: (d) => _setStreams({..._streams, s.key: ((_streams[s.key] ?? 1) + d).clamp(1, 10)}),
           ),
           const SizedBox(height: 8),
