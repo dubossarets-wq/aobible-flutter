@@ -27,12 +27,17 @@ struct WordSheet: View {
     @State private var res: LookupResult?
     @State private var places: [BiblePlace] = []
 
-    private struct Row: Identifiable {
+    private struct Row: Identifiable, Hashable {
         let id: String
         let module: InstalledModule
         let found: Found
         var isStrong: Bool { found.key.range(of: "^[GH][0-9]", options: .regularExpression) != nil }
+        static func == (a: Row, b: Row) -> Bool { a.id == b.id }
+        func hash(into h: inout Hasher) { h.combine(id) }
     }
+
+    /// Словарь по слову один — статья открывается сразу, без выбора (если без onPick — переход внутри этого окна)
+    @State private var autoRow: Row?
 
     var body: some View {
         let all = (res?.results ?? []).flatMap { r in r.found.map { Row(id: r.module.id + "|" + $0.key, module: r.module, found: $0) } }
@@ -101,6 +106,9 @@ struct WordSheet: View {
                     }
                 }
             }
+            .navigationDestination(item: $autoRow) { r in
+                EntryDetail(module: r.module, found: r.found).onAppear { detent = .large }
+            }
             // словари сразу под шапкой: без большого отступа списка сверху
             .contentMargins(.top, 4, for: .scrollContent)
             .listSectionSpacing(.compact)
@@ -129,6 +137,16 @@ struct WordSheet: View {
             let all = r.results.reduce(0) { $0 + $1.found.count }
             let n = all + places.count + (r.mapping.mode == "approx" ? 1 : 0)
             detent = .height(CGFloat(min(max(n, 1), 7)) * 56 + 72)
+            // словарь по слову один (и мест на карте нет) — сразу его статья; несколько словарей — выбор
+            let flat = r.results.flatMap { m in m.found.map { Row(id: m.module.id + "|" + $0.key, module: m.module, found: $0) } }
+            let first = flat.first { $0.isStrong } ?? flat.first
+            if places.isEmpty, let first, Set(r.results.map { $0.module.id }).count == 1 {
+                if let onPick {
+                    onPick(first.module.id, first.found.key)
+                } else if flat.count == 1 {
+                    autoRow = first
+                }
+            }
         }
     }
 }
