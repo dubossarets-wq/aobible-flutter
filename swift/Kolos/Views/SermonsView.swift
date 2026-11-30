@@ -336,12 +336,17 @@ struct SermonEditor: View {
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    ShareLink(item: SermonStore.text(s), preview: SharePreview(s.title.isEmpty ? "Проповедь" : s.title)) { Image(systemName: "square.and.arrow.up") }
+                    // отменить и повторить — сразу на панели (неактивная кнопка бледнее); «Поделиться» — в меню «⋯»
+                    Button { step(back: true) } label: { Image(systemName: "arrow.uturn.backward") }
+                        .disabled(undo.isEmpty)
+                        .accessibilityLabel("Отменить")
+                    Button { step(back: false) } label: { Image(systemName: "arrow.uturn.forward") }
+                        .disabled(redo.isEmpty)
+                        .accessibilityLabel("Повторить")
                     Menu {
-                        Button { step(back: true) } label: { Label("Отменить", systemImage: "arrow.uturn.backward") }
-                            .disabled(undo.isEmpty)
-                        Button { step(back: false) } label: { Label("Повторить", systemImage: "arrow.uturn.forward") }
-                            .disabled(redo.isEmpty)
+                        ShareLink(item: SermonStore.text(s), preview: SharePreview(s.title.isEmpty ? "Проповедь" : s.title)) {
+                            Label("Поделиться", systemImage: "square.and.arrow.up")
+                        }
                         Divider()
                         // размер подбирают несколькими нажатиями — меню после них не закрывается
                         Button { zoom = max(70, zoom - 10) } label: { Label("Уменьшить", systemImage: "textformat.size.smaller") }
