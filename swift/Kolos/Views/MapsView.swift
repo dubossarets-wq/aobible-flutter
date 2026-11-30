@@ -406,15 +406,13 @@ struct InterlinearSheet: View {
         _v = State(initialValue: verse)
     }
 
-    /// Винокуров переводит только Новый Завет; у Ветхого — ещё Септуагинта (греческий текст)
+    /// Новый Завет: Винокуров, синодальный, Вульгата. Ветхий Завет: Септуагинта (греческий текст, открывается первой) и Вульгата
     private var sources: [Source] {
-        Books.info(book)?.t == "NT" ? [.vin, .syn, .vulg] : [.syn, .lxx, .vulg]
+        Books.info(book)?.t == "NT" ? [.vin, .syn, .vulg] : [.lxx, .vulg]
     }
 
     private var source: Source {
         if let p = picked, sources.contains(p) { return p }
-        // окно открыли из греческого текста Септуагинты — подстрочник тоже по ней, а не по еврейскому тексту
-        if moduleId.hasPrefix("lxx-"), sources.contains(.lxx) { return .lxx }
         return sources[0]
     }
 
