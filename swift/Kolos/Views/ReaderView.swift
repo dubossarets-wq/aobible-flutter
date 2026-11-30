@@ -2193,7 +2193,9 @@ struct ChapterText: View {
         var wocc: [String: Int] = [:]
         func wordStyle(_ keys: [String]) -> [K: Any] {
             guard !wmarks.isEmpty, let st = keys.compactMap({ wmarks[$0] }).first else { return [:] }
-            if st == "bold" { return [.font: uiFont(fontSize, 800)] }
+            // жирный: плотный шрифт и ещё лёгкая обводка цветом текста — у еврейского и греческого, где в шрифте чтения
+            // нет жирного начертания (подставляется системный), обычный «жирный» шрифт ничего не менял
+            if st == "bold" { return [.font: uiFont(fontSize, 800), .strokeWidth: -3, .strokeColor: ink] }
             if let hl = hlColor(st) { return [.aobPlate: PlateStyle(UIColor(hl.wordFill(dark: colorScheme == .dark)), radius: 4, inflate: 1)] }
             return [:]
         }
