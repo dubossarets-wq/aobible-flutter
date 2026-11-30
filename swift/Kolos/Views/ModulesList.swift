@@ -33,6 +33,8 @@ struct ModulesList: View {
     /// (в каталоге больше тысячи переводов; пересчёт на каждое изменение панелей за окном заметно тормозил выбор перевода)
     private struct Cache {
         var installed: [InstalledModule] = []
+        /// Избранные переводы (звёздочка) — своим блоком над установленными, в порядке избранного
+        var favorites: [InstalledModule] = []
         var languages: [String] = []
         var groups: [LangGroup] = []
     }
@@ -88,7 +90,19 @@ struct ModulesList: View {
                 return a < b
             }
             .map { LangGroup(code: $0, title: langName($0), entries: by[$0] ?? []) }
-        cache = Cache(installed: installedHere, languages: langs, groups: grp)
+        // избранные — отдельно; остальные установленные: сначала те, с которыми работали последними (скачали, обновили,
+        // открыли в окне), дальше — по давности; без отметки — в прежнем порядке
+        let favIds = kind == "bible" ? panes.favorites : []
+        let favs = favIds.compactMap { id in installedHere.first { $0.id == id } }
+        let recent = ModuleRecency.all()
+        let rest = installedHere.enumerated()
+            .filter { !favIds.contains($0.element.id) }
+            .sorted { a, b in
+                let x = recent[a.element.id] ?? 0, y = recent[b.element.id] ?? 0
+                return x != y ? x > y : a.offset < b.offset
+            }
+            .map(\.element)
+        cache = Cache(installed: rest, favorites: favs, languages: langs, groups: grp)
     }
 
     var body: some View {
@@ -136,6 +150,11 @@ struct ModulesList: View {
                         lang = "all"
                         rebuild()
                     }
+                }
+            }
+            if !cache.favorites.isEmpty {
+                Section("Избранные") {
+                    ForEach(cache.favorites) { m in installedRow(m) }
                 }
             }
             if !shownInstalled.isEmpty {
@@ -211,6 +230,8 @@ struct ModulesList: View {
         .onChange(of: store.catalog.count) { _, _ in rebuild() }
         // удалили или поставили модуль — строки съезжают плавно, а не перескакивают
         .onChange(of: store.allInstalled) { _, _ in withAnimation(.snappy(duration: 0.3)) { rebuild() } }
+        // отметили звёздочкой или сняли — перевод плавно переезжает между «Избранными» и «Установленными»
+        .onChange(of: panes.favorites) { _, _ in withAnimation(.snappy(duration: 0.3)) { rebuild() } }
         .task {
             sourceText = store.catalogSource
             if store.catalog.isEmpty { await store.loadCatalog() }
