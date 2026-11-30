@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Чтение: одна или несколько панелей (до шести) — рядом или друг над другом, у каждой свой перевод, место и история
+/// Чтение: одна или несколько панелей (до четырёх) — рядом или друг над другом, у каждой свой перевод, место и история
 struct ReaderView: View {
     @EnvironmentObject private var store: ModuleStore
     @EnvironmentObject private var panes: PanesStore

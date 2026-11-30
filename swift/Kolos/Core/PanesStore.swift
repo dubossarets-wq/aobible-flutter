@@ -21,7 +21,7 @@ struct PaneState: Identifiable, Codable, Hashable {
 }
 
 /// Сколько панелей чтения можно открыть рядом
-let maxPanes = 6
+let maxPanes = 4
 
 /// Куда открыть найденное или перейденное место: в окно, либо в новое окно рядом
 enum PaneTarget: Hashable {
@@ -97,7 +97,7 @@ final class ChromeState: ObservableObject {
 }
 
 
-/// Панели чтения: до шести, у каждой свой перевод и история. Хранятся файлом «panes.json»; если его ещё нет, но есть
+/// Панели чтения: до четырёх, у каждой свой перевод и история. Хранятся файлом «panes.json»; если его ещё нет, но есть
 /// панели Flutter-версии (тот же контейнер), они подхватываются
 @MainActor
 final class PanesStore: ObservableObject {
@@ -188,7 +188,7 @@ final class PanesStore: ObservableObject {
     }
 
     /// Сколько окон можно открыть: в режиме «Страницы» — одно (параллельные окна на страницах пока отключены),
-    /// при прокрутке — шесть
+    /// при прокрутке — четыре
     var paneLimit: Int {
         (UserDefaults.standard.string(forKey: "readingStyle") ?? "scroll") == "pages" ? 1 : maxPanes
     }

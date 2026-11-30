@@ -26,7 +26,7 @@ class PaneState {
 }
 
 /// Сколько панелей чтения можно открыть рядом («+» в шапке последней панели; MAX_PANES в App.jsx)
-const maxPanes = 6;
+const maxPanes = 4;
 
 /// Самое первое открытие — с начала Библии; дальше — с последнего места
 const startRef = VerseRef('Gen', 1, 1);
@@ -46,7 +46,7 @@ class PanesNotifier extends Notifier<List<PaneState>> {
           for (final p in list)
             PaneState(moduleId: p['moduleId'] as String, ref: VerseRef.fromJson(p['ref']) ?? startRef, nav: ++_generation),
         ];
-        if (out.isNotEmpty) return out;
+        if (out.isNotEmpty) return out.length > maxPanes ? out.sublist(0, maxPanes) : out; // окон больше не бывает четырёх
       } catch (_) {
         // повреждённые данные — начинаем с начала
       }
