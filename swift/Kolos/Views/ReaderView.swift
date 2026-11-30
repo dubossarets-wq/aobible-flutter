@@ -1563,10 +1563,13 @@ struct ChapterText: View {
                 }
             }
             if cur && partVerse == v.num {
+                // иврит: текст идёт справа налево, а панель действий остаётся как в остальных переводах (не зеркалится)
                 partBar(v).frame(maxWidth: .infinity)
+                    .environment(\.layoutDirection, .leftToRight)
                     .transition(menuTransition)
             } else if cur && v.num == selected.max() {
                 selectionBar(d.verses).frame(maxWidth: .infinity)
+                    .environment(\.layoutDirection, .leftToRight)
                     .transition(menuTransition)
             }
         }

@@ -725,7 +725,8 @@ struct InterlinearSheet: View {
                 Text("Оригинальный текст пока недоступен.").foregroundStyle(.secondary)
             }
         } else if let raw = store.verseRaw(module: source.module, book: book, chapter: c, verse: v) {
-            FlowLayout(spacing: 10) {
+            // еврейский подстрочник — справа налево: первое слово стиха у правого края
+            FlowLayout(spacing: 10, rtl: source == .syn && Books.info(book)?.t != "NT") {
                 if source == .vulg {
                     ForEach(Array(vulgWords(raw).enumerated()), id: \.offset) { _, w in vulgColumn(w) }
                 } else if source == .lxx {
@@ -853,6 +854,8 @@ struct InterlinearSheet: View {
 /// Слова переносятся на следующую строку, как текст
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Справа налево (иврит): первое слово — у правого края, строки прижаты вправо
+    var rtl = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxW = proposal.width ?? .infinity
@@ -877,6 +880,23 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if rtl {
+            var rx = bounds.maxX
+            var ry = bounds.minY
+            var rowH: CGFloat = 0
+            for s in subviews {
+                let sz = s.sizeThatFits(.unspecified)
+                if rx - sz.width < bounds.minX && rx < bounds.maxX {
+                    ry += rowH + spacing
+                    rx = bounds.maxX
+                    rowH = 0
+                }
+                s.place(at: CGPoint(x: rx - sz.width, y: ry), proposal: ProposedViewSize(sz))
+                rx -= sz.width + spacing
+                rowH = max(rowH, sz.height)
+            }
+            return
+        }
         var x = bounds.minX
         var y = bounds.minY
         var rowH: CGFloat = 0
