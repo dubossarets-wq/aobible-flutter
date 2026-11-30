@@ -89,15 +89,23 @@ struct InterlinearVerse: View {
     private var glossFont: Font { ReadingFonts.font(fontFamily, size: fontSize, weight: fontWeight) }
 
     @ViewBuilder private func column(_ w: Word) -> some View {
+        // Вульгата (оригинал без номера Стронга): сверху латинское слово крупно, под ним русское значение;
+        // остальные подстрочники — сверху перевод, под ним оригинал
+        let origFirst = w.strong == nil && w.orig != nil
         VStack(alignment: .leading, spacing: 1) {
+            if origFirst, showOrig, let o = w.orig {
+                Text(o)
+                    .font(.system(size: fontSize, design: .serif))
+                    .foregroundStyle(textColor)
+            }
             if showGloss {
                 // слово-прочерк «·» — сверху пусто (высота строки остаётся)
                 Text(w.gloss == "·" ? " " : w.gloss)
-                    .font(glossFont)
+                    .font(origFirst ? ReadingFonts.font(fontFamily, size: fontSize * 0.78, weight: fontWeight) : glossFont)
                     .italic(w.italic)
-                    .foregroundStyle(textColor)
+                    .foregroundStyle(origFirst ? textColor.opacity(0.75) : textColor)
             }
-            if showOrig, let o = w.orig {
+            if !origFirst, showOrig, let o = w.orig {
                 Text(o)
                     .font(.system(size: fontSize * 0.78, design: .serif))
                     .foregroundStyle(textColor.opacity(0.75))

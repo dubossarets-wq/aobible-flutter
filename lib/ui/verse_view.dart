@@ -656,15 +656,22 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
     final base = readerTextStyle(s).copyWith(color: pal.text, height: 1.25);
     final heb = tk.orig != null && RegExp(r'[\u0590-\u05FF]').hasMatch(tk.orig!);
     final num = tk.strongs.isNotEmpty ? tk.strongs.first.replaceFirst(RegExp(r'^[HG]0*'), '') : '';
+    final origFirst = tk.strongs.isEmpty && tk.orig != null;
     return WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,
       child: Padding(
         padding: EdgeInsets.only(right: fs * 0.12, bottom: fs * 0.25),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          // Вульгата (оригинал без номера Стронга): сверху латинское слово крупно, под ним русское значение
+          if (origFirst && s.get<bool>('ilOrig') != false) Text(tk.orig!, style: TextStyle(fontSize: fs, height: 1.25, color: pal.text, fontFamily: 'serif')),
           // строки слова скрываются переключателями на панели подстрочника (ilGloss, ilOrig, ilStrong)
-          if (s.get<bool>('ilGloss') != false) Text(tk.text == '·' ? ' ' : tk.text, style: base.copyWith(fontSize: fs, fontStyle: tk.italic ? FontStyle.italic : null)),
-          if (tk.orig != null && s.get<bool>('ilOrig') != false)
+          if (s.get<bool>('ilGloss') != false)
+            Text(tk.text == '·' ? ' ' : tk.text,
+                style: origFirst
+                    ? base.copyWith(fontSize: fs * 0.78, height: 1.2, color: mix(pal.text, 0.75, pal.bg), fontStyle: tk.italic ? FontStyle.italic : null)
+                    : base.copyWith(fontSize: fs, fontStyle: tk.italic ? FontStyle.italic : null)),
+          if (!origFirst && tk.orig != null && s.get<bool>('ilOrig') != false)
             Text(
               tk.orig!,
               textDirection: heb ? TextDirection.rtl : TextDirection.ltr,
