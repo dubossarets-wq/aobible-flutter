@@ -71,7 +71,7 @@ struct TranslationPicker: View {
             }
             Section {
                 NavigationLink {
-                    ModulesList(selected: Binding(get: { current }, set: { onPick($0) }))
+                    ModulesList(selected: Binding(get: { current }, set: { onPick($0) }), opensReader: false)
                         .navigationTitle("Библиотека")
                         .navigationBarTitleDisplayMode(.inline)
                 } label: {
@@ -129,6 +129,7 @@ struct TranslationPicker: View {
         }
         // выбранный перевод — как в библиотеке модулей: название цветом акцента, без плашки
         .contextMenu {
+            Button { onPick(m.id) } label: { Label("Перейти", systemImage: "arrow.right.circle") }
             Button { about = ModuleAbout(m, catalog: store.catalogEntry(m.id)) } label: { Label("О модуле", systemImage: "info.circle") }
             Button { panes.toggleFavorite(m.id) } label: {
                 Label(fav ? "Убрать из избранного" : "В избранное", systemImage: fav ? "star.slash" : "star")

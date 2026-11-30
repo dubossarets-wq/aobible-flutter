@@ -565,14 +565,31 @@ final class PanesStore: ObservableObject {
         if let v = live.verse[id] { panes[i].verse = v }
         panes[i].moduleId = moduleId
         ModuleRecency.touch(moduleId)
-        // в другом переводе может не быть этой книги — тогда первая
-        if let m = store.module(moduleId), !m.books.contains(where: { $0.id == panes[i].book }), let f = m.books.first {
-            panes[i].book = f.id
-            panes[i].chapter = 1
-            panes[i].verse = 0
+        // в другом переводе может не быть этого места (книги, главы или стиха) — тогда первая книга, глава 1, стих 1
+        if let m = store.module(moduleId), let f = m.books.first {
+            let p = panes[i].place
+            let chapterOk = m.books.first { $0.id == p.book }.map { p.chapter >= 1 && p.chapter <= max($0.chapters, 1) } ?? false
+            // у перевода по сети главы приходят при открытии — стих заранее не проверить
+            let verseOk = m.online || p.verse <= 0 || p.verse >= 9999 || store.verseRaw(module: moduleId, book: p.book, chapter: p.chapter, verse: p.verse) != nil
+            if !(chapterOk && verseOk) {
+                panes[i].book = f.id
+                panes[i].chapter = 1
+                panes[i].verse = 1
+            }
         }
         save()
         linkIfComparing(id)
+    }
+
+    /// Открыть перевод в окне, с которым работали последним (нажали перевод в библиотеке): там же, где читали в прежнем;
+    /// такого места в этом переводе нет (книги, главы или стиха) — первая книга, глава 1, стих 1. Возвращает место
+    @discardableResult
+    func switchTo(_ moduleId: String, _ store: ModuleStore) -> Place? {
+        guard let id = activePaneID, let i = index(id) else { return nil }
+        guard store.module(moduleId) != nil else { return nil }
+        markActive(id)
+        setModule(id, moduleId, store)
+        return panes[i].place
     }
 
     // MARK: - Панели

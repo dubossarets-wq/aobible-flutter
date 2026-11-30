@@ -12,6 +12,11 @@ private struct LangGroup: Identifiable {
 struct ModulesList: View {
     @EnvironmentObject private var store: ModuleStore
     @Binding var selected: String
+    /// Нажатие на перевод открывает его в чтении (там же, где читали) и переходит в «Библию»;
+    /// false — в выборе перевода окна: только выбрать (окно выбора само закроется)
+    var opensReader = true
+    @Environment(\.openVerse) private var openVerse
+    @Environment(\.dismiss) private var dismiss
     @State private var kind = "bible"
     @State private var importing = false
     @State private var importError: String?
@@ -67,6 +72,17 @@ struct ModulesList: View {
         case "dc": return scope.contains("dc")
         default: return true
         }
+    }
+
+    /// Перейти к переводу: в чтении — то же место, где читали; нет его в этом переводе — первая книга, глава 1, стих 1
+    private func go(_ m: InstalledModule) {
+        guard opensReader else {
+            selected = m.id
+            return
+        }
+        guard let p = panes.switchTo(m.id, store) else { return }
+        openVerse(p.book, p.chapter, max(p.verse, 1))
+        dismiss()
     }
 
     /// Удаление без рывка: строка сразу плавно уходит из списка, а само удаление (общий список модулей — от него
@@ -256,7 +272,7 @@ struct ModulesList: View {
         let primary = panes.isFavorite(m.id)
         return HStack {
             Button {
-                if isBible { selected = m.id }
+                if isBible { go(m) }
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -299,6 +315,9 @@ struct ModulesList: View {
             Button("Удалить", role: .destructive) { removeModule(m.id) }
         }
         .contextMenu {
+            if isBible {
+                Button { go(m) } label: { Label("Перейти", systemImage: "arrow.right.circle") }
+            }
             Button { about = ModuleAbout(m, catalog: store.catalogEntry(m.id)) } label: { Label("О модуле", systemImage: "info.circle") }
             if let e = store.catalogEntry(m.id), e.downloadable {
                 Button { ModuleRecency.touch(e.id); Task { await store.install(e) } } label: { Label("Переустановить", systemImage: "arrow.clockwise") }
