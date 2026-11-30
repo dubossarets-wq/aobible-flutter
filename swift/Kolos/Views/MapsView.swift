@@ -406,9 +406,21 @@ struct InterlinearSheet: View {
         _v = State(initialValue: verse)
     }
 
-    /// Новый Завет: Винокуров, синодальный, Вульгата. Ветхий Завет: Септуагинта (греческий текст, открывается первой) и Вульгата
+    /// Окно открыли из еврейского текста (OSHB)
+    private var fromHebrew: Bool {
+        moduleId == "oshb" || store.module(moduleId)?.language == "he"
+    }
+
+    /// Новый Завет: Винокуров, синодальный, Вульгата. Ветхий Завет: Септуагинта (греческий текст) и Вульгата; если окно открыли
+    /// из еврейского текста — первым подстрочник с иврита («Еврейский»: русские слова под еврейскими)
     private var sources: [Source] {
-        Books.info(book)?.t == "NT" ? [.vin, .syn, .vulg] : [.lxx, .vulg]
+        if Books.info(book)?.t == "NT" { return [.vin, .syn, .vulg] }
+        return fromHebrew ? [.syn, .lxx, .vulg] : [.lxx, .vulg]
+    }
+
+    /// Название вкладки: у Ветхого Завета синодальный подстрочник — с еврейского текста
+    private func tabTitle(_ s: Source) -> String {
+        s == .syn && Books.info(book)?.t != "NT" ? String(localized: "Еврейский") : s.title
     }
 
     private var source: Source {
@@ -670,7 +682,7 @@ struct InterlinearSheet: View {
     }
 
     private var switcher: some View {
-        CapsuleSwitcher(options: sources.map { (value: $0, title: $0.title) }, selection: Binding(get: { source }, set: { select($0) }))
+        CapsuleSwitcher(options: sources.map { (value: $0, title: tabTitle($0)) }, selection: Binding(get: { source }, set: { select($0) }))
     }
 
     /// Высота полосы «домой» под словами — по ней панель действий встаёт на 16 от нижнего края экрана
