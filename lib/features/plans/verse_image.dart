@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/bible.dart' show bookList;
 import '../../core/books.dart';
 import '../../core/i18n.dart';
 import '../../core/settings.dart';
@@ -148,7 +149,13 @@ class _VerseImageSheetState extends ConsumerState<VerseImageSheet> {
   Uint8List? _ownBytes;
   ui.Image? _ownImg;
 
-  late final String _label = selectionLabel(widget.refs, full: true);
+  // название книги — на языке перевода (еврейский текст — еврейское, греческий — греческое), если оно есть в модуле
+  late final String _label = () {
+    final base = selectionLabel(widget.refs, full: true);
+    final book = widget.refs.first.book;
+    final nn = bookList(widget.moduleId).where((b) => b['id'] == book).map((b) => '${b['nname'] ?? ''}').firstOrNull ?? '';
+    return nn.isEmpty ? base : base.replaceFirst(Books.instance.meta(book).name, nn);
+  }();
 
   @override
   void initState() {

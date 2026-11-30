@@ -575,6 +575,13 @@ struct InterlinearSheet: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
+    /// Название книги на языке открытого перевода (у еврейского текста — еврейское, у греческого — греческое, как над текстом);
+    /// у модуля названия нет — по языку перевода
+    private func textBookName() -> String {
+        guard let m = store.module(moduleId), let b = m.books.first(where: { $0.id == book }) else { return Books.info(book)?.name ?? book }
+        return b.native.isEmpty ? BookLocale.fallbackName(book, raw: b.rawName, language: m.language) : b.native
+    }
+
     private func flash(_ text: String) {
         toast = text
         Task {
@@ -646,7 +653,7 @@ struct InterlinearSheet: View {
                     collectItems = [MarkItem(book: book, chapter: c, verse: v, text: q)]
                 } label: { Label("В подборку…", systemImage: "folder.badge.plus") }
                 Button {
-                    imageReq = ImageRequest(text: q, ref: "\(Books.info(book)?.name ?? short) \(c):\(v)")
+                    imageReq = ImageRequest(text: q, ref: "\(textBookName()) \(c):\(v)")
                 } label: { Label("Картинка со стихом", systemImage: "photo") }
             } label: {
                 Image(systemName: "ellipsis")
