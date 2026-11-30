@@ -16,7 +16,9 @@ struct TranslationPicker: View {
     /// Язык переводов: «all» — все (запоминается)
     @AppStorage("translationLang") private var lang = "all"
 
-    private var bibles: [InstalledModule] { store.bibles }
+    private var bibles: [InstalledModule] { store.bibles.filter { !removing.contains($0.id) } }
+    /// Удалённые, пока идёт анимация (из модулей их уберём после неё)
+    @State private var removing: Set<String> = []
 
     /// Языки установленных переводов (русский — первым) и выбранный, даже если его переводы уже удалены
     private var langs: [String] { DictLang.list(bibles.map(\.language) + [lang]) }
@@ -146,6 +148,11 @@ struct TranslationPicker: View {
     /// Удаление сразу, без окна подтверждения (перевод можно снова скачать в библиотеке)
     private func remove(_ m: InstalledModule) {
         if panes.isFavorite(m.id) { panes.toggleFavorite(m.id) }
-        withAnimation { store.remove(m.id) }
+        // строка уходит сразу и плавно, само удаление — после анимации (от него перерисовываются все экраны)
+        withAnimation(.snappy(duration: 0.3)) { _ = removing.insert(m.id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            store.remove(m.id)
+            removing.remove(m.id)
+        }
     }
 }

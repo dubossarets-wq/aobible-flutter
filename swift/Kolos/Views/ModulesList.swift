@@ -69,6 +69,16 @@ struct ModulesList: View {
         }
     }
 
+    /// Удаление без рывка: строка сразу плавно уходит из списка, а само удаление (общий список модулей — от него
+    /// перерисовываются все экраны) и пересчёт каталога — после анимации
+    private func removeModule(_ id: String) {
+        withAnimation(.snappy(duration: 0.3)) {
+            cache.installed.removeAll { $0.id == id }
+            cache.favorites.removeAll { $0.id == id }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.remove(id) }
+    }
+
     private func rebuild() {
         let installedHere = show == "missing" ? [] : store.allInstalled.filter { $0.type == kind && (lang == "all" || $0.language == lang) && fits($0.scope) }
         var set = Set(store.allInstalled.filter { $0.type == kind && fits($0.scope) }.map { $0.language })
@@ -286,14 +296,14 @@ struct ModulesList: View {
         .opacity(isBible || on ? 1 : 0.5)
         // удаление сразу, без окна подтверждения (модуль можно снова скачать здесь же)
         .swipeActions {
-            Button("Удалить", role: .destructive) { withAnimation { store.remove(m.id) } }
+            Button("Удалить", role: .destructive) { removeModule(m.id) }
         }
         .contextMenu {
             Button { about = ModuleAbout(m, catalog: store.catalogEntry(m.id)) } label: { Label("О модуле", systemImage: "info.circle") }
             if let e = store.catalogEntry(m.id), e.downloadable {
                 Button { ModuleRecency.touch(e.id); Task { await store.install(e) } } label: { Label("Переустановить", systemImage: "arrow.clockwise") }
             }
-            Button(role: .destructive) { withAnimation { store.remove(m.id) } } label: { Label("Удалить", systemImage: "trash") }
+            Button(role: .destructive) { removeModule(m.id) } label: { Label("Удалить", systemImage: "trash") }
         }
     }
 
