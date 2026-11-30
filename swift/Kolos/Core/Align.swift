@@ -262,11 +262,14 @@ extension Align {
             optCache[sn] = out
             return out
         }
+        // какое слово синодального стиха стоит за словом Септуагинты (для привязки соседних слов без номера)
+        var matched = [Int?](repeating: nil, count: words.count)
         func pick(_ wi: Int, _ same: (String, String) -> Bool) {
             guard let num = words[wi].num else { return }
             for o in options(num) {
                 if let si = syn.firstIndex(where: { !$0.used && same(o, $0.key) }) {
                     syn[si].used = true
+                    matched[wi] = si
                     words[wi].gloss = syn[si].text
                     return
                 }
@@ -276,6 +279,29 @@ extension Align {
         let todo = words.indices.filter { words[$0].num != nil && !silent.contains(words[$0].num ?? "") }
         for i in todo { pick(i) { $0 == $1 } }
         for i in todo where words[i].gloss.isEmpty { pick(i) { near($0, $1) } }
+        // слова без совпадения (имена, слова Септуагинты без номера Стронга: «ἀκατασκεύαστος») — по оставшимся словам синодального
+        // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
+        var gi = 0
+        while gi < words.count {
+            if matched[gi] != nil || silent.contains(words[gi].num ?? "") { gi += 1; continue }
+            var gj = gi
+            var run: [Int] = []
+            while gj < words.count, matched[gj] == nil || silent.contains(words[gj].num ?? "") {
+                if !silent.contains(words[gj].num ?? "") { run.append(gj) }
+                gj += 1
+            }
+            let lo = (0..<gi).reversed().compactMap { matched[$0] }.first ?? -1
+            let hi = (gj..<words.count).compactMap { matched[$0] }.first ?? syn.count
+            let free = lo + 1 < hi ? (lo + 1..<hi).filter { !syn[$0].used } : []
+            if free.count == run.count {
+                for (k, wi) in run.enumerated() {
+                    syn[free[k]].used = true
+                    matched[wi] = free[k]
+                    words[wi].gloss = syn[free[k]].text
+                }
+            }
+            gi = gj
+        }
         for i in todo where words[i].gloss.isEmpty {
             guard let num = words[i].num else { continue }
             let first = options(num).first

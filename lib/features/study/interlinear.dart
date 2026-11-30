@@ -360,12 +360,15 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
               if (_ru((x[0] as String).replaceAll(RegExp(r'[^\p{L}\s-]', unicode: true), '').trim()).isNotEmpty) _ru((x[0] as String).replaceAll(RegExp(r'[^\p{L}\s-]', unicode: true), '').trim()),
           ];
         }();
+    // какое слово синодального стиха стоит за словом Септуагинты (для привязки соседних слов без номера)
+    final matched = List<int?>.filled(words.length, null);
     void pick(int wi, bool Function(String, String) same) {
       for (final o in options(words[wi].num!)) {
-        final s = syn.where((x) => !x.used[0] && same(o, x.key)).firstOrNull;
-        if (s != null) {
-          s.used[0] = true;
-          glosses[wi] = s.text;
+        final si = syn.indexWhere((x) => !x.used[0] && same(o, x.key));
+        if (si >= 0) {
+          syn[si].used[0] = true;
+          matched[wi] = si;
+          glosses[wi] = syn[si].text;
           return;
         }
       }
@@ -377,6 +380,45 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
     }
     for (final i in todo) {
       if (glosses[i].isEmpty) pick(i, _near);
+    }
+    // слова без совпадения (имена, слова Септуагинты без номера Стронга: «ἀκατασκεύαστος») — по оставшимся словам синодального
+    // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
+    bool silentAt(int i) => _silent.contains(words[i].num);
+    var gi = 0;
+    while (gi < words.length) {
+      if (matched[gi] != null || silentAt(gi)) {
+        gi++;
+        continue;
+      }
+      var gj = gi;
+      final run = <int>[];
+      while (gj < words.length && (matched[gj] == null || silentAt(gj))) {
+        if (!silentAt(gj)) run.add(gj);
+        gj++;
+      }
+      var lo = -1;
+      for (var k = gi - 1; k >= 0; k--) {
+        if (matched[k] != null) {
+          lo = matched[k]!;
+          break;
+        }
+      }
+      var hi = syn.length;
+      for (var k = gj; k < words.length; k++) {
+        if (matched[k] != null) {
+          hi = matched[k]!;
+          break;
+        }
+      }
+      final free = [for (var k = lo + 1; k < hi; k++) if (!syn[k].used[0]) k];
+      if (free.length == run.length) {
+        for (final (k, wi) in run.indexed) {
+          syn[free[k]].used[0] = true;
+          matched[wi] = free[k];
+          glosses[wi] = syn[free[k]].text;
+        }
+      }
+      gi = gj;
     }
     for (final i in todo) {
       if (glosses[i].isNotEmpty) continue;
