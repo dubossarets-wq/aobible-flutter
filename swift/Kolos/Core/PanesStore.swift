@@ -37,6 +37,45 @@ final class ActivePane: ObservableObject {
     @Published var id: UUID?
 }
 
+/// Связь окон: листаются вместе (синхронная прокрутка). Это та же настройка «syncScroll», что в «Настройках», —
+/// здесь её меняют кнопка-звено между окнами и правила: окна связываются, когда их сравнивают (второе окно, другой
+/// перевод на том же месте), и расходятся, когда одно из них ушло в другое место
+@MainActor
+final class PaneLink: ObservableObject {
+    @Published private(set) var on: Bool = UserDefaults.standard.object(forKey: "syncScroll") as? Bool ?? true
+    /// Короткое пояснение у звена («Листаются вместе», «Окна разошлись…»); само пропадает
+    @Published private(set) var notice: String?
+    private var noticeTask: Task<Void, Never>?
+    private var observer: NSObjectProtocol?
+
+    init() {
+        // переключили в «Настройках» или в быстрых настройках — звено показывает то же
+        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let v = UserDefaults.standard.object(forKey: "syncScroll") as? Bool ?? true
+                if v != self.on { self.on = v }
+            }
+        }
+    }
+
+    func set(_ v: Bool) {
+        guard v != on else { return }
+        on = v
+        UserDefaults.standard.set(v, forKey: "syncScroll")
+    }
+
+    func say(_ text: String) {
+        notice = text
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
+        }
+    }
+}
+
 /// Живое место: верхний видимый стих каждой панели. Меняется при прокрутке, поэтому лежит отдельно от панелей —
 /// перерисовывается только то, что его читает (шапка), а не весь экран
 @MainActor
@@ -65,6 +104,7 @@ final class PanesStore: ObservableObject {
     @Published var panes: [PaneState] = []
     let live = LivePlace()
     let active = ActivePane()
+    let link = PaneLink()
     let chrome = ChromeState()
     /// История всех мест с датой и временем («Ещё» → «История»)
     let log = ReadingHistory()
@@ -244,6 +284,59 @@ final class PanesStore: ObservableObject {
         panes.firstIndex { $0.id == id }
     }
 
+    // MARK: - Связь окон (вместе листаются)
+
+    /// Все окна, кроме id, стоят на этой книге и главе (по тому, где их сейчас читают)
+    private func othersAt(except id: UUID, _ book: String, _ chapter: Int) -> Bool {
+        panes.allSatisfy { p in
+            if p.id == id { return true }
+            let l = livePlace(p.id) ?? p.place
+            return l.book == book && l.chapter == chapter
+        }
+    }
+
+    /// Все окна сейчас на одной главе — их есть смысл связать (звено подсказывает)
+    var canLink: Bool {
+        guard panes.count > 1, let f = panes.first else { return false }
+        let l = livePlace(f.id) ?? f.place
+        return othersAt(except: f.id, l.book, l.chapter)
+    }
+
+    /// Окно уходит в другое место (книга, поиск, ссылка, история): связь рвётся, остальные окна остаются, где были,
+    /// и их история не теряется
+    private func unlinkIfDiverging(_ id: UUID, _ book: String, _ chapter: Int) {
+        guard panes.count > 1, link.on, !othersAt(except: id, book, chapter) else { return }
+        link.set(false)
+        link.say(String(localized: "Окна разошлись — листаются отдельно"))
+    }
+
+    /// Окна сравнивают (второе окно, другой перевод на том же месте) — связываем
+    private func linkIfComparing(_ id: UUID) {
+        guard panes.count > 1, !link.on, let here = livePlace(id) else { return }
+        guard othersAt(except: id, here.book, here.chapter) else { return }
+        link.set(true)
+        link.say(String(localized: "Листаются вместе"))
+    }
+
+    /// Кнопка-звено между окнами. Связать: остальные окна переходят к месту активного (с записью в их историю — вернуться
+    /// можно стрелкой «назад»). Разъединить: каждое окно листается само
+    func toggleLink() {
+        guard panes.count > 1 else { return }
+        if link.on {
+            link.set(false)
+            link.say(String(localized: "Листаются отдельно"))
+            return
+        }
+        guard let a = activePaneID, let here = livePlace(a) else { return }
+        for p in panes where p.id != a {
+            let l = livePlace(p.id) ?? p.place
+            if l.book != here.book || l.chapter != here.chapter { go(p.id, here.book, here.chapter, max(1, here.verse)) }
+        }
+        active.id = a
+        link.set(true)
+        link.say(String(localized: "Листаются вместе"))
+    }
+
     /// Окно, с которым работали последним (нет отметки или окно закрыто — первое)
     var activePaneID: UUID? {
         if let a = active.id, index(a) != nil { return a }
@@ -285,6 +378,7 @@ final class PanesStore: ObservableObject {
 
     func go(_ id: UUID, _ book: String, _ chapter: Int, _ verse: Int, record: Bool = true) {
         guard let i = index(id) else { return }
+        if record { unlinkIfDiverging(id, book, chapter) }
         markActive(id)
         // где человек был на самом деле (верхний видимый стих): сюда вернёт «назад»
         var before = panes[i].place
@@ -380,6 +474,8 @@ final class PanesStore: ObservableObject {
 
     func back(_ id: UUID) {
         guard let i = index(id), panes[i].hIndex > 0 else { return }
+        let to = panes[i].history[panes[i].hIndex - 1]
+        unlinkIfDiverging(id, to.book, to.chapter)
         markActive(id)
         liveTask?.cancel()
         stampCurrent(i, id)
@@ -396,6 +492,8 @@ final class PanesStore: ObservableObject {
 
     func forward(_ id: UUID) {
         guard let i = index(id), panes[i].hIndex < panes[i].history.count - 1 else { return }
+        let to = panes[i].history[panes[i].hIndex + 1]
+        unlinkIfDiverging(id, to.book, to.chapter)
         markActive(id)
         liveTask?.cancel()
         stampCurrent(i, id)
@@ -426,6 +524,15 @@ final class PanesStore: ObservableObject {
             b += 1
             c = 1
         }
+        let fromBook = panes[i].book
+        let fromChapter = live.chapter[id] ?? panes[i].chapter
+        // окна связаны — соседняя глава открывается во всех, что читали ту же главу (сравнение продолжается)
+        if link.on && panes.count > 1 {
+            for p in panes where p.id != id {
+                let l = livePlace(p.id) ?? p.place
+                if l.book == fromBook && l.chapter == fromChapter { go(p.id, m.books[b].id, max(1, c), atEnd ? 9999 : 0, record: false) }
+            }
+        }
         go(id, m.books[b].id, max(1, c), atEnd ? 9999 : 0, record: false)
     }
 
@@ -442,6 +549,7 @@ final class PanesStore: ObservableObject {
             panes[i].verse = 0
         }
         save()
+        linkIfComparing(id)
     }
 
     // MARK: - Панели
@@ -457,6 +565,11 @@ final class PanesStore: ObservableObject {
         // со вторым окном человек работает дальше: найденное откроется в нём
         active.id = p.id
         save()
+        // новое окно открыто на том же месте — это сравнение: листаются вместе
+        if !link.on {
+            link.set(true)
+            link.say(String(localized: "Листаются вместе"))
+        }
         return p.id
     }
 

@@ -25,14 +25,14 @@ struct ReaderView: View {
                     VStack(spacing: 0) {
                         ForEach(panes.panes) { p in
                             PaneView(paneID: p.id, chrome: panes.chrome)
-                            if p.id != panes.panes.last?.id { Divider() }
+                            if p.id != panes.panes.last?.id { LinkDivider(link: panes.link).zIndex(1) }
                         }
                     }
                 } else {
                     HStack(spacing: 0) {
                         ForEach(panes.panes) { p in
                             PaneView(paneID: p.id, chrome: panes.chrome)
-                            if p.id != panes.panes.last?.id { Divider() }
+                            if p.id != panes.panes.last?.id { LinkDivider(link: panes.link).zIndex(1) }
                         }
                     }
                 }
@@ -410,6 +410,55 @@ struct PaneView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 6)
+    }
+}
+
+/// Граница между окнами со звеном посередине: окна листаются вместе (звено цвета акцента) или отдельно (разорвано).
+/// Нажатие связывает (остальные окна переходят к месту активного) или разъединяет. Пока окна на одной главе, но не связаны, —
+/// звено мягко пульсирует: их можно сравнивать. Рядом на пару секунд — что произошло
+struct LinkDivider: View {
+    @EnvironmentObject private var panes: PanesStore
+    @ObservedObject var link: PaneLink
+
+    var body: some View {
+        Divider()
+            .overlay {
+                let suggest = !link.on && panes.canLink
+                Button { panes.toggleLink() } label: {
+                    HStack(spacing: 6) {
+                        ZStack {
+                            Image(systemName: "link")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(link.on || suggest ? Color.accentColor : Color.secondary)
+                                .symbolEffect(.pulse, isActive: suggest)
+                            if !link.on {
+                                // разорванное звено — косая черта поверх
+                                Capsule()
+                                    .fill(Color.secondary)
+                                    .frame(width: 1.6, height: 18)
+                                    .rotationEffect(.degrees(-45))
+                                    .opacity(suggest ? 0.5 : 0.9)
+                            }
+                        }
+                        .frame(width: 18, height: 18)
+                        if let n = link.notice {
+                            Text(n)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        }
+                    }
+                    .padding(.horizontal, link.notice == nil ? 6 : 12)
+                    .frame(minWidth: 30, minHeight: 30)
+                    .glassEffect(.regular.interactive(), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .animation(.snappy(duration: 0.3), value: link.notice)
+                .animation(.snappy(duration: 0.25), value: link.on)
+                .sensoryFeedback(.selection, trigger: link.on)
+                .accessibilityLabel(link.on ? "Окна листаются вместе. Разъединить" : "Окна листаются отдельно. Связать")
+            }
     }
 }
 
