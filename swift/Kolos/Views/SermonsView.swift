@@ -44,7 +44,7 @@ struct SermonsView: View {
         }
         .navigationTitle("Проповеди")
         .navigationBarTitleDisplayMode(.large)
-        .bottomSearch($query, prompt: "Название или серия")
+        .bottomSearch($query, prompt: "Название или тема")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -67,6 +67,7 @@ struct SermonEditor: View {
     @Environment(\.dismiss) private var dismiss
     let id: String
     @State private var showAddVerse = false
+    @State private var showTopics = false
     @State private var editing = false
     /// «Отменить / Повторить»: снимки проповеди (до 50 шагов); правки текста, идущие подряд, — один шаг
     @State private var undo: [Sermon] = []
@@ -196,7 +197,19 @@ struct SermonEditor: View {
                     TextField("Название", text: sb.title)
                         .font(.headline)
                     TextField("Подзаголовок", text: Binding(get: { s.subtitle ?? "" }, set: { sb.wrappedValue.subtitle = $0 }))
-                    TextField("Серия", text: Binding(get: { s.series ?? "" }, set: { sb.wrappedValue.series = $0 }))
+                    Button { showTopics = true } label: {
+                        HStack {
+                            Text("Тема").foregroundStyle(.primary)
+                            Spacer()
+                            let t = (s.series ?? "").trimmingCharacters(in: .whitespaces)
+                            Text(t.isEmpty ? String(localized: "Не выбрана") : t)
+                                .foregroundStyle(t.isEmpty ? Color.secondary : Color.accentColor)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     DatePicker("Дата", selection: Binding(
                         get: { PlanLogic.day0(s.date ?? PlanLogic.localDate()) },
                         set: { sb.wrappedValue.date = PlanLogic.localDate($0) }
@@ -310,10 +323,94 @@ struct SermonEditor: View {
                     sermons.insert(blocks, into: id, after: insertAfter, before: insertBefore)
                 }
             }
+            .sheet(isPresented: $showTopics) {
+                TopicPickerSheet(current: s.series ?? "", custom: sermons.sermons.compactMap { $0.series?.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty && !SermonTopics.presets.contains($0) }) { picked in
+                    record()
+                    sb.wrappedValue.series = picked
+                }
+            }
             .navigationDestination(item: $copyId) { SermonEditor(id: $0) }
         } else {
             ContentUnavailableView("Проповедь удалена", systemImage: "scroll")
         }
+    }
+}
+
+/// Выбор темы проповеди: свои темы, готовый список, поиск; новую тему можно создать здесь же
+private struct TopicPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let current: String
+    /// темы из других проповедей, которых нет в готовом списке
+    let custom: [String]
+    let onPick: (String) -> Void
+    @State private var query = ""
+    @State private var creating = false
+    @State private var newName = ""
+
+    private func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е") }
+
+    private func matches(_ t: String) -> Bool {
+        let q = fold(query.trimmingCharacters(in: .whitespaces))
+        return q.isEmpty || fold(t).contains(q)
+    }
+
+    private func pick(_ t: String) {
+        onPick(t.trimmingCharacters(in: .whitespaces))
+        dismiss()
+    }
+
+    private func row(_ t: String, label: String? = nil) -> some View {
+        Button { pick(t) } label: {
+            HStack {
+                Text(label ?? t).foregroundStyle(.primary)
+                Spacer()
+                if t == current { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    var body: some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let own = Array(Set(custom + (current.isEmpty || SermonTopics.presets.contains(current) ? [] : [current])))
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let ready = SermonTopics.presets.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let exists = (own + ready).contains { fold($0) == fold(q) }
+        NavigationStack {
+            List {
+                Section {
+                    Button { newName = q; creating = true } label: { Label("Новая тема…", systemImage: "plus.circle.fill") }
+                    if !q.isEmpty && !exists {
+                        Button { pick(q) } label: { Label("Создать тему «\(q)»", systemImage: "plus") }
+                    }
+                    row("", label: String(localized: "Без темы"))
+                }
+                let mine = own.filter(matches)
+                if !mine.isEmpty {
+                    Section("Мои темы") { ForEach(mine, id: \.self) { row($0) } }
+                }
+                let list = ready.filter(matches)
+                if !list.isEmpty {
+                    Section("Готовые темы") { ForEach(list, id: \.self) { row($0) } }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Найти тему")
+            .navigationTitle("Тема проповеди")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .alert("Новая тема", isPresented: $creating) {
+                TextField("Название темы", text: $newName)
+                Button("Создать") {
+                    if !newName.trimmingCharacters(in: .whitespaces).isEmpty { pick(newName) }
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Одно-два слова: молитва, дары, исцеление…")
+            }
+        }
+        .presentationDetents([.large])
     }
 }
 

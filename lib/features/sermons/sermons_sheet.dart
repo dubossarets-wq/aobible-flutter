@@ -160,7 +160,7 @@ class _SermonsSheetState extends ConsumerState<SermonsSheet> {
     final names = {for (final s in list) ser(s)}.where((x) => x.isNotEmpty).toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     final groups = names.isEmpty
         ? [(null, list)]
-        : [for (final n in names) (n, [for (final s in list) if (ser(s) == n) s]), (t('Без серии'), [for (final s in list) if (ser(s).isEmpty) s])];
+        : [for (final n in names) (n, [for (final s in list) if (ser(s) == n) s]), (t('Без темы'), [for (final s in list) if (ser(s).isEmpty) s])];
     return [
       for (final (name, items) in groups)
         if (items.isNotEmpty) ...[
@@ -700,79 +700,123 @@ class _WideDeleteState extends State<_WideDelete> {
       );
 }
 
-/// Серия (необязательно): значок и поле без рамки; при вводе — уже заданные серии чипами
-class _SeriesField extends StatefulWidget {
+/// Тема проповеди (необязательно): строка «Тема — выбрана»; по нажатию — список тем (свои, готовые), поиск и «Новая тема»
+class _SeriesField extends StatelessWidget {
   const _SeriesField({required this.pal, required this.value, required this.all, required this.onChanged});
   final Palette pal;
   final String value;
   final List<String> all;
   final ValueChanged<String> onChanged;
-  @override
-  State<_SeriesField> createState() => _SeriesFieldState();
-}
 
-class _SeriesFieldState extends State<_SeriesField> {
-  late final _ctl = TextEditingController(text: widget.value);
-  final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _ctl.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _set(String v) {
-    _ctl.value = TextEditingValue(text: v, selection: TextSelection.collapsed(offset: v.length));
-    widget.onChanged(v);
-    setState(() {});
+  Future<void> _open(BuildContext context) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: pal.panel,
+      showDragHandle: true,
+      builder: (_) => _TopicPicker(pal: pal, current: value.trim(), custom: [for (final x in all) if (!sermonTopics.contains(x)) x]),
+    );
+    if (picked != null) onChanged(picked);
   }
 
   @override
   Widget build(BuildContext context) {
-    final pal = widget.pal;
-    if (_ctl.text != widget.value && !_focus.hasFocus) _ctl.text = widget.value; // «Отменить»/«Повторить»
-    final cur = _ctl.text.trim().toLowerCase();
-    final opts = [for (final x in widget.all) if (x.toLowerCase() != cur && x.toLowerCase().contains(cur)) x];
-    return TextFieldTapRegion(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
+    final v = value.trim();
+    return InkWell(
+      onTap: () => _open(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(children: [
           AIcon(ico(LucideIcons.layers), size: 15, color: pal.muted),
           const SizedBox(width: 8),
+          Text(t('Тема'), style: TextStyle(fontSize: 14.4, color: pal.muted)),
+          const SizedBox(width: 10),
           Expanded(
-            child: TextField(
-              controller: _ctl,
-              focusNode: _focus,
-              onChanged: (v) {
-                widget.onChanged(v);
-                setState(() {});
-              },
-              textCapitalization: TextCapitalization.sentences,
-              style: TextStyle(fontSize: 14.4, color: pal.text),
-              decoration: InputDecoration(
-                hintText: t('Серия (необязательно)'),
-                hintStyle: TextStyle(color: pal.muted.withValues(alpha: 0.7)),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              ),
+            child: Text(
+              v.isEmpty ? t('Не выбрана') : v,
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14.4, fontWeight: v.isEmpty ? FontWeight.w400 : FontWeight.w600, color: v.isEmpty ? pal.muted.withValues(alpha: 0.7) : pal.accent),
             ),
           ),
+          const SizedBox(width: 4),
+          Icon(Icons.unfold_more, size: 18, color: pal.muted),
         ]),
-        Reveal(
-          open: _focus.hasFocus && opts.isNotEmpty,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 23, bottom: 6),
-            child: Wrap(spacing: 6, runSpacing: 6, children: [for (final x in opts) AobChip(label: x, icon: LucideIcons.layers, compact: true, onTap: () => _set(x))]),
-          ),
+      ),
+    );
+  }
+}
+
+/// Список тем: «Новая тема», «Без темы», свои и готовые; поиск; если такой темы нет — «Создать тему «…»»
+class _TopicPicker extends StatefulWidget {
+  const _TopicPicker({required this.pal, required this.current, required this.custom});
+  final Palette pal;
+  final String current;
+  final List<String> custom;
+  @override
+  State<_TopicPicker> createState() => _TopicPickerState();
+}
+
+class _TopicPickerState extends State<_TopicPicker> {
+  final _q = TextEditingController();
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  String _fold(String s) => s.toLowerCase().replaceAll('ё', 'е');
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = widget.pal;
+    final q = _q.text.trim();
+    int cmp(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
+    final own = {...widget.custom, if (widget.current.isNotEmpty && !sermonTopics.contains(widget.current)) widget.current}.toList()..sort(cmp);
+    final ready = [...sermonTopics]..sort(cmp);
+    bool hit(String x) => q.isEmpty || _fold(x).contains(_fold(q));
+    final exists = [...own, ...ready].any((x) => _fold(x) == _fold(q));
+    Widget item(String label, {IconData? icon, bool on = false, bool accent = false, required String result}) => ListTile(
+          dense: true,
+          leading: icon == null ? null : Icon(icon, size: 20, color: accent ? pal.accent : pal.muted),
+          title: Text(label, style: TextStyle(fontSize: 15.5, color: accent ? pal.accent : pal.text, fontWeight: accent ? FontWeight.w600 : FontWeight.w400)),
+          trailing: on ? Icon(Icons.check, size: 20, color: pal.accent) : null,
+          onTap: () => Navigator.pop(context, result),
+        );
+    Widget head(String s) => Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 4), child: Text(s.toUpperCase(), style: TextStyle(fontSize: 11.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: pal.muted)));
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.78,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: TextField(
+                controller: _q,
+                onChanged: (_) => setState(() {}),
+                textCapitalization: TextCapitalization.sentences,
+                style: TextStyle(fontSize: 15.5, color: pal.text),
+                decoration: InputDecoration(
+                  hintText: t('Найти или создать тему'),
+                  hintStyle: TextStyle(color: pal.muted),
+                  prefixIcon: Icon(Icons.search, size: 20, color: pal.muted),
+                  isDense: true,
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(children: [
+                if (q.isNotEmpty && !exists) item(t('Создать тему «{n}»', {'n': q}), icon: Icons.add_circle, accent: true, result: q),
+                item(t('Без темы'), icon: Icons.block, on: widget.current.isEmpty, result: ''),
+                if (own.any(hit)) ...[head(t('Мои темы')), for (final x in own.where(hit)) item(x, on: x == widget.current, result: x)],
+                if (ready.any(hit)) ...[head(t('Готовые темы')), for (final x in ready.where(hit)) item(x, on: x == widget.current, result: x)],
+              ]),
+            ),
+          ]),
         ),
-      ]),
+      ),
     );
   }
 }
