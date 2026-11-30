@@ -32,6 +32,9 @@ struct BookmarksView: View {
     @State private var noteQuery = ""
     /// Окно выбора раздела
     @State private var showTabs = false
+    /// «Слова» в заметках: язык слова («all» — все языки) и окно выбора языка
+    @State private var wordLang = "all"
+    @State private var showLangs = false
     /// Окна слова и статьи — те же, что в тексте Библии и в подстрочнике
     @StateObject private var req = StudyRequests()
     /// Заметки: 0 — к стихам, 1 — к словам (из подстрочника)
@@ -104,13 +107,16 @@ struct BookmarksView: View {
     private var content: some View {
         Group {
             VStack(spacing: 0) {
-                // в «Заметках» — сразу под заголовком переключатель «Стихи / Слова»
+                tabs
+                // в «Заметках» — переключатель «Стихи / Слова», у слов ещё и выбор языка
                 if tab == .notes {
                     CapsuleSwitcher(options: [(0, countTitle("Стихи", marks.data.notes.count)),
                                               (1, countTitle("Слова", marks.data.wordNotes.count))], selection: $noteSection)
                         .padding(.horizontal, Chrome.barInset)
-                        .padding(.top, 6)
-                        .padding(.bottom, 2)
+                        .padding(.bottom, 4)
+                    if noteSection == 1 && !marks.data.wordNotes.isEmpty {
+                        langRow
+                    }
                 }
                 if tab == .history {
                     // вся история чтения — по дням, со временем и переводом, выбор «Всё / День / Месяц» (как «Ещё» → «История»)
@@ -135,10 +141,6 @@ struct BookmarksView: View {
             .background(StudySheets(req: req) { b, c, v in openVerse(b, c, v) })
             .navigationTitle("Закладки и заметки")
             .navigationBarTitleDisplayMode(.inline)
-            // заголовок — это и выбор раздела: «Заметки ⌄» (как в «Фото» и «Файлах»)
-            .toolbar {
-                ToolbarItem(placement: .principal) { tabs }
-            }
             .overlay(alignment: .bottom) {
                 if let u = undo {
                     HStack(spacing: 14) {
@@ -164,48 +166,60 @@ struct BookmarksView: View {
         n > 0 ? String(localized: key) + "  \(n)" : String(localized: key)
     }
 
-    /// Выбор раздела — в заголовке экрана: название раздела и стрелка; нажатие — окно со всеми разделами
-    private var tabs: some View {
-        Button { showTabs = true } label: {
-            HStack(spacing: 5) {
-                Text(LocalizedStringKey(tab.rawValue))
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(showTabs ? 180 : 0))
-                    .animation(.snappy(duration: 0.25), value: showTabs)
+    /// Пункт окна выбора: значок, название, число записей; выбранный — на плашке цвета акцента
+    private struct Choice: Identifiable {
+        let id: String
+        let icon: String?
+        let title: LocalizedStringKey
+        let count: Int
+    }
+
+    /// Строка выбора как «Язык» в настройках: название слева, выбранное значение серым справа и ⇅;
+    /// нажатие — своё окно со списком (выбранный пункт на плашке, а не галочкой; число справа; всё в одну строку)
+    private func pickerRow(_ title: LocalizedStringKey, icon: String?, value: LocalizedStringKey, count: Int,
+                           shown: Binding<Bool>, choices: [Choice], selected: String, pick: @escaping (String) -> Void) -> some View {
+        Button { shown.wrappedValue = true } label: {
+            HStack(spacing: 6) {
+                Text(title).foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                if let icon { Image(systemName: icon).font(.subheadline) }
+                Text(value)
+                Text("\(count)").foregroundStyle(.tertiary)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
             }
+            .foregroundStyle(.secondary)
             .lineLimit(1)
-            .padding(.horizontal, 6)
-            .frame(minHeight: 36)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 50)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+            .padding(.horizontal, Chrome.barInset)
+            .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Раздел: ") + Text(LocalizedStringKey(tab.rawValue)))
-        // своё всплывающее окно вместо системного меню: выбранный раздел — на плашке (у меню — только галочка),
-        // число записей — справа, всё в одну строку
-        .popover(isPresented: $showTabs, arrowEdge: .top) {
+        .accessibilityLabel(Text(title) + Text(": ") + Text(value))
+        .popover(isPresented: shown, arrowEdge: .top) {
             VStack(spacing: 2) {
-                ForEach(Tab.allCases) { t in
-                    let on = t == tab
+                ForEach(choices) { c in
+                    let on = c.id == selected
                     Button {
-                        tab = t
-                        showTabs = false
+                        pick(c.id)
+                        shown.wrappedValue = false
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: t.icon)
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(on ? Color.accentColor : Color.secondary)
-                                .frame(width: 24)
-                            Text(LocalizedStringKey(t.rawValue))
+                            if let icon = c.icon {
+                                Image(systemName: icon)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                                    .frame(width: 24)
+                            }
+                            Text(c.title)
                                 .fontWeight(on ? .semibold : .regular)
                                 .foregroundStyle(on ? Color.accentColor : Color.primary)
                                 // название целиком в одну строку: окно само становится шире
                                 .fixedSize()
                             Spacer(minLength: 16)
-                            Text("\(count(t))")
+                            Text("\(c.count)")
                                 .monospacedDigit()
                                 .foregroundStyle(on ? Color.accentColor : Color.secondary)
                         }
@@ -224,7 +238,49 @@ struct BookmarksView: View {
             .frame(minWidth: 250)
             .presentationCompactAdaptation(.popover)
         }
+    }
+
+    /// Выбор раздела: «Раздел … Заметки 3 ⇅» (как «Язык» в настройках)
+    private var tabs: some View {
+        pickerRow("Раздел", icon: tab.icon, value: LocalizedStringKey(tab.rawValue), count: count(tab), shown: $showTabs,
+                  choices: Tab.allCases.map { Choice(id: $0.rawValue, icon: $0.icon, title: LocalizedStringKey($0.rawValue), count: count($0)) },
+                  selected: tab.rawValue) { id in
+            if let t = Tab(rawValue: id) { tab = t }
+        }
         .sensoryFeedback(.selection, trigger: tab)
+    }
+
+    /// Язык слова — по его буквам: иврит, греческий, латынь (у Вульгаты), остальное — «Другие»
+    private static func wordLanguage(_ w: String) -> String {
+        for u in w.unicodeScalars {
+            switch u.value {
+            case 0x0590...0x05FF, 0xFB1D...0xFB4F: return "he"
+            case 0x0370...0x03FF, 0x1F00...0x1FFF: return "el"
+            case 0x0400...0x04FF: return "ru"
+            case 0x0041...0x005A, 0x0061...0x007A, 0x00C0...0x024F: return "la"
+            default: continue
+            }
+        }
+        return "other"
+    }
+
+    private static let wordLangs: [(id: String, title: LocalizedStringKey)] = [
+        ("he", "Иврит"), ("el", "Греческий"), ("la", "Латынь"), ("ru", "Русский"), ("other", "Другие"),
+    ]
+
+    /// Выбор языка слов: «Все языки» и языки, слова на которых есть в заметках
+    private var langRow: some View {
+        let notes = marks.data.wordNotes
+        var counts: [String: Int] = [:]
+        for n in notes { counts[Self.wordLanguage(n.word), default: 0] += 1 }
+        let present = Self.wordLangs.filter { counts[$0.id] != nil }
+        let choices = [Choice(id: "all", icon: nil, title: "Все языки", count: notes.count)]
+            + present.map { Choice(id: $0.id, icon: nil, title: $0.title, count: counts[$0.id] ?? 0) }
+        let cur = choices.first { $0.id == wordLang } ?? choices[0]
+        return pickerRow("Язык", icon: nil, value: cur.title, count: cur.count, shown: $showLangs, choices: choices, selected: cur.id) { id in
+            wordLang = id
+        }
+        .sensoryFeedback(.selection, trigger: wordLang)
     }
 
     private func empty(_ icon: String, _ title: LocalizedStringKey, _ hint: LocalizedStringKey) -> some View {
@@ -410,7 +466,8 @@ struct BookmarksView: View {
             empty("textformat.abc", "Слов в заметках пока нет", "Зажмите слово в подстрочнике и выберите «В заметки».")
         } else {
             let q = fold(noteQuery.trimmingCharacters(in: .whitespaces))
-            let list = q.isEmpty ? all : all.filter { fold($0.word + " " + $0.gloss + " " + $0.strongs + " " + name($0.book, $0.chapter, $0.verse)).contains(q) }
+            let byLang = wordLang == "all" ? all : all.filter { Self.wordLanguage($0.word) == wordLang }
+            let list = q.isEmpty ? byLang : byLang.filter { fold($0.word + " " + $0.gloss + " " + $0.strongs + " " + name($0.book, $0.chapter, $0.verse)).contains(q) }
             Section {
                 ForEach(list) { n in
                     HStack(spacing: 12) {
