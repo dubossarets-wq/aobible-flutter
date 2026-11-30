@@ -306,7 +306,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> {
           Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(t('Под словами — значения по словарю, а не перевод.'), style: TextStyle(color: pal.muted, fontSize: 12.9))), // .muted.small
         Directionality(
           textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-          child: Wrap(spacing: 6, runSpacing: 10, children: [for (final w in _words) _Cell(word: w, hebrew: rtl, latin: _shownLatin, onTap: () => _open(w))]),
+          child: Wrap(spacing: 6, runSpacing: 10, children: [for (final w in _words) _Cell(word: w, hebrew: rtl, latin: _shownLatin, lxx: _shownCur == 'lxx', onTap: () => _open(w))]),
         ),
         const SizedBox(height: 12),
         Text(_hint, style: TextStyle(color: pal.muted, fontSize: 13.6)), // .sheet-hint
@@ -393,8 +393,10 @@ class _QuoteCard extends ConsumerWidget {
 }
 
 class _Cell extends ConsumerWidget {
-  const _Cell({required this.word, required this.hebrew, required this.latin, required this.onTap});
+  const _Cell({required this.word, required this.hebrew, required this.latin, required this.onTap, this.lxx = false});
   final IlWord word;
+  /// Септуагинта: под номером — из какого словаря он (Стронг, расширенный Стронг STEP Bible, собственный номер «Колоса»)
+  final bool lxx;
   final bool hebrew;
   final bool latin;
   final VoidCallback onTap;
@@ -422,7 +424,12 @@ class _Cell extends ConsumerWidget {
                     ? TextStyle(fontSize: 14.72, color: pal.accent.withValues(alpha: 0.55), fontStyle: FontStyle.italic)
                     : TextStyle(fontSize: 14.72, fontWeight: FontWeight.w600, color: pal.accent),
               ),
-              Text(w.num != null ? w.num!.substring(1) : ' ', style: TextStyle(fontSize: 12.8, color: pal.muted, fontFeatures: const [FontFeature.tabularFigures()])),
+              Text(w.num != null ? (w.num!.startsWith('L') ? w.num! : w.num!.substring(1)) : ' ', style: TextStyle(fontSize: 12.8, color: pal.muted, fontFeatures: const [FontFeature.tabularFigures()])),
+              if (lxx)
+                Text(
+                  w.num == null ? ' ' : (w.num!.startsWith('L') ? 'Колос' : ((int.tryParse(w.num!.substring(1)) ?? 0) > 5624 ? 'STEP Bible' : t('Стронг'))),
+                  style: TextStyle(fontSize: 9.6, color: pal.muted.withValues(alpha: 0.7)),
+                ),
             ]),
           ),
         ),

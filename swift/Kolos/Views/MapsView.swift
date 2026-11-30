@@ -762,7 +762,7 @@ struct InterlinearSheet: View {
 
     /// Колонка слова: четыре строки одной высоты у всех слов — оригинал, чтение, перевод, номер (пустая строка
     /// остаётся пустой, но место держит: перевод у всех слов на одном уровне)
-    private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String, guess: Bool = false) -> some View {
+    private func cell(_ top: String, _ reading: String?, _ gloss: String, _ foot: String, guess: Bool = false, tag: String? = nil) -> some View {
         VStack(spacing: 2) {
             Text(top.isEmpty ? " " : top).font(.system(size: 19, design: .serif)).foregroundStyle(.tint)
             // чтение русскими буквами — у греческого и еврейского; у латинского слова строки нет
@@ -771,10 +771,19 @@ struct InterlinearSheet: View {
             }
             Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold))
             Text(foot.isEmpty ? " " : foot).font(.caption2).foregroundStyle(.secondary)
+            // из какого словаря номер (Септуагинта: Стронг, расширенный Стронг STEP Bible или собственный номер «Колоса»)
+            if let tag { Text(tag.isEmpty ? " " : tag).font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary) }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// Из какого словаря номер слова: до G5624 — словарь Стронга, выше — расширенный Стронг STEP Bible, «L…» — собственный номер
+    private func lxxNumberSource(_ num: String?) -> String {
+        guard let n = num else { return "" }
+        if n.hasPrefix("L") { return "Колос" }
+        return (Int(n.dropFirst()) ?? 0) > 5624 ? "STEP Bible" : String(localized: "Стронг")
     }
 
     private func lxxList(_ raw: String) -> [LxxWord] {
@@ -788,7 +797,7 @@ struct InterlinearSheet: View {
 
     /// Септуагинта: греческое слово, чтение, значение по словарю (бледное) и номер Стронга; нажатие — статья словаря
     private func lxxColumn(_ w: LxxWord) -> some View {
-        cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true)
+        cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true, tag: lxxNumberSource(w.num))
             .onTapGesture {
                 guard let n = w.strongs.first else { return }
                 req.openedAt = Date()
