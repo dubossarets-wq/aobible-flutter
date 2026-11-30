@@ -320,13 +320,20 @@ struct SermonEditor: View {
             .navigationTitle(s.title.isEmpty ? "Проповедь" : s.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                // «Кафедра» — главное действие: подписью и значком «▶», цветом акцента, отдельной плашкой
+                ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         PulpitView(id: id)
                     } label: {
-                        Image(systemName: "text.viewfinder")
+                        Label("Кафедра", systemImage: "play.fill")
+                            .labelStyle(.titleAndIcon)
+                            .font(.subheadline.weight(.semibold))
                     }
-                    .accessibilityLabel("Кафедра")
+                    .buttonStyle(.glassProminent)
+                    .accessibilityLabel("Кафедра: крупный текст для служения")
+                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     ShareLink(item: SermonStore.text(s), preview: SharePreview(s.title.isEmpty ? "Проповедь" : s.title)) { Image(systemName: "square.and.arrow.up") }
                     Menu {
                         Button { step(back: true) } label: { Label("Отменить", systemImage: "arrow.uturn.backward") }
@@ -659,12 +666,27 @@ struct PulpitView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: size * 0.8) {
                     Text(s.title).font(.system(size: size * 1.2, weight: .bold))
-                    ForEach(s.blocks.filter { $0.type != "note" }) { b in
+                    ForEach(s.blocks) { b in
                         if b.isVerse {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(SermonStore.ref(b, full: true)).font(.system(size: size * 0.7, weight: .semibold)).foregroundStyle(.tint)
                                 Text(b.text).font(.system(size: size))
                             }
+                        } else if b.type == "note" {
+                            // заметка для себя — видна проповеднику, но отличается: мельче, на оранжевой плашке
+                            // (в «Поделиться» и PDF она по-прежнему не уходит)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("Заметка", systemImage: "pencil")
+                                    .font(.system(size: max(13, size * 0.5), weight: .semibold))
+                                    .foregroundStyle(.orange)
+                                Text(SermonStore.formatted(b.text))
+                                    .font(.system(size: size * 0.78))
+                                    .foregroundStyle(.primary.opacity(0.85))
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         } else {
                             Text(SermonStore.formatted(b.text)).font(.system(size: size))
                         }
