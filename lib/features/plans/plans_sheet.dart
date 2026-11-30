@@ -716,7 +716,6 @@ class _PlanRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = _look(m.id);
     final c1 = l.c1 ?? pal.accent, c2 = l.c2 ?? mix(pal.accent, 0.6, Colors.white);
-    final ok = okOf(pal);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(color: open ? pal.panel : Colors.transparent, border: first ? null : Border(top: BorderSide(color: pal.line))),
@@ -755,8 +754,8 @@ class _PlanRow extends StatelessWidget {
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                          decoration: BoxDecoration(color: ok.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
-                          child: Text(t('идёт'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: ok)),
+                          decoration: BoxDecoration(color: pal.accent.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(999)),
+                          child: Text(t('Читаю'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: pal.accent)),
                         ),
                       ],
                     ]),

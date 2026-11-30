@@ -55,10 +55,16 @@ struct PlansView: View {
                             PlanPreview(meta: m, added: plans.has(planId: m.id, name: m.name)) { await start(m) }
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack {
+                                HStack(spacing: 8) {
                                     Text(m.name)
+                                    // план уже идёт: плашка «Читаю» (зелёная галочка выглядела как «прочитано»)
                                     if plans.has(planId: m.id, name: m.name) {
-                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                        Text("Читаю")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(Color.accentColor)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 3)
+                                            .background(Color.accentColor.opacity(0.15), in: Capsule())
                                     }
                                 }
                                 if let s = m.short {
@@ -313,7 +319,7 @@ struct PlanPreview: View {
             }
             if added {
                 Section {
-                    Label("План уже добавлен", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Вы читаете этот план", systemImage: "book.fill").foregroundStyle(Color.accentColor)
                 }
             }
             if failed {
