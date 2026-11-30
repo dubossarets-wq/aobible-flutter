@@ -12,7 +12,6 @@ struct TranslationPicker: View {
     /// Выбрали перевод (окно закрывает вызывающий)
     let onPick: (String) -> Void
     /// Перевод, который спрашиваем удалить
-    @State private var deleting: InstalledModule?
     /// Язык переводов: «all» — все (запоминается)
     @AppStorage("translationLang") private var lang = "all"
 
@@ -124,21 +123,6 @@ struct TranslationPicker: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(fav ? "Убрать из избранного" : "В избранное")
         }
-        // окно подтверждения у самой строки, а не у всего списка
-        .confirmationDialog(
-            "Удалить «\(m.name)»?",
-            isPresented: Binding(get: { deleting?.id == m.id }, set: { if !$0, deleting?.id == m.id { deleting = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Удалить", role: .destructive) {
-                if panes.isFavorite(m.id) { panes.toggleFavorite(m.id) }
-                store.remove(m.id)
-                deleting = nil
-            }
-            Button("Отмена", role: .cancel) { deleting = nil }
-        } message: {
-            Text("Перевод можно будет снова скачать в библиотеке.")
-        }
         // выбранный перевод — как в библиотеке модулей: название цветом акцента, без плашки
         .contextMenu {
             Button { panes.toggleFavorite(m.id) } label: {
@@ -146,13 +130,19 @@ struct TranslationPicker: View {
             }
             // последний перевод не удаляется — читать было бы нечего
             if bibles.count > 1 {
-                Button(role: .destructive) { deleting = m } label: { Label("Удалить", systemImage: "trash") }
+                Button(role: .destructive) { remove(m) } label: { Label("Удалить", systemImage: "trash") }
             }
         }
         .swipeActions {
             if bibles.count > 1 {
-                Button("Удалить", role: .destructive) { deleting = m }
+                Button("Удалить", role: .destructive) { remove(m) }
             }
         }
+    }
+
+    /// Удаление сразу, без окна подтверждения (перевод можно снова скачать в библиотеке)
+    private func remove(_ m: InstalledModule) {
+        if panes.isFavorite(m.id) { panes.toggleFavorite(m.id) }
+        withAnimation { store.remove(m.id) }
     }
 }

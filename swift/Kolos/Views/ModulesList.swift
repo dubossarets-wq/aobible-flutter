@@ -15,7 +15,6 @@ struct ModulesList: View {
     @State private var kind = "bible"
     @State private var importing = false
     @State private var importError: String?
-    @State private var deleting: InstalledModule?
     @State private var query = ""
     @State private var sourceText = ""
     @EnvironmentObject private var panes: PanesStore
@@ -260,26 +259,15 @@ struct ModulesList: View {
             }
         }
         .opacity(isBible || on ? 1 : 0.5)
-        // окно подтверждения у самой строки, а не у всего списка
-        .confirmationDialog(
-            m.name,
-            isPresented: Binding(get: { deleting?.id == m.id }, set: { if !$0, deleting?.id == m.id { deleting = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Удалить", role: .destructive) {
-                store.remove(m.id)
-                deleting = nil
-            }
-            Button("Отмена", role: .cancel) { deleting = nil }
-        }
+        // удаление сразу, без окна подтверждения (модуль можно снова скачать здесь же)
         .swipeActions {
-            Button("Удалить", role: .destructive) { deleting = m }
+            Button("Удалить", role: .destructive) { withAnimation { store.remove(m.id) } }
         }
         .contextMenu {
             if let e = store.catalogEntry(m.id), e.downloadable {
                 Button { ModuleRecency.touch(e.id); Task { await store.install(e) } } label: { Label("Переустановить", systemImage: "arrow.clockwise") }
             }
-            Button(role: .destructive) { deleting = m } label: { Label("Удалить", systemImage: "trash") }
+            Button(role: .destructive) { withAnimation { store.remove(m.id) } } label: { Label("Удалить", systemImage: "trash") }
         }
     }
 
