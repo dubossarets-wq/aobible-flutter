@@ -899,7 +899,14 @@ struct InterlinearSheet: View {
 
     /// Слово Вульгаты в модуле: «форма|лемма|значение», пробелы в значении записаны «_»
     private func vulgWords(_ raw: String) -> [VulgWord] {
-        raw.split(separator: " ").map { cell in
+        // модуль отдаёт стих уже в разметке подстрочника: {значение||лемма|латинское слово}
+        if raw.contains("{") {
+            return Markup.parse(raw).compactMap { t in
+                guard let form = t.orig else { return nil }
+                return VulgWord(form: form, lemma: t.morph.first ?? "", gloss: t.text == "·" ? "" : t.text)
+            }
+        }
+        return raw.split(separator: " ").map { cell in
             let p = cell.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
             return VulgWord(form: p[0], lemma: p.count > 1 ? p[1] : "", gloss: (p.count > 2 ? p[2] : "").replacingOccurrences(of: "_", with: " "))
         }

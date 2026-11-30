@@ -91,7 +91,7 @@ BookText loadBook(String moduleId, String book) {
     final h = heads[c * 1000 + v];
     if (h != null) items.add(ReaderItem.heading(c, v, h));
     index[c * 1000 + v] = items.length;
-    items.add(ReaderItem.verse(c, v, r['text'] as String));
+    items.add(ReaderItem.verse(c, v, moduleVerseText(moduleId, r['text'] as String)));
   }
   final text = BookText(moduleId, book, items, index, lastChapter);
   _cache[key] = text;
@@ -371,7 +371,7 @@ Future<List<SearchHit>> searchText(String moduleId, String query, {Set<String>? 
 String? verseAt(String moduleId, VerseRef r) {
   if (ModuleStore.instance.get(moduleId) == null) return null;
   final rows = ModuleStore.instance.db(moduleId).select('SELECT text FROM verses WHERE book = ? AND chapter = ? AND verse = ?', [r.book, r.chapter, r.verse]);
-  return rows.isEmpty ? null : plainText(rows.first['text'] as String);
+  return rows.isEmpty ? null : plainText(moduleVerseText(moduleId, rows.first['text'] as String));
 }
 
 /// Слова стиха, которые подсвечиваются после перехода из поиска (highlightRegex в веб-версии): слова запроса

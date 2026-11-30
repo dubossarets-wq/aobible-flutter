@@ -71,6 +71,9 @@ struct InterlinearVerse: View {
         for (ti, t) in Markup.parse(verse.text).enumerated() {
             if !t.strongs.isEmpty {
                 out.append(Word(id: out.count, ti: ti, k: -1, gloss: t.text, orig: t.orig, strong: Self.strongNumber(t.strongs[0]), italic: t.italic))
+            } else if let o = t.orig {
+                // слово оригинала без номера Стронга (Вульгата): третьей строкой — начальная форма
+                out.append(Word(id: out.count, ti: ti, k: -1, gloss: t.text, orig: o, strong: t.morph.first, italic: t.italic))
             } else {
                 let ns = t.text as NSString
                 var k = 0
@@ -240,6 +243,8 @@ struct InterlinearBar: View {
     /// Высота панели вместе с отступом снизу; compact — при нескольких окнах (плашки по 30, как кнопки компактной шапки)
     static func height(_ compact: Bool) -> CGFloat { compact ? 36 : 46 }
     var compact = false
+    /// Третья строка столбика: номер Стронга, у Вульгаты — начальная форма слова (лемма)
+    var third: LocalizedStringKey = "Стронг"
     /// Плавное скрытие и показ панели: лёгкая пружина без отскока
     static let motion = Animation.spring(response: 0.38, dampingFraction: 0.88)
     @AppStorage("ilGloss") private var gloss = true
@@ -271,7 +276,7 @@ struct InterlinearBar: View {
         HStack(spacing: compact ? 6 : 8) {
             part("Перевод", $gloss)
             part("Оригинал", $orig)
-            part("Стронг", $strong)
+            part(third, $strong)
             Spacer(minLength: 4)
             // место кнопки «свернуть»; сама кнопка общая с шапкой (PaneView.ilToggle) — она переезжает и меняет иконку
             Color.clear.frame(width: compact ? 30 : 40, height: compact ? 30 : 40)

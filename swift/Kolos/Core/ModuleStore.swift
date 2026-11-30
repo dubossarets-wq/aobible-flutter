@@ -211,7 +211,8 @@ final class ModuleStore: ObservableObject {
                 author: j["author"] as? String ?? "",
                 license: j["license"] as? String ?? "",
                 source: j["source"] as? String ?? "",
-                interlinear: ((j["features"] as? [String: Any])?["interlinear"] as? Bool) == true,
+                // Вульгата с подстрочником — тоже подстрочник: в читалке столбики «значение / латинское слово / начальная форма»
+                interlinear: ((j["features"] as? [String: Any])?["interlinear"] as? Bool) == true || id == Self.vulgIL,
                 helper: ((j["features"] as? [String: Any])?["helper"] as? Bool) == true,
                 catalogVersion: j["catalogVersion"].map { "\($0)" },
                 chapterWord: j["chapterWord"] as? String ?? "",
@@ -265,10 +266,32 @@ final class ModuleStore: ObservableObject {
         return d
     }
 
+    /// Подстрочник к Вульгате: слова записаны «форма|лемма|значение» через пробел (пробелы в значении — «_»)
+    static let vulgIL = "vulg-interlinear"
+
+    /// Стих Вульгаты с подстрочником — в разметку остальных подстрочников: {значение||лемма|латинское слово}.
+    /// Тогда читалка показывает его столбиками с переключателями «Перевод / Оригинал / Лемма», а копирование —
+    /// значения по-русски, как у подстрочника Винокурова
+    static func vulgMarkup(_ raw: String) -> String {
+        guard !raw.contains("{") else { return raw }
+        return raw.split(separator: " ").map { cell -> String in
+            let p = cell.split(separator: "|", omittingEmptySubsequences: false).map { String($0).replacingOccurrences(of: "}", with: "") }
+            let form = p[0]
+            let lemma = p.count > 1 ? p[1].replacingOccurrences(of: " ", with: "") : ""
+            let gloss = (p.count > 2 ? p[2] : "").replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
+            guard !form.isEmpty else { return String(cell) }
+            return "{\(gloss.isEmpty ? "·" : gloss)||\(lemma)|\(form)}"
+        }.joined(separator: " ")
+    }
+
+    private func ilText(_ module: String, _ raw: String) -> String {
+        module == Self.vulgIL ? Self.vulgMarkup(raw) : raw
+    }
+
     func verses(module: String, book: String, chapter: Int) -> [Verse] {
         guard let d = db(module) else { return [] }
         return d.query("SELECT verse, text FROM verses WHERE book = ? AND chapter = ? ORDER BY verse", [book, chapter]) {
-            Verse(num: $0.int(0), text: $0.text(1))
+            Verse(num: $0.int(0), text: self.ilText(module, $0.text(1)))
         }
     }
 
@@ -300,12 +323,13 @@ final class ModuleStore: ObservableObject {
     func verseRaw(module: String, book: String, chapter: Int, verse: Int) -> String? {
         guard let d = db(module) else { return nil }
         return d.query("SELECT text FROM verses WHERE book = ? AND chapter = ? AND verse = ?", [book, chapter, verse]) { $0.text(0) }.first
+            .map { self.ilText(module, $0) }
     }
 
     func verseText(module: String, book: String, chapter: Int, verse: Int) -> String? {
         guard let d = db(module) else { return nil }
         let rows = d.query("SELECT text FROM verses WHERE book = ? AND chapter = ? AND verse = ?", [book, chapter, verse]) { $0.text(0) }
-        return rows.first.map { Markup.plain($0) }
+        return rows.first.map { Markup.plain(self.ilText(module, $0)) }
     }
 
     /// Импорт модуля из файла (.json или .json.gz в формате aob-module)

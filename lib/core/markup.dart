@@ -42,6 +42,26 @@ List<Token> parseVerse(String raw) {
   return out;
 }
 
+/// Подстрочник к Вульгате: слова записаны «форма|лемма|значение» через пробел (пробелы в значении — «_»)
+const vulgIlModule = 'vulg-interlinear';
+
+/// Стих Вульгаты с подстрочником — в разметку остальных подстрочников: {значение||лемма|латинское слово}.
+/// Тогда читалка показывает его столбиками с переключателями «Перевод / Оригинал / Лемма»
+String vulgMarkup(String raw) {
+  if (raw.contains('{')) return raw;
+  return raw.split(' ').where((c) => c.isNotEmpty).map((cell) {
+    final p = cell.split('|').map((s) => s.replaceAll('}', '')).toList();
+    final form = p[0];
+    if (form.isEmpty) return cell;
+    final lemma = p.length > 1 ? p[1].replaceAll(' ', '') : '';
+    final gloss = (p.length > 2 ? p[2] : '').replaceAll('_', ' ').trim();
+    return '{${gloss.isEmpty ? '·' : gloss}||$lemma|$form}';
+  }).join(' ');
+}
+
+/// Текст стиха модуля для показа: у Вульгаты с подстрочником — в разметку подстрочника
+String moduleVerseText(String moduleId, String raw) => moduleId == vulgIlModule ? vulgMarkup(raw) : raw;
+
 /// Текст без разметки — для поиска, копирования и «Поделиться»
 String plainText(String raw) => raw.replaceAllMapped(_re, (m) => m.group(5) != null ? plainText(m.group(5)!) : m.group(1)!);
 

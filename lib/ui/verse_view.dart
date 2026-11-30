@@ -557,7 +557,8 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
       for (var i = 0; i < tokens.length; i++) {
         final tk = tokens[i];
         final start = at;
-        if (interOn && tk.tagged) {
+        // слово с оригиналом без номера Стронга — Вульгата: тоже столбиком
+        if (interOn && (tk.tagged || tk.orig != null)) {
           add(_interWord(tk, fs));
           // всё слово-столбик — один знак текста: нажатие и подсветка — по нему целиком
           while (wp < words.length && words[wp].token == i) {
@@ -654,7 +655,8 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
     final pal = s.palette;
     final base = readerTextStyle(s).copyWith(color: pal.text, height: 1.25);
     final heb = tk.orig != null && RegExp(r'[\u0590-\u05FF]').hasMatch(tk.orig!);
-    final num = tk.strongs.first.replaceFirst(RegExp(r'^[HG]0*'), '');
+    // у Вульгаты номера нет — третьей строкой начальная форма слова (лемма)
+    final num = tk.strongs.isNotEmpty ? tk.strongs.first.replaceFirst(RegExp(r'^[HG]0*'), '') : (tk.morph.isNotEmpty ? tk.morph.first : '');
     return WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,

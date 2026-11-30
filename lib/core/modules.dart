@@ -67,7 +67,11 @@ class InstalledModule {
   String get name => shortModuleNames[id] ?? meta['name'] as String? ?? id;
   String get title => meta['title'] as String? ?? name;
   String get language => meta['language'] as String? ?? 'ru';
-  Map<String, dynamic> get features => (meta['features'] as Map?)?.cast<String, dynamic>() ?? const {};
+  Map<String, dynamic> get features {
+    final f = (meta['features'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    // Вульгата с подстрочником — тоже подстрочник: в читалке столбики и переключатели, как у Винокурова
+    return id == 'vulg-interlinear' ? {...f, 'interlinear': true} : f;
+  }
 }
 
 class ModuleStore {

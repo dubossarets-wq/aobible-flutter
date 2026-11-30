@@ -230,7 +230,7 @@ struct PaneView: View {
                 // панель подстрочника лежит ПОД строкой шапки: при скрытии уезжает вверх за кнопки перевода и книги
                 // и растворяется под ними
                 if m.interlinear {
-                    InterlinearBar(compact: ilCompact)
+                    InterlinearBar(compact: ilCompact, third: m.id == ModuleStore.vulgIL ? "Лемма" : "Стронг")
                         .padding(.top, barShown ? headerH : max(0, headerH - barH))
                         .opacity(barShown ? 1 : 0)
                         .allowsHitTesting(barShown)
