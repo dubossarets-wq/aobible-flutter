@@ -679,8 +679,24 @@ final class StudyRequests: ObservableObject {
     /// Нажали другое слово, пока прежнее окно ещё уезжало: SwiftUI в это время новое окно не показывает
     /// (запрос терялся — приходилось ждать и нажимать снова). Откроем сразу, как только прежнее закроется
     private var pending: StudySheet?
+    /// Модули — чтобы до показа окна слова узнать, не один ли у него словарь (тогда сразу статья)
+    weak var store: ModuleStore?
+
+    /// Окно статьи для выбранного у слова словаря
+    static func dict(_ r: WordRequest, _ moduleId: String, _ key: String) -> StudySheet {
+        var d = DictRequest(text: r.text, strongs: r.strongs, morph: r.morph, book: r.book, chapter: r.chapter, verse: r.verse)
+        d.preselect = (moduleId, key)
+        d.wordIndex = r.wordIndex
+        d.origWord = r.origWord
+        return .dict(d)
+    }
 
     func open(_ s: StudySheet) {
+        var s = s
+        // словарь по слову один — сразу его статья, окно выбора словаря не показываем
+        if case .word(let r) = s, let store, let e = WordSheet.directEntry(store: store, req: r) {
+            s = Self.dict(r, e.moduleId, e.key)
+        }
         if sheet == nil && onScreen {
             pending = s
             // страховка: если система не сообщила о закрытии — всё равно открыть, окна не должны «застрять»
@@ -716,17 +732,14 @@ struct StudySheets: View {
             .sheet(item: $req.sheet, onDismiss: { req.dismissed() }) { s in
                 sheetContent(s).onAppear { req.appeared() }
             }
+            .onAppear { req.store = store }
     }
 
     @ViewBuilder private func sheetContent(_ s: StudySheet) -> some View {
                 switch s {
                 case .word(let r):
                     WordSheet(req: r) { moduleId, key in
-                        var d = DictRequest(text: r.text, strongs: r.strongs, morph: r.morph, book: r.book, chapter: r.chapter, verse: r.verse)
-                        d.preselect = (moduleId, key)
-                        d.wordIndex = r.wordIndex
-                        d.origWord = r.origWord
-                        req.sheet = .dict(d)
+                        req.sheet = StudyRequests.dict(r, moduleId, key)
                     }
                 case .dict(let r):
                     DictionarySheet(req: r) { b, c, v in

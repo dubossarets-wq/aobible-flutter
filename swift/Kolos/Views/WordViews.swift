@@ -140,7 +140,7 @@ struct WordSheet: View {
             // словарь по слову один (и мест на карте нет) — сразу его статья; несколько словарей — выбор
             let flat = r.results.flatMap { m in m.found.map { Row(id: m.module.id + "|" + $0.key, module: m.module, found: $0) } }
             let first = flat.first { $0.isStrong } ?? flat.first
-            if places.isEmpty, let first, Set(r.results.map { $0.module.id }).count == 1 {
+            if places.isEmpty, let first, Set(r.results.filter { !$0.found.isEmpty }.map { $0.module.id }).count == 1 {
                 if let onPick {
                     onPick(first.module.id, first.found.key)
                 } else if flat.count == 1 {
@@ -152,6 +152,19 @@ struct WordSheet: View {
 }
 
 extension WordSheet {
+    /// Словарь по слову один и мест на карте нет — какую статью открыть сразу, без окна выбора словаря.
+    /// Проверяется до показа окна: иначе окно со списком из одной строки успевало появиться
+    @MainActor static func directEntry(store: ModuleStore, req: WordRequest) -> (moduleId: String, key: String)? {
+        let r = Lexicon.lookupWord(store: store, text: req.text, strongs: req.strongs, morph: req.morph, book: req.book)
+        // словари, где по слову ничего нет, — не в счёт
+        let hits = r.results.filter { !$0.found.isEmpty }
+        guard Set(hits.map { $0.module.id }).count == 1, let m = hits.first else { return nil }
+        guard store.placesFor(word: req.text, book: req.book, chapter: req.chapter, verse: req.verse).isEmpty else { return nil }
+        let isStrong = { (k: String) in k.range(of: "^[GH][0-9]", options: .regularExpression) != nil }
+        guard let f = m.found.first(where: { isStrong($0.key) }) ?? m.found.first else { return nil }
+        return (m.module.id, f.key)
+    }
+
     @ViewBuilder private func rowLabel(_ r: Row) -> some View {
         HStack(spacing: 10) {
             if r.isStrong {
