@@ -366,6 +366,7 @@ struct InterlinearSheet: View {
     @EnvironmentObject private var store: ModuleStore
     @EnvironmentObject private var marks: MarksStore
     @EnvironmentObject private var sermons: SermonStore
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     let book: String
     /// Перевод, из которого открыли окно: его стих написан над подстрочником
@@ -781,7 +782,7 @@ struct InterlinearSheet: View {
             if st == "bold" {
                 a[ar].font = .system(size: 17, weight: .heavy, design: .serif)
             } else if let hl = hlColor(st) {
-                a[ar].backgroundColor = hl.color.opacity(0.55)
+                a[ar].backgroundColor = hl.wordFill(dark: colorScheme == .dark)
             }
         }
         return Text(a)
@@ -908,7 +909,7 @@ struct InterlinearSheet: View {
         .padding(.vertical, 4)
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.quaternarySystemFill))
-            if let hl { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hl.color.opacity(0.5)) }
+            if let hl { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hl.wordFill(dark: colorScheme == .dark)) }
             if bold { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.2) }
         }
     }
@@ -1008,10 +1009,18 @@ struct InterlinearSheet: View {
             let strongs = t.strongs.joined(separator: " ")
             let shown = words == "·" ? "" : words
             let info: WordInfo = {
+                // подсвечиваются и слово перевода, и слово оригинала: в тексте чтения может быть любой из них
+                // (русский текст — перевод; еврейский или греческий — оригинал)
                 var occ: [String: Int] = [:]
-                for p in toks[..<index] { _ = WordKey.keys(p.text, occ: &occ) }
+                var occO: [String: Int] = [:]
+                for p in toks[..<index] {
+                    _ = WordKey.keys(p.text, occ: &occ)
+                    if let o = p.orig { _ = WordKey.keys(o, occ: &occO) }
+                }
+                let own = WordKey.keys(t.text, occ: &occ)
+                let orig = t.orig.map { WordKey.keys($0, occ: &occO) } ?? []
                 return WordInfo(src: source.rawValue, index: index, word: t.orig ?? shown, gloss: t.orig == nil ? "" : shown, strongs: strongs,
-                                texts: WordKey.keys(t.text, occ: &occ))
+                                texts: own + orig)
             }()
             wordMenu(cell(t.orig ?? "", t.orig.map { Translit.of($0) } ?? "", shown, strongs, mark: mark(info)), info)
                 .onTapGesture {

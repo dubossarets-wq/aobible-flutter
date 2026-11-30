@@ -21,11 +21,23 @@ func hlColor(_ id: String?) -> HlColor? {
     hlColors.first { $0.id == id }
 }
 
+extension HlColor {
+    /// Заливка выделенного слова: на светлых темах плотнее (тёмный текст читается на пастельном фоне), на тёмных — глуше
+    /// (светлый текст не тонет в ярком пятне); так слово видно и читается на всех темах
+    func wordFill(dark: Bool) -> Color { color.opacity(dark ? 0.42 : 0.62) }
+}
+
 /// Слова в тексте стиха: ключ «слово#n» — n-е по счёту такое слово в стихе (одно и то же слово может стоять несколько раз)
 enum WordKey {
     private static let re = try! NSRegularExpression(pattern: "[\\p{L}\\p{M}]+(?:[-’'][\\p{L}\\p{M}]+)*")
 
-    static func norm(_ w: String) -> String { w.lowercased() }
+    /// Слово для сравнения: строчными, у иврита — без знаков кантилляции и метега (в подстрочнике и в тексте они могут различаться)
+    static func norm(_ w: String) -> String {
+        let keep = w.lowercased().unicodeScalars.filter { !((0x0591...0x05AF).contains($0.value) || $0.value == 0x05BD || $0.value == 0x05BF) }
+        var v = String.UnicodeScalarView()
+        v.append(contentsOf: keep)
+        return String(v)
+    }
 
     /// Места слов в строке
     static func ranges(_ s: String) -> [NSRange] {

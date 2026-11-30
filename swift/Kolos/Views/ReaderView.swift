@@ -890,6 +890,7 @@ enum StudyPanel: Identifiable {
 
 /// Текст главы: нажатие выбирает стих, двойное — делает любимым; внизу — панель действий
 struct ChapterText: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var store: ModuleStore
     @EnvironmentObject private var marks: MarksStore
     @EnvironmentObject private var panes: PanesStore
@@ -1825,7 +1826,7 @@ struct ChapterText: View {
     private func chapterCache(_ c: Int) -> ChapterCache {
         let favs = favNums(c)
         let comm = expandedComm.filter { $0.hasPrefix("\(c)|") }.sorted()
-        let key = "\(favs.sorted())|\(partKey(c))|\(marks.wordMarksSignature(book, c))|\(module.id)|\(book)|\(c)|\(fontSize)|\(lineHeight)|\(fontFamily)|\(fontWeight)|\(showNumbers)|\(showStrongs)|\(verseNumPos)|\(showXrefs)|\(showIllus)|\(theme)|\(store.installed.count)|\(inlineRaw)|\(commentView)|\(commentaryFontSize)|\(comm)|\(onlineTick)|\(continuous)|\(continuousComments)|\(c == chapter && !flashWords.isEmpty ? "\(flashVerse):\(flashWords):\(flashWhole):\(flashStage)" : "")"
+        let key = "\(favs.sorted())|\(partKey(c))|\(marks.wordMarksSignature(book, c))|\(colorScheme == .dark)|\(module.id)|\(book)|\(c)|\(fontSize)|\(lineHeight)|\(fontFamily)|\(fontWeight)|\(showNumbers)|\(showStrongs)|\(verseNumPos)|\(showXrefs)|\(showIllus)|\(theme)|\(store.installed.count)|\(inlineRaw)|\(commentView)|\(commentaryFontSize)|\(comm)|\(onlineTick)|\(continuous)|\(continuousComments)|\(c == chapter && !flashWords.isEmpty ? "\(flashVerse):\(flashWords):\(flashWhole):\(flashStage)" : "")"
         if let x = cacheBox.chapters[c], x.key == key { return x }
         let verses = store.verses(module: module.id, book: book, chapter: c)
         let heads = store.headings(module: module.id, book: book, chapter: c)
@@ -2193,7 +2194,7 @@ struct ChapterText: View {
         func wordStyle(_ keys: [String]) -> [K: Any] {
             guard !wmarks.isEmpty, let st = keys.compactMap({ wmarks[$0] }).first else { return [:] }
             if st == "bold" { return [.font: uiFont(fontSize, 800)] }
-            if let hl = hlColor(st) { return [.aobPlate: PlateStyle(UIColor(hl.color.opacity(0.5)), radius: 4, inflate: 1)] }
+            if let hl = hlColor(st) { return [.aobPlate: PlateStyle(UIColor(hl.wordFill(dark: colorScheme == .dark)), radius: 4, inflate: 1)] }
             return [:]
         }
         let sel = ch == chapter ? partRange(v.num) : nil
