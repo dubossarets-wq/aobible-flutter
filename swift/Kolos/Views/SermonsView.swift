@@ -131,6 +131,53 @@ struct SermonEditor: View {
     /// Куда сейчас тянут блок (подсвечивается кнопка «+» в этом промежутке)
     @State private var dropGap: String?
 
+    // MARK: перенос блока пальцем — как в списках iOS: карточка идёт за пальцем, остальные расступаются
+
+    /// Какой блок сейчас тянут; порядок блоков во время переноса (сохраняется один раз — когда отпустили)
+    @State private var dragId: String?
+    @State private var dragOrder: [String]?
+    /// Где центр перетаскиваемой карточки (по пальцу) и на сколько палец ниже центра карточки, за которую взяли
+    @State private var dragCenter: CGFloat = 0
+    @State private var grabDelta: CGFloat?
+    /// Места карточек в колонке (без сдвига перетаскиваемой)
+    @State private var frames: [String: CGRect] = [:]
+    @State private var swapTick = 0
+
+    /// Палец сдвинулся: карточка идёт за ним; прошла середину соседней — они меняются местами
+    private func dragMoved(_ id: String, fingerY: CGFloat, blocks: [SermonBlock]) {
+        if dragId == nil {
+            dragId = id
+            dragOrder = blocks.map(\.id)
+            grabDelta = nil
+        }
+        guard let f = frames[id] else { return }
+        if grabDelta == nil { grabDelta = fingerY - f.midY }
+        dragCenter = fingerY - (grabDelta ?? 0)
+        guard var order = dragOrder, let i = order.firstIndex(of: id) else { return }
+        if i + 1 < order.count, let next = frames[order[i + 1]], dragCenter > next.midY {
+            order.swapAt(i, i + 1)
+        } else if i > 0, let prev = frames[order[i - 1]], dragCenter < prev.midY {
+            order.swapAt(i, i - 1)
+        } else {
+            return
+        }
+        withAnimation(.snappy(duration: 0.22)) { dragOrder = order }
+        swapTick += 1
+    }
+
+    /// Отпустили: новый порядок сохраняется (одна запись для «Отменить»), карточка плавно встаёт на место
+    private func dragEnded(_ sb: Binding<Sermon>) {
+        if let order = dragOrder, order != sb.wrappedValue.blocks.map(\.id) {
+            let byId = Dictionary(sb.wrappedValue.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            sb.wrappedValue.blocks = order.compactMap { byId[$0] }
+        }
+        withAnimation(.snappy(duration: 0.25)) {
+            dragId = nil
+            dragOrder = nil
+            grabDelta = nil
+        }
+    }
+
     private func gapKey(_ after: String?, _ before: String?) -> String { "\(after ?? "-")|\(before ?? "-")" }
 
     /// Переносит блок в промежуток: после блока after, перед блоком before; оба пусты — в конец
@@ -185,11 +232,29 @@ struct SermonEditor: View {
         .padding(.top, 16)
         .padding(.bottom, 22)
         .background { BlockRow.background(b.type).clipShape(shape) }
-        .contentShape(.dragPreview, shape)
-        .modifier(BlockDrag(id: b.id) { dragged, above in
-            // где отпустили палец на карточке: над ней или под ней
-            if above { moveBlock(dragged, after: nil, before: b.id) } else { moveBlock(dragged, after: b.id, before: nil) }
-        })
+        .contentShape(shape)
+        // место карточки в колонке — до сдвига пальцем: по нему видно, когда карточка прошла середину соседней
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("blocks")) } action: { frames[b.id] = $0 }
+        // зажать и вести: карточка идёт за пальцем (там, где её взяли), остальные расступаются
+        .gesture(
+            LongPressGesture(minimumDuration: 0.3)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("blocks")))
+                .onChanged { v in
+                    if case .second(true, let drag) = v {
+                        if dragId == nil {
+                            // приподняли — сразу, ещё до движения пальца
+                            withAnimation(.snappy(duration: 0.2)) {
+                                dragId = b.id
+                                dragOrder = all.map(\.id)
+                                grabDelta = nil
+                                dragCenter = frames[b.id]?.midY ?? 0
+                            }
+                        }
+                        if let drag { dragMoved(b.id, fingerY: drag.location.y, blocks: all) }
+                    }
+                }
+                .onEnded { _ in dragEnded(sb) }
+        )
         .overlay(alignment: .topTrailing) {
             Button {
                 // запись для «Отменить» делает сама привязка проповеди
@@ -213,6 +278,7 @@ struct SermonEditor: View {
     /// Кнопка «+» между карточками блоков: небольшой спокойный кружок, не спорит с текстом.
     /// Нажатие — меню «Стих / Свой текст / Заметка для себя»; когда сюда тянут блок — кружок цвета акцента со стрелкой
     private func inserter(after: String?, before: String? = nil) -> some View {
+        InserterVisibility {
         Menu {
             addMenu(after: after, before: before)
         } label: {
@@ -239,6 +305,7 @@ struct SermonEditor: View {
             moveBlock(b, after: after, before: before)
             return true
         } isTargeted: { dropGap = $0 ? gapKey(after, before) : (dropGap == gapKey(after, before) ? nil : dropGap) }
+        }
     }
 
     var body: some View {
@@ -295,8 +362,11 @@ struct SermonEditor: View {
                     } else {
                         // карточки почти вплотную; «+» — на стыках, поверх краёв карточек (над первой, между ними и под
                         // последней): новый блок встаёт ровно в это место
+                        let byId = Dictionary(s.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                        let shown = (dragOrder ?? s.blocks.map(\.id)).compactMap { byId[$0] }
                         VStack(spacing: Self.cardGap) {
-                            ForEach(Array(s.blocks.enumerated()), id: \.element.id) { i, b in
+                            ForEach(Array(shown.enumerated()), id: \.element.id) { i, b in
+                                let lifted = dragId == b.id
                                 card(b, sb: sb, all: s.blocks)
                                     .overlay(alignment: .top) {
                                         if i == 0 { inserter(after: nil, before: b.id).offset(y: -(Self.plusRing / 2 + Self.cardGap / 2)) }
@@ -304,10 +374,18 @@ struct SermonEditor: View {
                                     .overlay(alignment: .bottom) {
                                         inserter(after: b.id).offset(y: Self.plusRing / 2 + Self.cardGap / 2)
                                     }
-                                    // карточка выше рисуется поверх следующей — её «+» не прячется под соседней
-                                    .zIndex(Double(s.blocks.count - i))
+                                    // пока тянут — «+» не мешают
+                                    .environment(\.inserterHidden, dragId != nil)
+                                    .scaleEffect(lifted ? 1.03 : 1)
+                                    .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: lifted ? 18 : 0, y: lifted ? 8 : 0)
+                                    .offset(y: lifted ? dragCenter - (frames[b.id]?.midY ?? dragCenter) : 0)
+                                    // поднятая — поверх всех; остальные: карточка выше — поверх следующей (её «+» не прячется)
+                                    .zIndex(lifted ? 10_000 : Double(shown.count - i))
                             }
                         }
+                        .coordinateSpace(.named("blocks"))
+                        .sensoryFeedback(.impact(weight: .medium), trigger: dragId != nil)
+                        .sensoryFeedback(.selection, trigger: swapTick)
                         .padding(.vertical, Self.plusRing / 2 + Self.cardGap / 2)
                     }
 
@@ -343,6 +421,8 @@ struct SermonEditor: View {
                 .padding(.bottom, 40)
             }
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            // пока тянут блок — экран не прокручивается под пальцем
+            .scrollDisabled(dragId != nil)
             // размер текста блоков — плавно (не ступенями системного размера шрифта)
             .environment(\.sermonScale, CGFloat(zoom) / 100)
             .simultaneousGesture(pinch, including: .all)
@@ -596,6 +676,21 @@ struct NotchedCard: Shape {
 extension EnvironmentValues {
     /// Масштаб текста блоков в редакторе проповеди (1 — 100 %)
     @Entry var sermonScale: CGFloat = 1
+    /// Блок тянут пальцем — кнопки «+» между карточками скрыты
+    @Entry var inserterHidden: Bool = false
+}
+
+/// Кнопка «+» гаснет, пока блок тянут пальцем
+private struct InserterVisibility<C: View>: View {
+    @Environment(\.inserterHidden) private var hidden
+    @ViewBuilder let content: () -> C
+
+    var body: some View {
+        content()
+            .opacity(hidden ? 0 : 1)
+            .allowsHitTesting(!hidden)
+            .animation(.easeOut(duration: 0.15), value: hidden)
+    }
 }
 
 /// Значки видов блока: стих — Библия, свой текст — строки, заметка для себя — карандаш (те же, что в меню «+»)
