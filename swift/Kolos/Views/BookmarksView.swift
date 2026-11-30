@@ -158,7 +158,7 @@ struct BookmarksView: View {
             .padding(.horizontal, 16)
             .frame(height: 50)
             .glassEffect(.regular, in: Capsule())
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Chrome.barInset)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }

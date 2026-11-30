@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// Отступ стеклянных полос во всю ширину (поиск внизу, выбор раздела) от краёв экрана — как у нижнего меню iOS 26,
+/// чтобы они были одной ширины с ним
+enum Chrome {
+    static let barInset: CGFloat = 20
+}
+
 /// Поле поиска внизу экрана в стекле: над клавиатурой, без неё — над нижним меню (как в «Словаре»).
 /// Вместо системного поля поиска вверху (.searchable) — везде, где есть поиск
 struct BottomSearchField<Trailing: View>: View {
@@ -33,7 +39,7 @@ struct BottomSearchField<Trailing: View>: View {
         .padding(.trailing, 14)
         .frame(height: 50)
         .glassEffect(.regular.interactive(), in: Capsule())
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Chrome.barInset)
         .padding(.bottom, 8)
         .onAppear {
             // клавиатура — после того, как экран встал на место

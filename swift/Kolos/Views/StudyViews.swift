@@ -614,7 +614,7 @@ struct DictionaryView: View {
         .padding(.horizontal, 18)
         .frame(height: 50)
         .glassEffect(.regular.interactive(), in: Capsule())
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Chrome.barInset)
         .padding(.bottom, 8)
     }
 
