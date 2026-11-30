@@ -256,14 +256,12 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
     final hasNote = marks.noteOf(at) != null;
     String cut(String x) => x.length <= 160 ? x : x.substring(0, 160);
 
-    Widget btn(IconData icon, String tip, VoidCallback f, {bool on = false}) => Expanded(
-          child: Tooltip(
-            message: tip,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: f,
-              child: SizedBox(height: 44, child: Center(child: Icon(icon, size: 21, color: on ? pal.accent : pal.text))),
-            ),
+    Widget btn(IconData icon, String tip, VoidCallback f, {bool on = false}) => Tooltip(
+          message: tip,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: f,
+            child: SizedBox(width: 46, height: 44, child: Center(child: Icon(icon, size: 22, color: on ? pal.accent : pal.text))),
           ),
         );
 
@@ -277,8 +275,10 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
       }
     }
 
-    return Container(
+    // компактная панель по центру: только значки
+    return Center(child: Container(
       height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       // плавает над словами: непрозрачная плашка с тенью
       decoration: BoxDecoration(
         color: pal.panel,
@@ -286,7 +286,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
         border: Border.all(color: mix(pal.text, 0.09, pal.panel)),
         boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 14, offset: Offset(0, 4))],
       ),
-      child: Row(children: [
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
         btn(LucideIcons.heart, fav ? t('Убрать из любимых') : t('В любимые'), () => ref.read(marksProvider.notifier).setFavorites([(at, selectionText(mod, [at]))], !fav), on: fav),
         btn(bm ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, bm ? t('Убрать закладку') : t('Закладка: продолжить отсюда'),
             () => ref.read(marksProvider.notifier).toggleBookmark(at, bm ? '' : cut(selectionText(mod, [at]))), on: bm),
@@ -296,8 +296,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
           Clipboard.setData(ClipboardData(text: quoteText(mod, [at])));
           toast(context, t('Стих скопирован'));
         }),
-        Expanded(
-          child: PopupMenuButton<int>(
+        PopupMenuButton<int>(
             tooltip: t('Ещё действия'),
             color: pal.panel,
             padding: EdgeInsets.zero,
@@ -312,11 +311,10 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
               PopupMenuItem(value: 0, child: Text(t('В подборку…'))),
               if (Hub.openVerseImage != null) PopupMenuItem(value: 1, child: Text(t('Картинка со стихом'))),
             ],
-            child: SizedBox(height: 44, child: Center(child: Icon(LucideIcons.ellipsis, size: 22, color: pal.text))),
+            child: SizedBox(width: 46, height: 44, child: Center(child: Icon(LucideIcons.ellipsis, size: 22, color: pal.text))),
           ),
-        ),
       ]),
-    );
+    ));
   }
 
   /// Подсказка под словами: коротко, что это за перевод

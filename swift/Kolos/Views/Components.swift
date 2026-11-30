@@ -170,24 +170,11 @@ private struct NativeSegments: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         var index: Binding<Int>
-        var pending: DispatchWorkItem?
-        /// Выбор, который система уже показала, а страница ещё не получила
-        var pendingIndex: Int?
         init(_ index: Binding<Int>) { self.index = index }
 
+        /// Страница переключается сразу при нажатии, одновременно с анимацией плашки и откликом (а не после них)
         @objc func changed(_ sender: UISegmentedControl) {
-            let i = sender.selectedSegmentIndex
-            pending?.cancel()
-            pendingIndex = i
-            // тяжёлая перерисовка страницы (поиск, список) — после того как система доиграла анимацию выбора:
-            // иначе они идут одновременно и анимация подтормаживает
-            let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.index.wrappedValue = i
-                self.pendingIndex = nil
-            }
-            pending = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+            index.wrappedValue = sender.selectedSegmentIndex
         }
     }
 
@@ -213,7 +200,7 @@ private struct NativeSegments: UIViewRepresentable {
             c.removeAllSegments()
             for (i, t) in titles.enumerated() { c.insertSegment(withTitle: t, at: i, animated: false) }
         }
-        if context.coordinator.pendingIndex == nil, c.selectedSegmentIndex != index { c.selectedSegmentIndex = index }
+        if c.selectedSegmentIndex != index { c.selectedSegmentIndex = index }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: DividedSegmentedControl, context: Context) -> CGSize? {

@@ -396,6 +396,8 @@ struct InterlinearSheet: View {
     @State private var dragX: CGFloat = 0
     @State private var paneWidth: CGFloat = 0
     @State private var dragHorizontal: Bool?
+    /// Сколько раз перевод сменили перетаскиванием — для отклика (плашки сверху дают свой, системный)
+    @State private var pagedCount = 0
     /// Окна слова и статьи — те же, что в тексте Библии (со формой слова «В этом стихе»)
     @StateObject private var req = StudyRequests()
     @Environment(\.openVerse) private var openVerse
@@ -518,7 +520,7 @@ struct InterlinearSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea(.container, edges: .bottom)
             }
-            .sensoryFeedback(.selection, trigger: picked)
+            .sensoryFeedback(.selection, trigger: pagedCount)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("\(Books.info(book)?.short ?? book) \(c):\(v)")
             .navigationBarTitleDisplayMode(.inline)
@@ -584,18 +586,17 @@ struct InterlinearSheet: View {
         }
     }
 
-    private func actionLabel(_ icon: String, _ title: LocalizedStringKey) -> some View {
-        VStack(spacing: 2) {
-            Image(systemName: icon).font(.system(size: 20)).frame(height: 24)
-            Text(title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+    /// Только значок: компактная панель по центру, подписи — для VoiceOver. Включённое (любимое, закладка, заметка) — цветом акцента
+    private func actionButton(_ icon: String, _ title: LocalizedStringKey, on: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 22))
+                .foregroundStyle(on ? Color.accentColor : Color.primary)
+                .frame(width: 46, height: 50)
+                .contentShape(Rectangle())
         }
-        .foregroundStyle(.primary)
-        .frame(maxWidth: .infinity, minHeight: 50)
-    }
-
-    private func actionButton(_ icon: String, _ title: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { actionLabel(icon, title) }
-            .buttonStyle(.plain)
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     /// Функции над стихом — внизу окна: любимые, закладка, заметка, в проповедь, копировать; остальное — в меню «⋯»
@@ -608,15 +609,15 @@ struct InterlinearSheet: View {
         let short = Books.info(book)?.short ?? book
         let ref = "\(short) \(c):\(v)"
         let quote = "\"\(q)\" - \(ref)"
-        return HStack(spacing: 4) {
-            actionButton(favorite ? "heart.fill" : "heart", favorite ? "Убрать из любимых" : "В любимые") {
+        return HStack(spacing: 2) {
+            actionButton(favorite ? "heart.fill" : "heart", favorite ? "Убрать из любимых" : "В любимые", on: favorite) {
                 marks.toggleFavorite(book, c, v, text: q)
             }
-            actionButton(bookmarked ? "bookmark.fill" : "bookmark", bookmarked ? "Убрать закладку" : "Закладка") {
+            actionButton(bookmarked ? "bookmark.fill" : "bookmark", bookmarked ? "Убрать закладку" : "Закладка", on: bookmarked) {
                 marks.toggleBookmark(book, c, v, text: String(q.prefix(160)))
                 flash(bookmarked ? String(localized: "Закладка удалена") : String(localized: "Закладка: \(ref)"))
             }
-            actionButton("note.text", "Заметка") {
+            actionButton("note.text", "Заметка", on: marks.note(key) != nil) {
                 noteText = marks.note(key) ?? ""
                 noteOpen = true
             }
@@ -651,15 +652,18 @@ struct InterlinearSheet: View {
                 } label: { Label("Картинка со стихом", systemImage: "photo") }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 20))
+                    .font(.system(size: 22))
                     .foregroundStyle(.primary)
-                    .frame(width: 40, height: 50)
+                    .frame(width: 46, height: 50)
+                    .contentShape(Rectangle())
             }
             .tint(.primary)
             .accessibilityLabel("Ещё")
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 8)
         .glassEffect(.regular, in: Capsule())
+        // тень — чтобы стеклянная панель была видна на светлом фоне
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 4)
         .disabled(q.isEmpty)
         .opacity(q.isEmpty ? 0.45 : 1)
     }
@@ -741,6 +745,7 @@ struct InterlinearSheet: View {
                     tr.disablesAnimations = true
                     withTransaction(tr) {
                         picked = t
+                        pagedCount += 1
                         dragX = 0
                     }
                 }

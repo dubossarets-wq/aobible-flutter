@@ -126,6 +126,9 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
     } else if (req.autoOpen) {
       final first = _res.results.where((x) => StudyData.dictKind(x.module) == 'strongs').firstOrNull;
       if (first != null) _selected = first.module.id;
+    } else if (_res.results.length == 1) {
+      // словарь по этому слову один — сразу его статья, без выбора словаря
+      _selected = _res.results.first.module.id;
     }
     // Из подстрочника по оригиналу слово оригинала известно сразу; из чтения — по порядку слова в стихе
     if (req.origWord != null) {
@@ -174,7 +177,7 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
       back = () => setState(() => _stack.removeLast());
     } else if (req.fromInterlinear) {
       back = () => Navigator.pop(context);
-    } else if (_selected != null) {
+    } else if (_selected != null && _res.results.length != 1) {
       back = () => setState(() => _selected = null);
     }
 

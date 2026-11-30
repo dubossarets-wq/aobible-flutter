@@ -110,6 +110,9 @@ struct DictionarySheet: View {
                let i = found.firstIndex(where: { $0.key == pre.key }) { entryIdx = i }
         } else if req.autoOpen {
             selected = r.results.first { $0.module.dictionaryKind == "strongs" }?.module.id
+        } else if r.results.count == 1 {
+            // словарь по этому слову один — сразу его статья, без выбора словаря
+            selected = r.results[0].module.id
         }
         // слово оригинала: из подстрочника; нажатое слово само греческое/еврейское; по порядку слова в стихе RST+
         if let o = req.origWord {
@@ -167,7 +170,7 @@ struct DictionarySheet: View {
 
     private var backAction: (() -> Void)? {
         if !stack.isEmpty { return { stack.removeLast() } }
-        if selected != nil, !(req.autoOpen && res?.results.count == 1) { return { selected = nil } }
+        if selected != nil, res?.results.count != 1 { return { selected = nil } }
         return nil
     }
 
