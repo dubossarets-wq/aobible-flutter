@@ -238,6 +238,13 @@ extension Align {
         var syn: [(text: String, key: String, used: Bool)] = tokenize(Markup.plain(synText)).filter { $0.isWord }.map { ($0.text, ruKey($0.text), false) }
         let symphony = store.module("rst-symphony")
         let dict = store.module("strongs-ru-greek")
+        // слова без номера Стронга (имена, «ἀκατασκεύαστος»): значение — из «Лемм Септуагинты» (номера L…, G6000+)
+        if let own = store.module("lxx-lemmas") {
+            for i in words.indices {
+                guard let num = words[i].num, let e = store.dictEntry(module: own, key: num), let d = e["definition"] as? String, !d.isEmpty else { continue }
+                words[i].gloss = d
+            }
+        }
         var optCache: [String: [String]] = [:]
         func options(_ sn: String) -> [String] {
             if let c = optCache[sn] { return c }
@@ -283,11 +290,13 @@ extension Align {
         // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
         var gi = 0
         while gi < words.count {
-            if matched[gi] != nil || silent.contains(words[gi].num ?? "") { gi += 1; continue }
+            // пропускаются артикли и слова, у которых значение уже есть из «Лемм Септуагинты»
+            func skip(_ i: Int) -> Bool { silent.contains(words[i].num ?? "") || (matched[i] == nil && !words[i].gloss.isEmpty) }
+            if matched[gi] != nil || skip(gi) { gi += 1; continue }
             var gj = gi
             var run: [Int] = []
-            while gj < words.count, matched[gj] == nil || silent.contains(words[gj].num ?? "") {
-                if !silent.contains(words[gj].num ?? "") { run.append(gj) }
+            while gj < words.count, matched[gj] == nil || skip(gj) {
+                if !skip(gj) { run.append(gj) }
                 gj += 1
             }
             let lo = (0..<gi).reversed().compactMap { matched[$0] }.first ?? -1

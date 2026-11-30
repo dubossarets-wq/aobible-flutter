@@ -344,6 +344,15 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
     ];
     final hasSym = StudyData.isInstalled('rst-symphony');
     final hasDict = StudyData.isInstalled('strongs-ru-greek');
+    // слова без номера Стронга (имена, «ἀκατασκεύαστος»): значение — из «Лемм Септуагинты» (номера L…, G6000+)
+    if (StudyData.isInstalled('lxx-lemmas')) {
+      for (var i = 0; i < words.length; i++) {
+        final n = words[i].num;
+        if (n == null) continue;
+        final d = (StudyData.dictGet('lxx-lemmas', n)?['definition'] ?? '').toString();
+        if (d.isNotEmpty) glosses[i] = d;
+      }
+    }
     final optCache = <String, List<String>>{};
     List<String> options(String sn) => optCache[sn] ??= () {
           final all = <List<dynamic>>[];
@@ -383,7 +392,8 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
     }
     // слова без совпадения (имена, слова Септуагинты без номера Стронга: «ἀκατασκεύαστος») — по оставшимся словам синодального
     // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
-    bool silentAt(int i) => _silent.contains(words[i].num);
+    // пропускаются артикли и слова, у которых значение уже есть из «Лемм Септуагинты»
+    bool silentAt(int i) => _silent.contains(words[i].num) || (matched[i] == null && glosses[i].isNotEmpty);
     var gi = 0;
     while (gi < words.length) {
       if (matched[gi] != null || silentAt(gi)) {
