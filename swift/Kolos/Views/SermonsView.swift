@@ -75,8 +75,10 @@ struct SermonEditor: View {
     /// растёт при отмене и возврате — поля текста перечитывают содержимое
     @State private var version = 0
     @State private var askDelete = false
-    /// Масштаб текста в редакторе: 70–200 %, шаг 10 (ключ sermonZoom — как у Flutter-версии)
+    /// Масштаб текста блоков: 70–200 % (ключ sermonZoom — как у Flutter-версии). Двумя пальцами — плавно, как в тексте
+    /// Библии; в меню «⋯» — шагами по 10
     @AppStorage("sermonZoom") private var zoom = 100
+    @State private var pinchBase: Int?
     @State private var copyId: String?
     /// после какого блока вставлять стих (nil — в конец)
     @State private var insertAfter: String?
@@ -88,16 +90,16 @@ struct SermonEditor: View {
         return Binding(get: { sermons.get(id) ?? s }, set: { record(); sermons.upsert($0) })
     }
 
-    private var typeSize: DynamicTypeSize {
-        switch zoom {
-        case ..<75: return .small
-        case ..<90: return .medium
-        case ..<110: return .large
-        case ..<125: return .xLarge
-        case ..<145: return .xxLarge
-        case ..<175: return .xxxLarge
-        default: return .accessibility1
-        }
+    /// Масштаб двумя пальцами: развести — крупнее, свести — мельче; текст меняется плавно (шаг 1 %), прокрутка не мешает
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .onChanged { g in
+                if pinchBase == nil { pinchBase = zoom }
+                let z = Int((Double(pinchBase ?? zoom) * g.magnification).rounded())
+                let v = min(200, max(70, z))
+                if v != zoom { zoom = v }
+            }
+            .onEnded { _ in pinchBase = nil }
     }
 
     private func record() {
@@ -313,7 +315,10 @@ struct SermonEditor: View {
                     }
                 }
             }
-            .dynamicTypeSize(typeSize)
+            // размер текста блоков — плавно (не ступенями системного размера шрифта)
+            .environment(\.sermonScale, CGFloat(zoom) / 100)
+            .simultaneousGesture(pinch, including: .all)
+            .sensoryFeedback(.selection, trigger: zoom == 70 || zoom == 200)
             .environment(\.defaultMinListRowHeight, 30)
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture {
@@ -537,6 +542,11 @@ struct NotchedCard: Shape {
     }
 }
 
+extension EnvironmentValues {
+    /// Масштаб текста блоков в редакторе проповеди (1 — 100 %)
+    @Entry var sermonScale: CGFloat = 1
+}
+
 /// Значки видов блока: стих — Библия, свой текст — строки, заметка для себя — карандаш (те же, что в меню «+»)
 private enum BlockIcon {
     static let verse = "book"
@@ -555,6 +565,8 @@ private enum BlockIcon {
 private struct BlockRow: View {
     let block: SermonBlock
     let onChange: (SermonBlock) -> Void
+    /// Масштаб текста (двумя пальцами в редакторе)
+    @Environment(\.sermonScale) private var k
     @State private var draft = ""
     @State private var loaded = false
     /// Свой текст и заметка: правится (поле ввода) или показывается оформленным
@@ -590,14 +602,14 @@ private struct BlockRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: BlockIcon.of(block.type))
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 13 * k, weight: .semibold))
                 Text(label)
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 13 * k, weight: .semibold))
                     .lineLimit(1)
                 if block.type == "note" {
                     // не уходит в «Поделиться»
                     Image(systemName: "eye.slash")
-                        .font(.caption)
+                        .font(.system(size: 12 * k))
                         .foregroundStyle(.tertiary)
                         .accessibilityLabel("Не уходит в «Поделиться»")
                 }
@@ -606,6 +618,7 @@ private struct BlockRow: View {
             }
             .foregroundStyle(tint)
             content
+                .font(.system(size: 17 * k))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -624,7 +637,7 @@ private struct BlockRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let tx = SermonStore.verseTexts(block), tx.count > 1, let v = block.verse {
                     ForEach(tx.indices, id: \.self) { i in
-                        (Text("\(v + i) ").font(.caption.weight(.semibold)).foregroundColor(.secondary) + Text(tx[i]))
+                        (Text("\(v + i) ").font(.system(size: 12 * k, weight: .semibold)).foregroundColor(.secondary) + Text(tx[i]))
                             .lineSpacing(3)
                     }
                 } else {
@@ -633,7 +646,7 @@ private struct BlockRow: View {
                 ForEach((block.alt ?? []).indices, id: \.self) { i in
                     let a = (block.alt ?? [])[i]
                     Text("\(a.n ?? ""): " + (a.t ?? []).map { a.il == true ? Markup.plain($0) : $0 }.joined(separator: " "))
-                        .font(.footnote)
+                        .font(.system(size: 13 * k))
                         .foregroundStyle(.secondary)
                 }
             }
