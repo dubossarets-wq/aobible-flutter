@@ -768,8 +768,7 @@ struct InterlinearSheet: View {
             if let reading {
                 Text(reading.isEmpty ? " " : reading).font(.system(size: 13)).italic().foregroundStyle(.secondary)
             }
-            // значение по словарю (Септуагинта), а не перевод — бледнее перевода
-            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold)).foregroundStyle(guess ? .secondary : .primary)
+            Text(gloss.isEmpty ? " " : gloss).font(.system(size: 17, weight: .semibold))
             Text(foot.isEmpty ? " " : foot).font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 6)
