@@ -123,6 +123,15 @@ List<FmtPart> fmtParts(String text) {
 
 String plainFmt(String text) => fmtParts(text).map((p) => p.t).join();
 
+/// Строки стиха с оформлением (поле marks — те же строки по стихам с метками, задаётся в iPhone-версии);
+/// если текст стиха изменился (например, «часть стиха») — без оформления
+List<String> verseMarked(Block b, List<String> lines) {
+  final m = b['marks'];
+  return [
+    for (final (i, x) in lines.indexed) m is List && i < m.length && plainFmt('${m[i]}') == x ? '${m[i]}' : x,
+  ];
+}
+
 /// Проповедь обычным текстом — чтобы отправить или распечатать
 String sermonText(Sermon s) {
   final parts = <String>['${s['title']}', if ('${s['subtitle'] ?? ''}'.trim().isNotEmpty) '${s['subtitle']}'.trim()];

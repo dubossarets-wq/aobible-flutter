@@ -984,6 +984,8 @@ private struct BlockRow: View {
     @State private var loaded = false
     /// Свой текст и заметка: правится (поле ввода) или показывается оформленным
     @State private var editing = false
+    /// Стих, который сейчас оформляют (номер строки в блоке)
+    @State private var editingVerse: Int?
     private var current: String { loaded ? draft : block.text }
 
     /// Текст с оформлением (жирный, курсив, подчёркнутый, выделенный цветом) — вместо меток
@@ -1016,13 +1018,6 @@ private struct BlockRow: View {
                 Text(label)
                     .font(.system(size: 13 * k, weight: .semibold))
                     .lineLimit(1)
-                if block.type == "note" {
-                    // не уходит в «Поделиться»
-                    Image(systemName: "eye.slash")
-                        .font(.system(size: 12 * k))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityLabel("Не уходит в «Поделиться»")
-                }
                 // место под кнопку «удалить» в углу карточки
                 Spacer(minLength: 30)
             }
@@ -1041,17 +1036,57 @@ private struct BlockRow: View {
         }
     }
 
+    /// Строка стиха: оформленный текст; нажатие — оформление (панель над экраном, без клавиатуры)
+    @ViewBuilder
+    private func verseLine(_ i: Int, _ m: String, number: Int?) -> some View {
+        if editingVerse == i {
+            HStack(alignment: .top, spacing: 4) {
+                if let n = number {
+                    Text("\(n)")
+                        .font(.system(size: 12 * k, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 3 * k)
+                }
+                RichTextEditor(
+                    text: m,
+                    size: 17 * k,
+                    placeholder: "",
+                    autofocus: true,
+                    formatOnly: true,
+                    onChange: { s in setVerseMark(i, s) },
+                    onEnd: { if editingVerse == i { editingVerse = nil } }
+                )
+            }
+        } else {
+            ((number.map { Text("\($0) ").font(.system(size: 12 * k, weight: .semibold)).foregroundColor(.secondary) } ?? Text(""))
+                + Text(SermonStore.formatted(m)))
+                .lineSpacing(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { editingVerse = i }
+        }
+    }
+
+    /// Новое оформление строки стиха; если оформления не осталось — поле marks убирается
+    private func setVerseMark(_ i: Int, _ s: String) {
+        let lines = SermonStore.verseTexts(block) ?? [block.text]
+        var marks = SermonStore.verseMarked(block)
+        guard i < marks.count, SermonStore.plainFmt(s) == lines[i] else { return }
+        marks[i] = s
+        var b = block
+        b.marks = marks == lines ? nil : marks
+        onChange(b)
+    }
+
     @ViewBuilder private var content: some View {
         switch block.type {
         case "verse":
             VStack(alignment: .leading, spacing: 6) {
-                if let tx = SermonStore.verseTexts(block), tx.count > 1, let v = block.verse {
-                    ForEach(tx.indices, id: \.self) { i in
-                        (Text("\(v + i) ").font(.system(size: 12 * k, weight: .semibold)).foregroundColor(.secondary) + Text(tx[i]))
-                            .lineSpacing(3)
-                    }
-                } else {
-                    Text(block.text).lineSpacing(3)
+                // стих можно оформить (нажать на него): жирный, курсив, подчёркнутый, маркер; сам текст не меняется
+                let lines = SermonStore.verseMarked(block)
+                let multi = lines.count > 1 && block.verse != nil
+                ForEach(lines.indices, id: \.self) { i in
+                    verseLine(i, lines[i], number: multi ? (block.verse ?? 0) + i : nil)
                 }
                 ForEach((block.alt ?? []).indices, id: \.self) { i in
                     let a = (block.alt ?? [])[i]
@@ -1275,7 +1310,7 @@ struct PulpitView: View {
                         if b.isVerse {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(SermonStore.ref(b, full: true)).font(.system(size: size * 0.7, weight: .semibold)).foregroundStyle(.tint)
-                                Text(b.text).font(.system(size: size))
+                                Text(SermonStore.formatted(SermonStore.verseMarked(b).joined(separator: " "))).font(.system(size: size))
                             }
                         } else if b.type == "note" {
                             // заметка для себя — видна проповеднику, но отличается: мельче, на оранжевой плашке

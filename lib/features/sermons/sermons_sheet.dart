@@ -1168,6 +1168,8 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
     final v0 = (block['verse'] ?? 0) as int;
     // Старый диапазон, который не удалось разбить, — одним абзацем, как раньше
     final lines = texts != null ? [for (final (k, x) in texts.indexed) (v: v0 + k, text: x)] : verse ? [(v: v0, text: '${block['text']}')] : <({int v, String text})>[];
+    // оформление стихов (жирный, курсив, подчёркнутый, маркер), если оно есть
+    final marked = verseMarked(block, [for (final l in lines) l.text]);
     final z = sermonZoom.value; // размер текста проповеди («− 100% +» в шапке)
     final verseStyle = readerTextStyle(ref.watch(settingsProvider), size: 16.8 * z, weight: 400).copyWith(height: 1.5, color: pal.text); // .sermon-verse-text: --font-text
     final alts = altsOf(block);
@@ -1235,7 +1237,7 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
                         padding: EdgeInsets.only(top: group && k > 0 ? 6 : 1, bottom: 1),
                         child: Text.rich(TextSpan(children: [
                           if (group) WidgetSpan(alignment: PlaceholderAlignment.top, child: Padding(padding: const EdgeInsets.only(right: 5), child: Text('${l.v}', style: TextStyle(fontSize: 10.8, color: pal.accent, fontWeight: FontWeight.w700)))),
-                          TextSpan(text: l.text),
+                          ...fmtSpans(marked[k]),
                         ]), style: verseStyle),
                       ),
                     ),

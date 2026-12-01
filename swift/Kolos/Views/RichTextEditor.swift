@@ -9,6 +9,8 @@ enum FormatAction { case bold, italic, underline, mark, bullet, number, dismiss 
 final class FormatBarModel: ObservableObject {
     @Published var style = RichMarkup.Style()
     @Published var list: RichMarkup.ListKind?
+    /// Стих Библии: без кнопок списков
+    var formatOnly = false
     var onAction: (FormatAction) -> Void = { _ in }
 }
 
@@ -44,9 +46,12 @@ struct FormatBar: View {
                     button("italic", on: model.style.italic, .italic, label: "Курсив")
                     button("underline", on: model.style.underline, .underline, label: "Подчёркнутый")
                     button("highlighter", on: model.style.mark, .mark, label: "Выделить цветом")
-                    button("list.bullet", on: model.list == .bullet, .bullet, label: "Маркированный список")
-                    button("list.number", on: model.list == .number, .number, label: "Нумерованный список")
-                    button("keyboard.chevron.compact.down", on: false, .dismiss, label: "Скрыть клавиатуру")
+                    if !model.formatOnly {
+                        button("list.bullet", on: model.list == .bullet, .bullet, label: "Маркированный список")
+                        button("list.number", on: model.list == .number, .number, label: "Нумерованный список")
+                    }
+                    button(model.formatOnly ? "checkmark" : "keyboard.chevron.compact.down", on: false, .dismiss,
+                           label: model.formatOnly ? "Готово" : "Скрыть клавиатуру")
                 }
                 .padding(.horizontal, 4)
             }
@@ -67,6 +72,8 @@ struct RichTextEditor: UIViewRepresentable {
     let size: CGFloat
     let placeholder: String
     var autofocus = false
+    /// Только оформление (стих Библии): текст не меняется, клавиатуры нет — над экраном одна панель, без списков
+    var formatOnly = false
     let onChange: (String) -> Void
     let onEnd: () -> Void
 
@@ -80,6 +87,13 @@ struct RichTextEditor: UIViewRepresentable {
         tv.textContainer.lineFragmentPadding = 0
         tv.delegate = context.coordinator
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        if formatOnly {
+            // вместо клавиатуры — пусто: остаётся только панель форматирования
+            tv.inputView = UIView(frame: .zero)
+            tv.autocorrectionType = .no
+            tv.spellCheckingType = .no
+            context.coordinator.model.formatOnly = true
+        }
         context.coordinator.attach(tv, placeholder: placeholder)
         context.coordinator.load(text, size: size)
         if autofocus {
@@ -210,6 +224,8 @@ struct RichTextEditor: UIViewRepresentable {
 
         /// Enter в списке: следующая строка получает «• » или следующий номер; Enter на пустом пункте — выход из списка
         func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText t: String) -> Bool {
+            // стих Библии — только оформление, текст не правится
+            if parent.formatOnly { return false }
             guard t == "\n", range.length == 0 else { return true }
             let ns = tv.textStorage.string as NSString
             let p = ns.paragraphRange(for: NSRange(location: range.location, length: 0))

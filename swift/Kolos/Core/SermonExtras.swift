@@ -79,13 +79,15 @@ enum SermonPDF {
         h += "<div style=\"height:14pt\"></div>"
         for b in s.blocks {
             if b.isVerse {
-                let tx = SermonStore.verseTexts(b) ?? [b.text]
+                // стихи — с оформлением (жирный, курсив, подчёркнутый, маркер), если оно есть
+                let tx = SermonStore.verseMarked(b)
                 h += "<div class=\"v\"><p class=\"ref\">\(esc(SermonStore.ref(b, full: true)))</p>"
                 for (i, x) in tx.enumerated() {
+                    let line = RichMarkup.html(x, escape: esc)
                     if tx.count > 1, let v = b.verse {
-                        h += "<p class=\"p\"><span class=\"n\">\(v + i) </span>\(esc(x))</p>"
+                        h += "<p class=\"p\"><span class=\"n\">\(v + i) </span>\(line)</p>"
                     } else {
-                        h += "<p class=\"p\">\(esc(x))</p>"
+                        h += "<p class=\"p\">\(line)</p>"
                     }
                 }
                 for a in b.alt ?? [] {

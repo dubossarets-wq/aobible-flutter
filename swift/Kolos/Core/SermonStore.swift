@@ -14,6 +14,9 @@ struct SermonBlock: Codable, Identifiable, Hashable {
     var moduleId: String?
     var part: Bool?
     var alt: [Alt]?
+    /// Стих: оформление (жирный, курсив, подчёркнутый, маркер) — те же строки по стихам, что в texts, с метками.
+    /// Сам текст стиха (text, texts) не меняется: «Поделиться» и старые версии видят его как есть
+    var marks: [String]?
 
     struct Alt: Codable, Hashable {
         var m: String?
@@ -231,6 +234,15 @@ final class SermonStore: ObservableObject {
     /// Свой текст: **жирный**, *курсив*, __подчёркнутый__, ==выделенный== → AttributedString
     static func formatted(_ text: String) -> AttributedString {
         RichMarkup.attributed(text)
+    }
+
+    /// Строки стиха с оформлением; если текст стиха изменился (например, «часть стиха») — без оформления
+    static func verseMarked(_ b: SermonBlock) -> [String] {
+        let lines = verseTexts(b) ?? [b.text]
+        return lines.indices.map { i in
+            if let m = b.marks, i < m.count, plainFmt(m[i]) == lines[i] { return m[i] }
+            return lines[i]
+        }
     }
 
     static func plainFmt(_ text: String) -> String {
