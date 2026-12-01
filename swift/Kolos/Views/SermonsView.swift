@@ -319,6 +319,52 @@ struct SermonEditor: View {
         }
     }
 
+    /// Колонка карточек блоков с «+» на стыках; взятая пальцем карточка висит над колонкой
+    @ViewBuilder
+    private func blocksColumn(_ blocks: [SermonBlock], sb: Binding<Sermon>) -> some View {
+        let byId = Dictionary(blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let shown = (dragOrder ?? blocks.map(\.id)).compactMap { byId[$0] }
+        VStack(spacing: Self.cardGap) {
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, b in
+                blockCell(b, index: i, count: shown.count, sb: sb, all: blocks)
+            }
+        }
+        // висящая карточка: идёт ровно за пальцем, без запаздывания
+        .overlay(alignment: .topLeading) {
+            if let did = dragId, let b = byId[did], let f = frames[did] {
+                cardFace(b, sb: sb)
+                    .frame(width: f.width, height: f.height)
+                    .scaleEffect(1.03)
+                    .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
+                    .offset(x: f.minX, y: dragCenter - f.height / 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .background(BlocksScrollFinder(auto: auto))
+        .coordinateSpace(.named("blocks"))
+        .sensoryFeedback(.impact(weight: .medium), trigger: dragId != nil)
+        .sensoryFeedback(.selection, trigger: swapTick)
+        .padding(.vertical, Self.plusRing / 2 + Self.cardGap / 2)
+    }
+
+    /// Одна карточка в колонке: «+» над первой и под каждой; взятая пальцем — пустое место (сама висит над колонкой)
+    private func blockCell(_ b: SermonBlock, index i: Int, count: Int, sb: Binding<Sermon>, all: [SermonBlock]) -> some View {
+        let lifted = dragId == b.id
+        let half = Self.plusRing / 2 + Self.cardGap / 2
+        return card(b, sb: sb, all: all)
+            .overlay(alignment: .top) {
+                if i == 0 { inserter(after: nil, before: b.id).offset(y: -half) }
+            }
+            .overlay(alignment: .bottom) {
+                inserter(after: b.id).offset(y: half)
+            }
+            // пока тянут — «+» не мешают
+            .environment(\.inserterHidden, dragId != nil)
+            .opacity(lifted ? 0.001 : 1)
+            // карточка выше — поверх следующей (её «+» не прячется)
+            .zIndex(Double(count - i))
+    }
+
     var body: some View {
         if let sb = binding {
             let s = sb.wrappedValue
@@ -373,42 +419,7 @@ struct SermonEditor: View {
                     } else {
                         // карточки почти вплотную; «+» — на стыках, поверх краёв карточек (над первой, между ними и под
                         // последней): новый блок встаёт ровно в это место
-                        let byId = Dictionary(s.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-                        let shown = (dragOrder ?? s.blocks.map(\.id)).compactMap { byId[$0] }
-                        VStack(spacing: Self.cardGap) {
-                            ForEach(Array(shown.enumerated()), id: \.element.id) { i, b in
-                                let lifted = dragId == b.id
-                                card(b, sb: sb, all: s.blocks)
-                                    .overlay(alignment: .top) {
-                                        if i == 0 { inserter(after: nil, before: b.id).offset(y: -(Self.plusRing / 2 + Self.cardGap / 2)) }
-                                    }
-                                    .overlay(alignment: .bottom) {
-                                        inserter(after: b.id).offset(y: Self.plusRing / 2 + Self.cardGap / 2)
-                                    }
-                                    // пока тянут — «+» не мешают
-                                    .environment(\.inserterHidden, dragId != nil)
-                                    // взятая карточка висит под пальцем, здесь — пустое место под неё
-                                    .opacity(lifted ? 0.001 : 1)
-                                    // карточка выше — поверх следующей (её «+» не прячется)
-                                    .zIndex(Double(shown.count - i))
-                            }
-                        }
-                        // висящая карточка: идёт ровно за пальцем, без запаздывания
-                        .overlay(alignment: .topLeading) {
-                            if let did = dragId, let b = byId[did], let f = frames[did] {
-                                cardFace(b, sb: sb)
-                                    .frame(width: f.width, height: f.height)
-                                    .scaleEffect(1.03)
-                                    .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
-                                    .offset(x: f.minX, y: dragCenter - f.height / 2)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                        .background(ScrollFinder(auto: auto))
-                        .coordinateSpace(.named("blocks"))
-                        .sensoryFeedback(.impact(weight: .medium), trigger: dragId != nil)
-                        .sensoryFeedback(.selection, trigger: swapTick)
-                        .padding(.vertical, Self.plusRing / 2 + Self.cardGap / 2)
+                        blocksColumn(s.blocks, sb: sb)
                     }
 
                     VStack(spacing: 0) {
@@ -787,7 +798,7 @@ final class DragAutoScroll: NSObject {
 }
 
 /// Находит UIScrollView, в котором лежит колонка блоков (нужен для прокрутки у края)
-private struct ScrollFinder: UIViewRepresentable {
+private struct BlocksScrollFinder: UIViewRepresentable {
     let auto: DragAutoScroll
 
     func makeUIView(context: Context) -> FinderView {
