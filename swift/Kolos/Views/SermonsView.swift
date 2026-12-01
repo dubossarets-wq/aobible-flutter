@@ -673,6 +673,18 @@ struct NotchedCard: Shape {
     }
 }
 
+extension Color {
+    /// Цвет заметки для себя: в светлой теме — тёмно-оранжевый (обычный оранжевый на светлом фоне сливался),
+    /// в тёмной — системный оранжевый
+    static let noteOrange = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0.72, green: 0.34, blue: 0.0, alpha: 1)
+    })
+    /// Подложка заметки: в светлой теме чуть плотнее, чтобы карточка заметки отличалась от белых
+    static let noteFill = Color(UIColor { t in
+        UIColor.systemOrange.withAlphaComponent(t.userInterfaceStyle == .dark ? 0.12 : 0.16)
+    })
+}
+
 extension EnvironmentValues {
     /// Масштаб текста блоков в редакторе проповеди (1 — 100 %)
     @Entry var sermonScale: CGFloat = 1
@@ -730,7 +742,7 @@ private struct BlockRow: View {
     private var tint: Color {
         switch block.type {
         case "verse": Color.accentColor
-        case "note": Color.orange
+        case "note": Color.noteOrange
         default: Color.secondary
         }
     }
@@ -739,7 +751,7 @@ private struct BlockRow: View {
     static func background(_ type: String) -> some View {
         ZStack {
             Color(.secondarySystemGroupedBackground)
-            if type == "note" { Color.orange.opacity(0.10) }
+            if type == "note" { Color.noteFill }
         }
     }
 
@@ -1019,7 +1031,7 @@ struct PulpitView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label("Заметка", systemImage: "pencil")
                                     .font(.system(size: max(13, size * 0.5), weight: .semibold))
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Color.noteOrange)
                                 Text(SermonStore.formatted(b.text))
                                     .font(.system(size: size * 0.78))
                                     .foregroundStyle(.primary.opacity(0.85))
@@ -1027,7 +1039,7 @@ struct PulpitView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(Color.noteFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         } else {
                             Text(SermonStore.formatted(b.text)).font(.system(size: size))
                         }
