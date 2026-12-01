@@ -19,6 +19,8 @@ final class FormatBarModel: ObservableObject {
 /// Жирный, курсив, подчёркнутый, выделение цветом, маркированный и нумерованный список, скрыть клавиатуру
 struct FormatBar: View {
     @ObservedObject var model: FormatBarModel
+    /// Под стихом в проповеди (как меню стиха в тексте Библии): шириной с блок, значок и подпись
+    var inline = false
 
     static let height: CGFloat = 45
     static let side: CGFloat = 8
@@ -38,7 +40,40 @@ struct FormatBar: View {
         .accessibilityLabel(label)
     }
 
+    /// Кнопка панели под стихом: значок 20 и подпись 10, как у меню стиха в тексте Библии
+    private func inlineButton(_ icon: String, _ title: LocalizedStringKey, on: Bool, _ action: FormatAction) -> some View {
+        Button { model.onAction(action) } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 20)).frame(height: 24)
+                Text(title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .foregroundStyle(on ? Color.accentColor : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background {
+                if on { Capsule().fill(Color.accentColor.opacity(0.16)).padding(.vertical, 4) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
+        if inline {
+            HStack(spacing: 4) {
+                inlineButton("bold", "Жирный", on: model.style.bold, .bold)
+                inlineButton("italic", "Курсив", on: model.style.italic, .italic)
+                inlineButton("underline", "Подчеркнуть", on: model.style.underline, .underline)
+                inlineButton("highlighter", "Маркер", on: model.style.mark, .mark)
+                inlineButton("checkmark", "Готово", on: false, .dismiss)
+            }
+            .padding(.horizontal, 6)
+            .glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            keyboardBar
+        }
+    }
+
+    private var keyboardBar: some View {
         GlassEffectContainer {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
@@ -74,6 +109,8 @@ struct RichTextEditor: UIViewRepresentable {
     var autofocus = false
     /// Только оформление (стих Библии): текст не меняется, клавиатуры нет — над экраном одна панель, без списков
     var formatOnly = false
+    /// Общая панель под блоком (стих в проповеди): тогда над клавиатурой своей панели нет
+    var barModel: FormatBarModel?
     let onChange: (String) -> Void
     let onEnd: () -> Void
 
@@ -125,12 +162,13 @@ struct RichTextEditor: UIViewRepresentable {
         weak var tv: UITextView?
         var lastText = ""
         var size: CGFloat = 17
-        let model = FormatBarModel()
+        let model: FormatBarModel
         private let placeholderLabel = UILabel()
         private var host: UIHostingController<FormatBar>?
 
         init(_ p: RichTextEditor) {
             parent = p
+            model = p.barModel ?? FormatBarModel()
             super.init()
             model.onAction = { [weak self] a in self?.perform(a) }
         }
@@ -147,6 +185,8 @@ struct RichTextEditor: UIViewRepresentable {
                 placeholderLabel.leadingAnchor.constraint(equalTo: tv.leadingAnchor),
                 placeholderLabel.widthAnchor.constraint(equalTo: tv.widthAnchor),
             ])
+            // панель под блоком (стих) — своя, вне клавиатуры
+            guard parent.barModel == nil else { return }
             let h = UIHostingController(rootView: FormatBar(model: model))
             h.view.backgroundColor = .clear
             h.view.frame = CGRect(x: 0, y: 0, width: 400, height: FormatBar.height + 10)

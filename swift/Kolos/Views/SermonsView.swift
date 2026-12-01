@@ -77,6 +77,12 @@ struct SermonEditor: View {
     /// у каких блоков отмена изменила текст — только их поля перечитываются (остальные карточки не пересоздаются,
     /// поэтому возвращённый блок появляется так же плавно, как исчезал)
     @State private var rev: [String: Int] = [:]
+    /// Стих, который сейчас оформляют: под его блоком — панель (как меню стиха в тексте Библии)
+    @State private var formatting: String?
+    @StateObject private var verseBar = FormatBarModel()
+
+    /// Появление и уход панели под стихом — как у меню стиха в тексте Библии
+    private var barTransition: AnyTransition { .opacity.combined(with: .scale(scale: 0.94, anchor: .top)) }
     @State private var askDelete = false
     /// Масштаб текста блоков: 70–200 % (ключ sermonZoom — как у Flutter-версии). Двумя пальцами — плавно, как в тексте
     /// Библии; в меню «⋯» — шагами по 10
@@ -262,11 +268,15 @@ struct SermonEditor: View {
     private func cardFace(_ b: SermonBlock, sb: Binding<Sermon>) -> some View {
         // у верхнего и нижнего края — вырезы под кружок «+» с плавным скруглением, а не резким срезом
         let shape = NotchedCard(notch: Self.plusRing / 2, offset: Self.cardGap / 2)
-        return BlockRow(block: b) { updated in
+        return BlockRow(block: b, onChange: { updated in
             if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
                 sb.wrappedValue.blocks[i] = updated
             }
-        }
+        }, verseBar: verseBar, onFormatting: { on in
+            withAnimation(.snappy(duration: 0.3)) {
+                if on { formatting = b.id } else if formatting == b.id { formatting = nil }
+            }
+        })
         .id("\(b.id)-\(rev[b.id] ?? 0)")
         // снизу чуть больше: в середину нижнего края заходит вырез вокруг «+»
         .padding(.horizontal, 18)
@@ -361,15 +371,22 @@ struct SermonEditor: View {
     private func blockCell(_ b: SermonBlock, index i: Int, count: Int, sb: Binding<Sermon>, all: [SermonBlock]) -> some View {
         let lifted = dragId == b.id
         let half = Self.plusRing / 2 + Self.cardGap / 2
-        return card(b, sb: sb, all: all)
-            .overlay(alignment: .top) {
-                if i == 0 { inserter(after: nil, before: b.id).offset(y: -half) }
+        return VStack(spacing: Self.cardGap) {
+            card(b, sb: sb, all: all)
+                .overlay(alignment: .top) {
+                    if i == 0 { inserter(after: nil, before: b.id).offset(y: -half) }
+                }
+                .overlay(alignment: .bottom) {
+                    inserter(after: b.id).offset(y: half)
+                }
+            // стих оформляют — под блоком панель шириной с блок
+            if formatting == b.id {
+                FormatBar(model: verseBar, inline: true)
+                    .transition(barTransition)
             }
-            .overlay(alignment: .bottom) {
-                inserter(after: b.id).offset(y: half)
-            }
-            // пока тянут — «+» не мешают
-            .environment(\.inserterHidden, dragId != nil)
+        }
+            // пока тянут блок или оформляют стих — «+» не мешают
+            .environment(\.inserterHidden, dragId != nil || formatting != nil)
             .opacity(lifted ? 0.001 : 1)
             // карточка выше — поверх следующей (её «+» не прячется)
             .zIndex(Double(count - i))
@@ -477,19 +494,18 @@ struct SermonEditor: View {
             .navigationTitle(s.title.isEmpty ? "Проповедь" : s.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // «Кафедра» — главное действие: подписью и значком «▶», цветом акцента, отдельной плашкой
-                ToolbarItem(placement: .topBarTrailing) {
+                // «Кафедра» — главное действие: ровно по центру панели, кнопка чтения со значком раскрытой Библии
+                // (как «Библия» в нижнем меню), цветом акцента
+                ToolbarItem(placement: .principal) {
                     NavigationLink {
                         PulpitView(id: id)
                     } label: {
-                        Label("Кафедра", systemImage: "play.fill")
-                            .labelStyle(.titleAndIcon)
-                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "book.fill")
+                            .font(.system(size: 17, weight: .semibold))
                     }
                     .buttonStyle(.glassProminent)
-                    .accessibilityLabel("Кафедра: крупный текст для служения")
+                    .accessibilityLabel("Кафедра: читать проповедь крупным текстом")
                 }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     // отменить и повторить — сразу на панели (неактивная кнопка бледнее); «Поделиться» — в меню «⋯»
                     Button { step(back: true) } label: { Image(systemName: "arrow.uturn.backward") }
@@ -978,6 +994,9 @@ private enum BlockIcon {
 private struct BlockRow: View {
     let block: SermonBlock
     let onChange: (SermonBlock) -> Void
+    /// Общая панель оформления стиха (показывается под блоком) и сигнал «стих оформляют / закончили»
+    var verseBar: FormatBarModel?
+    var onFormatting: (Bool) -> Void = { _ in }
     /// Масштаб текста (двумя пальцами в редакторе)
     @Environment(\.sermonScale) private var k
     @State private var draft = ""
@@ -1053,8 +1072,14 @@ private struct BlockRow: View {
                     placeholder: "",
                     autofocus: true,
                     formatOnly: true,
+                    barModel: verseBar,
                     onChange: { s in setVerseMark(i, s) },
-                    onEnd: { if editingVerse == i { editingVerse = nil } }
+                    onEnd: {
+                        if editingVerse == i {
+                            editingVerse = nil
+                            onFormatting(false)
+                        }
+                    }
                 )
             }
         } else {
@@ -1063,7 +1088,10 @@ private struct BlockRow: View {
                 .lineSpacing(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .onTapGesture { editingVerse = i }
+                .onTapGesture {
+                    editingVerse = i
+                    onFormatting(true)
+                }
         }
     }
 
