@@ -1155,7 +1155,12 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
       decoration: BoxDecoration(
         color: note ? sermonNoteFill(pal) : verse ? sermonCardBg(pal) : sermonTextFill(pal),
         borderRadius: BorderRadius.circular(iosPal(pal) ? 12 : kRadius),
-        border: iosPal(pal) ? null : Border.all(color: pal.line), // стиль iPhone: карточка без обводки, как группа строк iOS
+        // заметка и свой текст — с кромкой своего цвета; стих в стиле iPhone — без обводки, как группа строк iOS
+        border: note
+            ? Border.all(color: sermonNoteEdge(pal), width: 1.5)
+            : !verse
+                ? Border.all(color: sermonTextEdge(pal), width: 1.5)
+                : iosPal(pal) ? null : Border.all(color: pal.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (verse) ...[
@@ -1758,13 +1763,19 @@ class _PulpitState extends ConsumerState<Pulpit> {
 
 
 /// Карточка заметки для себя — плотная жёлтая (как в iPhone-версии): видна на сером фоне и рядом со стихами
-Color sermonNoteFill(Palette pal) => pal.dark ? const Color(0xFF42340E) : const Color(0xFFFFEEA8);
+Color sermonNoteFill(Palette pal) => pal.dark ? const Color(0xFF54400A) : const Color(0xFFFFE278);
+
+/// Кромка заметки — тот же цвет темнее (в тёмной теме светлее): карточка чётко отделена от фона
+Color sermonNoteEdge(Palette pal) => pal.dark ? const Color(0x73FFCC40) : const Color(0xB3D6A000);
 
 /// Подпись заметки — тёмно-янтарная (в тёмной теме — тёплый жёлтый)
 Color sermonNoteInk(Palette pal) => pal.dark ? const Color(0xFFFFCC40) : const Color(0xFF966200);
 
 /// Карточка «Свой текст» — плотная спокойная голубая
-Color sermonTextFill(Palette pal) => pal.dark ? const Color(0xFF142A48) : const Color(0xFFD6E8FF);
+Color sermonTextFill(Palette pal) => pal.dark ? const Color(0xFF163460) : const Color(0xFFBEDAFF);
+
+/// Кромка «Своего текста»
+Color sermonTextEdge(Palette pal) => pal.dark ? const Color(0x7378B4FF) : const Color(0x993C82E6);
 
 // --- Поиск стихов для проповеди --------------------------------------------------------------------------
 

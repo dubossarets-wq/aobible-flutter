@@ -760,7 +760,11 @@ extension Color {
     })
     /// Карточка заметки — плотная жёлтая, как стикер: сразу видно на сером фоне и рядом с белыми стихами
     static let noteFill = Color(UIColor { t in
-        t.userInterfaceStyle == .dark ? rgb(66, 52, 14) : rgb(255, 238, 168)
+        t.userInterfaceStyle == .dark ? rgb(84, 64, 10) : rgb(255, 226, 120)
+    })
+    /// Кромка заметки — тот же цвет темнее (в тёмной теме светлее): карточка чётко отделена от серого фона
+    static let noteEdge = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? rgb(255, 204, 64).withAlphaComponent(0.45) : rgb(214, 160, 0).withAlphaComponent(0.7)
     })
     /// Подпись «Свой текст» — голубая (в светлой теме темнее, чтобы читалась на голубой карточке)
     static let textBlue = Color(UIColor { t in
@@ -768,7 +772,11 @@ extension Color {
     })
     /// Карточка «Свой текст» — плотная спокойная голубая
     static let textFill = Color(UIColor { t in
-        t.userInterfaceStyle == .dark ? rgb(20, 42, 72) : rgb(214, 232, 255)
+        t.userInterfaceStyle == .dark ? rgb(22, 52, 96) : rgb(190, 218, 255)
+    })
+    /// Кромка «Своего текста»
+    static let textEdge = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? rgb(120, 180, 255).withAlphaComponent(0.45) : rgb(60, 130, 230).withAlphaComponent(0.6)
     })
 }
 
@@ -897,9 +905,25 @@ private struct CardBackdrop: View {
     let offset: CGFloat
     @Environment(\.inserterHidden) private var hidden
 
+    /// Кромка карточки: у заметки и своего текста — своего цвета, у стиха — нет
+    private var edge: Color? {
+        switch type {
+        case "note": Color.noteEdge
+        case "text": Color.textEdge
+        default: nil
+        }
+    }
+
     var body: some View {
+        let shape = NotchedCard(notch: notch, offset: offset, depth: hidden ? 0 : 1)
         BlockRow.background(type)
-            .clipShape(NotchedCard(notch: notch, offset: offset, depth: hidden ? 0 : 1))
+            .clipShape(shape)
+            // заметка и свой текст — с кромкой своего цвета (внутрь карточки: половина линии срезается формой)
+            .overlay {
+                if let edge {
+                    shape.stroke(edge, lineWidth: 3).clipShape(shape)
+                }
+            }
             .animation(.snappy(duration: 0.28), value: hidden)
     }
 }
