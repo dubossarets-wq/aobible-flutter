@@ -74,6 +74,9 @@ struct SermonEditor: View {
     @State private var lastEdit = Date.distantPast
     /// растёт при отмене и возврате — поля текста перечитывают содержимое
     @State private var version = 0
+    /// у каких блоков отмена изменила текст — только их поля перечитываются (остальные карточки не пересоздаются,
+    /// поэтому возвращённый блок появляется так же плавно, как исчезал)
+    @State private var rev: [String: Int] = [:]
     @State private var askDelete = false
     /// Масштаб текста блоков: 70–200 % (ключ sermonZoom — как у Flutter-версии). Двумя пальцами — плавно, как в тексте
     /// Библии; в меню «⋯» — шагами по 10
@@ -115,15 +118,20 @@ struct SermonEditor: View {
 
     private func step(back: Bool) {
         guard let cur = sermons.get(id) else { return }
+        let target: Sermon
         if back {
             guard let p = undo.popLast() else { return }
             redo.append(cur)
-            sermons.upsert(p)
+            target = p
         } else {
             guard let p = redo.popLast() else { return }
             undo.append(cur)
-            sermons.upsert(p)
+            target = p
         }
+        // блоки, чей текст изменился, перечитывают поле; появление и исчезновение блоков — плавно, как при удалении
+        let old = Dictionary(cur.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for b in target.blocks where old[b.id] != nil && old[b.id]?.text != b.text { rev[b.id, default: 0] += 1 }
+        withAnimation(.snappy(duration: 0.25)) { sermons.upsert(target) }
         lastEdit = .distantPast
         version += 1
     }
@@ -259,7 +267,7 @@ struct SermonEditor: View {
                 sb.wrappedValue.blocks[i] = updated
             }
         }
-        .id("\(b.id)-\(version)")
+        .id("\(b.id)-\(rev[b.id] ?? 0)")
         // снизу чуть больше: в середину нижнего края заходит вырез вокруг «+»
         .padding(.horizontal, 18)
         .padding(.top, 16)
