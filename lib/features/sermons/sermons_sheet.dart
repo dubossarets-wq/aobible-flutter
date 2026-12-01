@@ -33,8 +33,37 @@ import '../../core/rtl.dart';
 /// Свой текст с **жирным** и *курсивом*
 List<InlineSpan> fmtSpans(String text) => [
       for (final p in fmtParts(text))
-        TextSpan(text: p.t, style: p.b ? const TextStyle(fontWeight: FontWeight.w700) : p.i ? const TextStyle(fontStyle: FontStyle.italic) : null),
+        TextSpan(
+          text: p.t,
+          style: (p.b || p.i || p.u || p.m)
+              ? TextStyle(
+                  fontWeight: p.b ? FontWeight.w700 : null,
+                  fontStyle: p.i ? FontStyle.italic : null,
+                  decoration: p.u ? TextDecoration.underline : null,
+                  backgroundColor: p.m ? const Color(0x66FFD60A) : null,
+                )
+              : null,
+        ),
     ];
+
+/// Enter в списке: следующая строка получает «• » или следующий номер; Enter на пустом пункте — выход из списка
+class _ListEnter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue neu) {
+    final c = neu.selection.baseOffset;
+    if (!neu.selection.isCollapsed || c < 2 || neu.text.length != old.text.length + 1 || neu.text[c - 1] != '\n') return neu;
+    final t = neu.text;
+    final ls = t.lastIndexOf('\n', c - 2) + 1;
+    final line = t.substring(ls, c - 1);
+    final m = RegExp(r'^(• |(\d{1,3})\. )').firstMatch(line);
+    if (m == null) return neu;
+    if (line.substring(m.end).trim().isEmpty) {
+      return TextEditingValue(text: t.replaceRange(ls, c, ''), selection: TextSelection.collapsed(offset: ls));
+    }
+    final next = m.group(2) != null ? '${int.parse(m.group(2)!) + 1}. ' : '• ';
+    return TextEditingValue(text: t.replaceRange(c, c, next), selection: TextSelection.collapsed(offset: c + next.length));
+  }
+}
 
 /// «1 место», «2 места», «5 мест»
 String places(int n) => tx('{n} место|{n} места|{n} мест', {'n': n});
@@ -1490,10 +1519,31 @@ class _TextBlockState extends ConsumerState<_TextBlock> {
     _focus.requestFocus();
   }
 
-  Widget _fmtBtn(IconData icon, String tip, String mark) => Tooltip(
+  // Список: строки выделения получают «• » или номера; если уже все такие — метки снимаются
+  void _list(bool bullet) {
+    final v = _ctl.value;
+    final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
+    final t = v.text;
+    final start = sel.start <= 0 ? 0 : t.lastIndexOf('\n', sel.start - 1) + 1;
+    var end = t.indexOf('\n', sel.end);
+    if (end < 0) end = t.length;
+    final re = RegExp(r'^(• |\d{1,3}\. )');
+    final lines = t.substring(start, end).split('\n');
+    bool kindOf(String l) => bullet ? l.startsWith('• ') : RegExp(r'^\d{1,3}\. ').hasMatch(l);
+    final all = lines.every(kindOf);
+    final out = [
+      for (final (i, l) in lines.indexed) '${all ? '' : bullet ? '• ' : '${i + 1}. '}${l.replaceFirst(re, '')}',
+    ].join('\n');
+    final text = t.replaceRange(start, end, out);
+    _ctl.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: start + out.length));
+    ref.read(sermonsProvider.notifier).updateBlock(widget.sermonId, '${widget.block['id']}', {'text': text});
+    _focus.requestFocus();
+  }
+
+  Widget _fmtBtn(IconData icon, String tip, VoidCallback onTap) => Tooltip(
         message: tip,
         child: GestureDetector(
-          onTap: () => _wrap(mark),
+          onTap: onTap,
           child: Container(
             width: 30,
             height: 26,
@@ -1520,7 +1570,17 @@ class _TextBlockState extends ConsumerState<_TextBlock> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Row(children: [_fmtBtn(LucideIcons.bold, t('Жирный'), '**'), _fmtBtn(LucideIcons.italic, t('Курсив'), '*')]),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                _fmtBtn(LucideIcons.bold, t('Жирный'), () => _wrap('**')),
+                _fmtBtn(LucideIcons.italic, t('Курсив'), () => _wrap('*')),
+                _fmtBtn(LucideIcons.underline, t('Подчёркнутый'), () => _wrap('__')),
+                _fmtBtn(LucideIcons.highlighter, t('Выделить цветом'), () => _wrap('==')),
+                _fmtBtn(LucideIcons.list, t('Маркированный список'), () => _list(true)),
+                _fmtBtn(LucideIcons.listOrdered, t('Нумерованный список'), () => _list(false)),
+              ]),
+            ),
           ),
           TextField(
         controller: _ctl,
@@ -1530,6 +1590,7 @@ class _TextBlockState extends ConsumerState<_TextBlock> {
         maxLines: null,
         keyboardType: TextInputType.multiline,
         textCapitalization: TextCapitalization.sentences,
+        inputFormatters: [_ListEnter()],
         onChanged: (v) => ref.read(sermonsProvider.notifier).updateBlock(widget.sermonId, '${widget.block['id']}', {'text': v}),
         style: style,
         decoration: InputDecoration(

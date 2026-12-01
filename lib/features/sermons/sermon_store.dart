@@ -2,7 +2,7 @@
 // Хранятся в prefs «sermons» тем же форматом, что в веб-версии:
 // { id, title, subtitle?, series?, date, blocks: [{ id, type: 'verse', book, chapter, verse, to, text, texts?, moduleId, part? }
 //   | { id, type: 'text', text } | { id, type: 'note', text } — заметка для себя: в «Поделиться» не уходит], createdAt, updatedAt }.
-// В своём тексте **жирный** и *курсив* (fmtParts); в «Поделиться» отметки убираются. Несколько стихов подряд — один блок (verse…to): text — весь текст одной строкой (его читают и старые
+// В своём тексте **жирный**, *курсив*, __подчёркнутый__, ==выделенный== и списки (fmtParts); в «Поделиться» отметки убираются. Несколько стихов подряд — один блок (verse…to): text — весь текст одной строкой (его читают и старые
 // версии приложения), texts — тот же текст по стихам, чтобы показать каждый стих с нового абзаца и убрать любой из середины.
 import 'dart:convert';
 import 'dart:math' as math;
@@ -59,18 +59,65 @@ String _part(Block b) => b['part'] == true ? ' ${t('(часть)')}' : '';
 String blockRef(Block b) => '${_short(b['book'] as String)} ${b['chapter']}:${b['verse']}${b['to'] != null ? '–${b['to']}' : ''}${_part(b)}';
 String blockRefFull(Block b) => '${Books.instance.meta(b['book'] as String).name} ${b['chapter']}:${b['verse']}${b['to'] != null ? '–${b['to']}' : ''}${_part(b)}';
 
-final _fmtRe = RegExp(r'\*\*([^*\n]+)\*\*|\*([^*\n]+)\*');
+typedef FmtPart = ({String t, bool b, bool i, bool u, bool m});
 
-/// Свой текст: **жирный**, *курсив* → части
-List<({String t, bool b, bool i})> fmtParts(String text) {
-  final out = <({String t, bool b, bool i})>[];
-  var at = 0;
-  for (final m in _fmtRe.allMatches(text)) {
-    if (m.start > at) out.add((t: text.substring(at, m.start), b: false, i: false));
-    out.add(m.group(1) != null ? (t: m.group(1)!, b: true, i: false) : (t: m.group(2)!, b: false, i: true));
-    at = m.end;
+/// Свой текст: **жирный**, *курсив*, __подчёркнутый__, ==выделенный цветом== → части. Метки не переходят на новую строку;
+/// метка открывает оформление, только если дальше в этой же строке есть парная (иначе это обычный символ).
+/// Списки — строки, начинающиеся с «• » или «1. ». Те же правила, что в iPhone-версии (RichMarkup)
+List<FmtPart> fmtParts(String text) {
+  final out = <FmtPart>[];
+  var b = false, i = false, u = false, m = false;
+  final buf = StringBuffer();
+  void flush() {
+    if (buf.isNotEmpty) {
+      out.add((t: buf.toString(), b: b, i: i, u: u, m: m));
+      buf.clear();
+    }
   }
-  if (at < text.length) out.add((t: text.substring(at), b: false, i: false));
+
+  bool later(int from, String mk) {
+    for (var k = from; k + mk.length <= text.length; k++) {
+      if (text[k] == '\n') return false;
+      if (text.startsWith(mk, k)) return true;
+    }
+    return false;
+  }
+
+  var p = 0;
+  while (p < text.length) {
+    if (text[p] == '\n') {
+      buf.write('\n');
+      flush();
+      b = i = u = m = false;
+      p++;
+      continue;
+    }
+    var hit = false;
+    for (final mk in const ['**', '__', '==', '*']) {
+      if (!text.startsWith(mk, p)) continue;
+      final active = mk == '**' ? b : mk == '__' ? u : mk == '==' ? m : i;
+      if (active || later(p + mk.length, mk)) {
+        flush();
+        if (mk == '**') {
+          b = !b;
+        } else if (mk == '__') {
+          u = !u;
+        } else if (mk == '==') {
+          m = !m;
+        } else {
+          i = !i;
+        }
+        p += mk.length;
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) {
+      buf.write(text[p]);
+      p++;
+    }
+  }
+  flush();
   return out;
 }
 

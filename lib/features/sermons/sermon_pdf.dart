@@ -38,10 +38,13 @@ Future<List<int>> sermonPdf(Sermon s) async {
             for (final p in fmtParts(para.isEmpty ? ' ' : para))
               pw.TextSpan(
                 text: p.t,
-                style: p.b
-                    ? pw.TextStyle(fontWeight: pw.FontWeight.bold)
-                    : p.i
-                    ? pw.TextStyle(fontStyle: pw.FontStyle.italic)
+                style: (p.b || p.i || p.u || p.m)
+                    ? pw.TextStyle(
+                        fontWeight: p.b ? pw.FontWeight.bold : null,
+                        fontStyle: p.i ? pw.FontStyle.italic : null,
+                        decoration: p.u ? pw.TextDecoration.underline : null,
+                        background: p.m ? const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFFF3A0)) : null,
+                      )
                     : null,
               ),
           ],
