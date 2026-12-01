@@ -42,25 +42,11 @@ enum SermonPDF {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
     }
 
-    private static let fmtRe = try! NSRegularExpression(pattern: "\\*\\*([^*\\n]+)\\*\\*|\\*([^*\\n]+)\\*")
-
-    /// Свой текст: абзацы, **жирный**, *курсив*
+    /// Свой текст: абзацы, **жирный**, *курсив*, __подчёркнутый__, ==выделенный==, списки
     private static func rich(_ text: String) -> String {
         var out = ""
         for para in text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n") {
-            let ns = para as NSString
-            var at = 0
-            var line = ""
-            for m in fmtRe.matches(in: para, range: NSRange(location: 0, length: ns.length)) {
-                if m.range.location > at { line += esc(ns.substring(with: NSRange(location: at, length: m.range.location - at))) }
-                if m.range(at: 1).location != NSNotFound {
-                    line += "<b>" + esc(ns.substring(with: m.range(at: 1))) + "</b>"
-                } else {
-                    line += "<i>" + esc(ns.substring(with: m.range(at: 2))) + "</i>"
-                }
-                at = m.range.location + m.range.length
-            }
-            if at < ns.length { line += esc(ns.substring(from: at)) }
+            let line = RichMarkup.html(para, escape: esc)
             out += "<p class=\"p\">" + (line.isEmpty ? "&nbsp;" : line) + "</p>"
         }
         return out
@@ -82,6 +68,7 @@ enum SermonPDF {
         .altn{font:bold 8.5pt \(ui);color:#777;margin:5pt 0 0}
         .alt{font-size:11.5pt;color:#333;margin:0}
         .p{margin:5pt 0}
+        mark{background:#fff3a0}
         .note{border-left:2pt solid #bbb;padding-left:10pt;margin:5pt 0;font-size:10.5pt;font-style:italic;color:#777}
         </style></head><body>
         """

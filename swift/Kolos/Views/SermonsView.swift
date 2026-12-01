@@ -984,14 +984,10 @@ private struct BlockRow: View {
     @State private var loaded = false
     /// Свой текст и заметка: правится (поле ввода) или показывается оформленным
     @State private var editing = false
-    @FocusState private var focused: Bool
-
     private var current: String { loaded ? draft : block.text }
 
-    /// Текст с оформлением: **жирный**, *курсив* — вместо звёздочек
-    private var rendered: AttributedString {
-        (try? AttributedString(markdown: current, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(current)
-    }
+    /// Текст с оформлением (жирный, курсив, подчёркнутый, выделенный цветом) — вместо меток
+    private var rendered: AttributedString { SermonStore.formatted(current) }
 
     /// Цвет вида блока: стих — акцент, заметка — янтарный, свой текст — голубой
     private var tint: Color {
@@ -1066,28 +1062,28 @@ private struct BlockRow: View {
             }
         default:
             if editing || current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                TextField(block.type == "note" ? "Напишите заметку" : "Текст: **жирный**, *курсив*", text: Binding(
-                    get: { current },
-                    set: {
+                // поле с оформлением; над клавиатурой — панель форматирования
+                RichTextEditor(
+                    text: current,
+                    size: 17 * k,
+                    placeholder: block.type == "note" ? String(localized: "Напишите заметку") : String(localized: "Напишите текст"),
+                    autofocus: editing,
+                    onChange: { s in
                         loaded = true
-                        draft = $0
+                        draft = s
                         var b = block
-                        b.text = $0
+                        b.text = s
                         onChange(b)
-                    }
-                ), axis: .vertical)
-                .focused($focused)
-                // ушли из поля — текст снова показывается оформленным
-                .onChange(of: focused) { _, on in if !on { editing = false } }
+                    },
+                    // ушли из поля — текст снова показывается оформленным
+                    onEnd: { editing = false }
+                )
             } else {
                 Text(rendered)
                     .lineSpacing(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        editing = true
-                        DispatchQueue.main.async { focused = true }
-                    }
+                    .onTapGesture { editing = true }
             }
         }
     }

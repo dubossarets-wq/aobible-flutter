@@ -228,30 +228,9 @@ final class SermonStore: ObservableObject {
         return nil
     }
 
-    private static let fmtRe = try! NSRegularExpression(pattern: "\\*\\*([^*\\n]+)\\*\\*|\\*([^*\\n]+)\\*")
-
-    /// Свой текст: **жирный**, *курсив* → AttributedString
+    /// Свой текст: **жирный**, *курсив*, __подчёркнутый__, ==выделенный== → AttributedString
     static func formatted(_ text: String) -> AttributedString {
-        var out = AttributedString()
-        let ns = text as NSString
-        var at = 0
-        for m in fmtRe.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            if m.range.location > at {
-                out += AttributedString(ns.substring(with: NSRange(location: at, length: m.range.location - at)))
-            }
-            if m.range(at: 1).location != NSNotFound {
-                var s = AttributedString(ns.substring(with: m.range(at: 1)))
-                s.inlinePresentationIntent = .stronglyEmphasized
-                out += s
-            } else {
-                var s = AttributedString(ns.substring(with: m.range(at: 2)))
-                s.inlinePresentationIntent = .emphasized
-                out += s
-            }
-            at = m.range.location + m.range.length
-        }
-        if at < ns.length { out += AttributedString(ns.substring(from: at)) }
-        return out
+        RichMarkup.attributed(text)
     }
 
     static func plainFmt(_ text: String) -> String {
