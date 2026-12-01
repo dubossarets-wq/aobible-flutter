@@ -12,39 +12,51 @@ final class FormatBarModel: ObservableObject {
     var onAction: (FormatAction) -> Void = { _ in }
 }
 
-/// Панель над клавиатурой: жирный, курсив, подчёркивание, выделение цветом, маркированный и нумерованный список
+/// Панель над клавиатурой — как в «Заметках» iOS 26: стеклянная капсула (Liquid Glass) высотой 45 pt с полями 8 pt
+/// от краёв экрана, пружинит под пальцем; значки 20 pt, шаг 58 pt; кнопки прокручиваются вбок, если не помещаются.
+/// Жирный, курсив, подчёркнутый, выделение цветом, маркированный и нумерованный список, скрыть клавиатуру
 struct FormatBar: View {
     @ObservedObject var model: FormatBarModel
+
+    static let height: CGFloat = 45
+    static let side: CGFloat = 8
 
     private func button(_ icon: String, on: Bool, _ action: FormatAction, label: LocalizedStringKey) -> some View {
         Button { model.onAction(action) } label: {
             Image(systemName: icon)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(on ? Color.accentColor : Color.primary)
-                .frame(width: 44, height: 44)
-                .background(on ? Color.accentColor.opacity(0.18) : Color.clear, in: Circle())
-                .contentShape(Circle())
+                .frame(width: 58, height: Self.height)
+                .background {
+                    if on { Capsule().fill(Color.accentColor.opacity(0.16)).frame(width: 46, height: 34) }
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            button("bold", on: model.style.bold, .bold, label: "Жирный")
-            button("italic", on: model.style.italic, .italic, label: "Курсив")
-            button("underline", on: model.style.underline, .underline, label: "Подчёркнутый")
-            button("highlighter", on: model.style.mark, .mark, label: "Выделить цветом")
-            button("list.bullet", on: model.list == .bullet, .bullet, label: "Маркированный список")
-            button("list.number", on: model.list == .number, .number, label: "Нумерованный список")
-            Divider().frame(height: 22).padding(.horizontal, 2)
-            button("keyboard.chevron.compact.down", on: false, .dismiss, label: "Скрыть клавиатуру")
+        GlassEffectContainer {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    button("bold", on: model.style.bold, .bold, label: "Жирный")
+                    button("italic", on: model.style.italic, .italic, label: "Курсив")
+                    button("underline", on: model.style.underline, .underline, label: "Подчёркнутый")
+                    button("highlighter", on: model.style.mark, .mark, label: "Выделить цветом")
+                    button("list.bullet", on: model.list == .bullet, .bullet, label: "Маркированный список")
+                    button("list.number", on: model.list == .number, .number, label: "Нумерованный список")
+                    button("keyboard.chevron.compact.down", on: false, .dismiss, label: "Скрыть клавиатуру")
+                }
+                .padding(.horizontal, 4)
+            }
+            .frame(height: Self.height)
+            .clipShape(Capsule())
+            .glassEffect(.regular.interactive(), in: Capsule())
         }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity)
-        .glassEffect(.regular, in: Capsule())
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.horizontal, Self.side)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 }
 
@@ -123,7 +135,7 @@ struct RichTextEditor: UIViewRepresentable {
             ])
             let h = UIHostingController(rootView: FormatBar(model: model))
             h.view.backgroundColor = .clear
-            h.view.frame = CGRect(x: 0, y: 0, width: 400, height: 60)
+            h.view.frame = CGRect(x: 0, y: 0, width: 400, height: FormatBar.height + 10)
             h.view.autoresizingMask = [.flexibleWidth]
             host = h
             tv.inputAccessoryView = h.view
