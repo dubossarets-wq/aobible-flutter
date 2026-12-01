@@ -271,12 +271,12 @@ struct SermonEditor: View {
                 // запись для «Отменить» делает сама привязка проповеди
                 withAnimation(.snappy(duration: 0.25)) { sb.wrappedValue.blocks.removeAll { $0.id == b.id } }
             } label: {
-                // контрастный: значок основного цвета (белый в тёмной теме, чёрный в светлой) на заметной серой подложке
+                // значок основного цвета; кружок — белый на цветной карточке, светло-серый на стихе (как в макете)
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .heavy))
                     .foregroundStyle(Color.primary.opacity(0.85))
                     .frame(width: 26, height: 26)
-                    .background(Color(.systemGray4), in: Circle())
+                    .background(Color.closeFill(b.type), in: Circle())
                     .padding(10)
                     .contentShape(Rectangle())
             }
@@ -759,12 +759,13 @@ extension Color {
         t.userInterfaceStyle == .dark ? rgb(255, 204, 64) : rgb(150, 98, 0)
     })
     /// Карточка заметки — плотная жёлтая, как стикер: сразу видно на сером фоне и рядом с белыми стихами
+    /// (цвета карточек — из макета в Figma: мягкая заливка, едва заметная кромка, белый кружок крестика)
     static let noteFill = Color(UIColor { t in
-        t.userInterfaceStyle == .dark ? rgb(84, 64, 10) : rgb(255, 226, 120)
+        t.userInterfaceStyle == .dark ? rgb(66, 52, 14) : rgb(255, 232, 147)
     })
-    /// Кромка заметки — тот же цвет темнее (в тёмной теме светлее): карточка чётко отделена от серого фона
+    /// Кромка заметки — тот же цвет, едва заметно (10 %)
     static let noteEdge = Color(UIColor { t in
-        t.userInterfaceStyle == .dark ? rgb(255, 204, 64).withAlphaComponent(0.45) : rgb(214, 160, 0).withAlphaComponent(0.7)
+        t.userInterfaceStyle == .dark ? rgb(255, 204, 64).withAlphaComponent(0.12) : rgb(214, 160, 0).withAlphaComponent(0.1)
     })
     /// Подпись «Свой текст» — голубая (в светлой теме темнее, чтобы читалась на голубой карточке)
     static let textBlue = Color(UIColor { t in
@@ -772,11 +773,21 @@ extension Color {
     })
     /// Карточка «Свой текст» — плотная спокойная голубая
     static let textFill = Color(UIColor { t in
-        t.userInterfaceStyle == .dark ? rgb(22, 52, 96) : rgb(190, 218, 255)
+        t.userInterfaceStyle == .dark ? rgb(20, 42, 72) : rgb(215, 232, 255)
     })
-    /// Кромка «Своего текста»
+    /// Кромка «Своего текста» — едва заметно (10 %)
     static let textEdge = Color(UIColor { t in
-        t.userInterfaceStyle == .dark ? rgb(120, 180, 255).withAlphaComponent(0.45) : rgb(60, 130, 230).withAlphaComponent(0.6)
+        t.userInterfaceStyle == .dark ? rgb(120, 180, 255).withAlphaComponent(0.12) : rgb(60, 130, 230).withAlphaComponent(0.1)
+    })
+    /// Кружок крестика: на цветной карточке — белый (в тёмной теме — светлее карточки), на стихе — светло-серый
+    static func closeFill(_ type: String) -> Color {
+        type == "note" || type == "text" ? closeOnTint : closeOnVerse
+    }
+    private static let closeOnTint = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.16) : .white
+    })
+    private static let closeOnVerse = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? rgb(58, 58, 60) : rgb(239, 239, 239)
     })
 }
 

@@ -1763,19 +1763,19 @@ class _PulpitState extends ConsumerState<Pulpit> {
 
 
 /// Карточка заметки для себя — плотная жёлтая (как в iPhone-версии): видна на сером фоне и рядом со стихами
-Color sermonNoteFill(Palette pal) => pal.dark ? const Color(0xFF54400A) : const Color(0xFFFFE278);
+Color sermonNoteFill(Palette pal) => pal.dark ? const Color(0xFF42340E) : const Color(0xFFFFE893);
 
 /// Кромка заметки — тот же цвет темнее (в тёмной теме светлее): карточка чётко отделена от фона
-Color sermonNoteEdge(Palette pal) => pal.dark ? const Color(0x73FFCC40) : const Color(0xB3D6A000);
+Color sermonNoteEdge(Palette pal) => pal.dark ? const Color(0x1FFFCC40) : const Color(0x1AD6A000);
 
 /// Подпись заметки — тёмно-янтарная (в тёмной теме — тёплый жёлтый)
 Color sermonNoteInk(Palette pal) => pal.dark ? const Color(0xFFFFCC40) : const Color(0xFF966200);
 
 /// Карточка «Свой текст» — плотная спокойная голубая
-Color sermonTextFill(Palette pal) => pal.dark ? const Color(0xFF163460) : const Color(0xFFBEDAFF);
+Color sermonTextFill(Palette pal) => pal.dark ? const Color(0xFF142A48) : const Color(0xFFD7E8FF);
 
 /// Кромка «Своего текста»
-Color sermonTextEdge(Palette pal) => pal.dark ? const Color(0x7378B4FF) : const Color(0x993C82E6);
+Color sermonTextEdge(Palette pal) => pal.dark ? const Color(0x1F78B4FF) : const Color(0x1A3C82E6);
 
 // --- Поиск стихов для проповеди --------------------------------------------------------------------------
 
