@@ -534,7 +534,8 @@ struct SermonEditor: View {
     }
 }
 
-/// Выбор темы проповеди: свои темы, готовый список, поиск; новую тему можно создать здесь же
+/// Выбор темы проповеди: одним блоком «Новая тема», «Без темы» и все темы по алфавиту (свои и готовые вместе); поиск.
+/// Тему можно удалить свайпом влево или зажатием — она скрывается из списка (проповеди с ней не меняются)
 private struct TopicPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     let current: String
@@ -544,6 +545,20 @@ private struct TopicPickerSheet: View {
     @State private var query = ""
     @State private var creating = false
     @State private var newName = ""
+    /// Удалённые темы (через «\n»): не показываются в списке, пока тему не выберут или не создадут снова
+    @AppStorage("sermonTopicsHidden") private var hiddenRaw = ""
+
+    private var hidden: Set<String> { Set(hiddenRaw.split(separator: "\n").map(String.init)) }
+
+    private func setHidden(_ h: Set<String>) {
+        hiddenRaw = h.sorted().joined(separator: "\n")
+    }
+
+    /// Удалить тему из списка; если она стоит у этой проповеди — проповедь остаётся без темы (окно не закрывается)
+    private func remove(_ t: String) {
+        withAnimation(.snappy(duration: 0.25)) { setHidden(hidden.union([t])) }
+        if t == current { onPick("") }
+    }
 
     private func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е") }
 
@@ -553,7 +568,10 @@ private struct TopicPickerSheet: View {
     }
 
     private func pick(_ t: String) {
-        onPick(t.trimmingCharacters(in: .whitespaces))
+        let name = t.trimmingCharacters(in: .whitespaces)
+        // выбрали или создали заново удалённую тему — она возвращается в список
+        if hidden.contains(name) { setHidden(hidden.subtracting([name])) }
+        onPick(name)
         dismiss()
     }
 
@@ -571,10 +589,11 @@ private struct TopicPickerSheet: View {
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let own = Array(Set(custom + (current.isEmpty || SermonTopics.presets.contains(current) ? [] : [current])))
+        // свои и готовые — одним списком по алфавиту, без удалённых
+        let all = Set(custom + SermonTopics.presets + (current.isEmpty ? [] : [current]))
+            .subtracting(hidden)
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        let ready = SermonTopics.presets.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        let exists = (own + ready).contains { fold($0) == fold(q) }
+        let exists = all.contains { fold($0) == fold(q) }
         NavigationStack {
             List {
                 Section {
@@ -583,14 +602,15 @@ private struct TopicPickerSheet: View {
                         Button { pick(q) } label: { Label("Создать тему «\(q)»", systemImage: "plus") }
                     }
                     row("", label: String(localized: "Без темы"))
-                }
-                let mine = own.filter(matches)
-                if !mine.isEmpty {
-                    Section("Мои темы") { ForEach(mine, id: \.self) { row($0) } }
-                }
-                let list = ready.filter(matches)
-                if !list.isEmpty {
-                    Section("Готовые темы") { ForEach(list, id: \.self) { row($0) } }
+                    ForEach(all.filter(matches), id: \.self) { t in
+                        row(t)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) { remove(t) } label: { Label("Удалить", systemImage: "trash") }
+                            }
+                            .contextMenu {
+                                Button(role: .destructive) { remove(t) } label: { Label("Удалить тему", systemImage: "trash") }
+                            }
+                    }
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Найти тему")

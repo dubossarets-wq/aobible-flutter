@@ -714,7 +714,7 @@ class _SeriesField extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: pal.panel,
       showDragHandle: true,
-      builder: (_) => _TopicPicker(pal: pal, current: value.trim(), custom: [for (final x in all) if (!sermonTopics.contains(x)) x]),
+      builder: (_) => _TopicPicker(pal: pal, current: value.trim(), custom: [for (final x in all) if (!sermonTopics.contains(x)) x], onCleared: () => onChanged('')),
     );
     if (picked != null) onChanged(picked);
   }
@@ -747,12 +747,15 @@ class _SeriesField extends StatelessWidget {
   }
 }
 
-/// Список тем: «Новая тема», «Без темы», свои и готовые; поиск; если такой темы нет — «Создать тему «…»»
+/// Список тем одним блоком: «Создать тему», «Без темы» и все темы по алфавиту (свои и готовые вместе); поиск.
+/// Тему можно удалить свайпом или зажатием — она скрывается из списка (проповеди с ней не меняются)
 class _TopicPicker extends StatefulWidget {
-  const _TopicPicker({required this.pal, required this.current, required this.custom});
+  const _TopicPicker({required this.pal, required this.current, required this.custom, required this.onCleared});
   final Palette pal;
   final String current;
   final List<String> custom;
+  /// удалили тему, которая стоит у этой проповеди — проповедь остаётся без темы
+  final VoidCallback onCleared;
   @override
   State<_TopicPicker> createState() => _TopicPickerState();
 }
@@ -768,23 +771,59 @@ class _TopicPickerState extends State<_TopicPicker> {
 
   String _fold(String s) => s.toLowerCase().replaceAll('ё', 'е');
 
+  /// Удалённые темы — те же, что на iPhone (ключ sermonTopicsHidden, через перевод строки)
+  late final Set<String> _hidden = {for (final x in (prefs.getString('sermonTopicsHidden') ?? '').split('\n')) if (x.isNotEmpty) x};
+  late String _current = widget.current;
+
+  void _saveHidden() => prefs.setString('sermonTopicsHidden', (_hidden.toList()..sort()).join('\n'));
+
+  void _remove(String x) {
+    setState(() => _hidden.add(x));
+    _saveHidden();
+    if (x == _current) {
+      setState(() => _current = '');
+      widget.onCleared();
+    }
+  }
+
+  void _pick(String x) {
+    // выбрали или создали заново удалённую тему — она возвращается в список
+    if (_hidden.remove(x)) _saveHidden();
+    Navigator.pop(context, x);
+  }
+
+  Future<void> _askRemove(String x) async {
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: widget.pal.panel,
+      builder: (c) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.delete_outline, color: Color(0xFFD1342B)),
+          title: Text(t('Удалить тему'), style: const TextStyle(color: Color(0xFFD1342B), fontWeight: FontWeight.w600)),
+          onTap: () => Navigator.pop(c, true),
+        ),
+      ),
+    );
+    if (ok == true) _remove(x);
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = widget.pal;
     final q = _q.text.trim();
     int cmp(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
-    final own = {...widget.custom, if (widget.current.isNotEmpty && !sermonTopics.contains(widget.current)) widget.current}.toList()..sort(cmp);
-    final ready = [...sermonTopics]..sort(cmp);
+    // свои и готовые — одним списком по алфавиту, без удалённых
+    final all = {...widget.custom, ...sermonTopics, if (_current.isNotEmpty) _current}.where((x) => !_hidden.contains(x)).toList()..sort(cmp);
     bool hit(String x) => q.isEmpty || _fold(x).contains(_fold(q));
-    final exists = [...own, ...ready].any((x) => _fold(x) == _fold(q));
+    final exists = all.any((x) => _fold(x) == _fold(q));
     Widget item(String label, {IconData? icon, bool on = false, bool accent = false, required String result}) => ListTile(
           dense: true,
           leading: icon == null ? null : Icon(icon, size: 20, color: accent ? pal.accent : pal.muted),
           title: Text(label, style: TextStyle(fontSize: 15.5, color: accent ? pal.accent : pal.text, fontWeight: accent ? FontWeight.w600 : FontWeight.w400)),
           trailing: on ? Icon(Icons.check, size: 20, color: pal.accent) : null,
-          onTap: () => Navigator.pop(context, result),
+          onTap: () => _pick(result),
+          onLongPress: icon == null ? () => _askRemove(result) : null,
         );
-    Widget head(String s) => Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 4), child: Text(s.toUpperCase(), style: TextStyle(fontSize: 11.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: pal.muted)));
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -809,9 +848,20 @@ class _TopicPickerState extends State<_TopicPicker> {
             Expanded(
               child: ListView(children: [
                 if (q.isNotEmpty && !exists) item(t('Создать тему «{n}»', {'n': q}), icon: Icons.add_circle, accent: true, result: q),
-                item(t('Без темы'), icon: Icons.block, on: widget.current.isEmpty, result: ''),
-                if (own.any(hit)) ...[head(t('Мои темы')), for (final x in own.where(hit)) item(x, on: x == widget.current, result: x)],
-                if (ready.any(hit)) ...[head(t('Готовые темы')), for (final x in ready.where(hit)) item(x, on: x == widget.current, result: x)],
+                item(t('Без темы'), icon: Icons.block, on: _current.isEmpty, result: ''),
+                for (final x in all.where(hit))
+                  Dismissible(
+                    key: ValueKey('topic-$x'),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      color: const Color(0xFFD1342B),
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 20),
+                      child: const Icon(Icons.delete_outline, color: Colors.white),
+                    ),
+                    onDismissed: (_) => _remove(x),
+                    child: item(x, on: x == _current, result: x),
+                  ),
               ]),
             ),
           ]),
