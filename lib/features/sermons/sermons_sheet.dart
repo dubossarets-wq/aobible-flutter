@@ -777,9 +777,18 @@ class _TopicPickerState extends State<_TopicPicker> {
 
   void _saveHidden() => prefs.setString('sermonTopicsHidden', (_hidden.toList()..sort()).join('\n'));
 
+  /// Созданные темы — остаются в списке, даже когда ни у одной проповеди уже не стоят (ключ как на iPhone)
+  late final Set<String> _saved = {for (final x in (prefs.getString('sermonTopicsOwn') ?? '').split('\n')) if (x.isNotEmpty) x};
+
+  void _saveOwn() => prefs.setString('sermonTopicsOwn', (_saved.toList()..sort()).join('\n'));
+
   void _remove(String x) {
-    setState(() => _hidden.add(x));
+    setState(() {
+      _hidden.add(x);
+      _saved.remove(x);
+    });
     _saveHidden();
+    _saveOwn();
     if (x == _current) {
       setState(() => _current = '');
       widget.onCleared();
@@ -789,6 +798,8 @@ class _TopicPickerState extends State<_TopicPicker> {
   void _pick(String x) {
     // выбрали или создали заново удалённую тему — она возвращается в список
     if (_hidden.remove(x)) _saveHidden();
+    // своя тема запоминается — не пропадёт, когда у этой проповеди выберут другую
+    if (x.isNotEmpty && !sermonTopics.contains(x) && _saved.add(x)) _saveOwn();
     Navigator.pop(context, x);
   }
 
@@ -813,7 +824,7 @@ class _TopicPickerState extends State<_TopicPicker> {
     final q = _q.text.trim();
     int cmp(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
     // свои и готовые — одним списком по алфавиту, без удалённых
-    final all = {...widget.custom, ...sermonTopics, if (_current.isNotEmpty) _current}.where((x) => !_hidden.contains(x)).toList()..sort(cmp);
+    final all = {...widget.custom, ...sermonTopics, ..._saved, if (_current.isNotEmpty) _current}.where((x) => !_hidden.contains(x)).toList()..sort(cmp);
     bool hit(String x) => q.isEmpty || _fold(x).contains(_fold(q));
     final exists = all.any((x) => _fold(x) == _fold(q));
     Widget item(String label, {IconData? icon, bool on = false, bool accent = false, required String result}) => ListTile(

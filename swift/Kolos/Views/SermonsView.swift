@@ -550,13 +550,21 @@ private struct TopicPickerSheet: View {
 
     private var hidden: Set<String> { Set(hiddenRaw.split(separator: "\n").map(String.init)) }
 
+    /// Созданные темы (через «\n»): остаются в списке, даже когда ни у одной проповеди уже не стоят
+    @AppStorage("sermonTopicsOwn") private var ownRaw = ""
+
+    private var saved: Set<String> { Set(ownRaw.split(separator: "\n").map(String.init)) }
+
     private func setHidden(_ h: Set<String>) {
         hiddenRaw = h.sorted().joined(separator: "\n")
     }
 
     /// Удалить тему из списка; если она стоит у этой проповеди — проповедь остаётся без темы (окно не закрывается)
     private func remove(_ t: String) {
-        withAnimation(.snappy(duration: 0.25)) { setHidden(hidden.union([t])) }
+        withAnimation(.snappy(duration: 0.25)) {
+            setHidden(hidden.union([t]))
+            ownRaw = saved.subtracting([t]).sorted().joined(separator: "\n")
+        }
         if t == current { onPick("") }
     }
 
@@ -571,6 +579,10 @@ private struct TopicPickerSheet: View {
         let name = t.trimmingCharacters(in: .whitespaces)
         // выбрали или создали заново удалённую тему — она возвращается в список
         if hidden.contains(name) { setHidden(hidden.subtracting([name])) }
+        // своя тема запоминается — не пропадёт, когда у этой проповеди выберут другую
+        if !name.isEmpty && !SermonTopics.presets.contains(name) && !saved.contains(name) {
+            ownRaw = saved.union([name]).sorted().joined(separator: "\n")
+        }
         onPick(name)
         dismiss()
     }
@@ -590,7 +602,7 @@ private struct TopicPickerSheet: View {
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
         // свои и готовые — одним списком по алфавиту, без удалённых
-        let all = Set(custom + SermonTopics.presets + (current.isEmpty ? [] : [current]))
+        let all = Set(custom + SermonTopics.presets + Array(saved) + (current.isEmpty ? [] : [current]))
             .subtracting(hidden)
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         let exists = all.contains { fold($0) == fold(q) }
