@@ -1090,9 +1090,9 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
       child: Stack(children: [
       Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-      // лёгкий фон, как у карточек планов; заметка для себя — ещё приглушённее
+      // стих — фон карточек планов; заметка для себя — плотная жёлтая (как стикер), свой текст — голубая
       decoration: BoxDecoration(
-        color: note ? mix(pal.muted, 0.07, sermonCardBg(pal)) : sermonCardBg(pal),
+        color: note ? sermonNoteFill(pal) : verse ? sermonCardBg(pal) : sermonTextFill(pal),
         borderRadius: BorderRadius.circular(iosPal(pal) ? 12 : kRadius),
         border: iosPal(pal) ? null : Border.all(color: pal.line), // стиль iPhone: карточка без обводки, как группа строк iOS
       ),
@@ -1244,9 +1244,9 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
                     child: Row(children: [
-                      AIcon(ico(LucideIcons.stickyNote), size: 13, color: pal.muted),
+                      AIcon(ico(LucideIcons.stickyNote), size: 13, color: sermonNoteInk(pal)),
                       const SizedBox(width: 4),
-                      Text(t('Заметка для себя'), style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: pal.muted)),
+                      Text(t('Заметка для себя'), style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: sermonNoteInk(pal))),
                     ]),
                   ),
                 _TextBlock(pal: pal, sermonId: sermonId, block: block, fresh: fresh, onDone: onFreshDone, note: note),
@@ -1695,6 +1695,15 @@ class _PulpitState extends ConsumerState<Pulpit> {
   }
 }
 
+
+/// Карточка заметки для себя — плотная жёлтая (как в iPhone-версии): видна на сером фоне и рядом со стихами
+Color sermonNoteFill(Palette pal) => pal.dark ? const Color(0xFF42340E) : const Color(0xFFFFEEA8);
+
+/// Подпись заметки — тёмно-янтарная (в тёмной теме — тёплый жёлтый)
+Color sermonNoteInk(Palette pal) => pal.dark ? const Color(0xFFFFCC40) : const Color(0xFF966200);
+
+/// Карточка «Свой текст» — плотная спокойная голубая
+Color sermonTextFill(Palette pal) => pal.dark ? const Color(0xFF142A48) : const Color(0xFFD6E8FF);
 
 // --- Поиск стихов для проповеди --------------------------------------------------------------------------
 

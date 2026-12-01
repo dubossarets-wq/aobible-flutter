@@ -264,7 +264,7 @@ struct SermonEditor: View {
         .padding(.horizontal, 18)
         .padding(.top, 16)
         .padding(.bottom, 22)
-        .background { BlockRow.background(b.type).clipShape(shape) }
+        .background { CardBackdrop(type: b.type, notch: Self.plusRing / 2, offset: Self.cardGap / 2) }
         .contentShape(shape)
         .overlay(alignment: .topTrailing) {
             Button {
@@ -333,6 +333,8 @@ struct SermonEditor: View {
         .overlay(alignment: .topLeading) {
             if let did = dragId, let b = byId[did], let f = frames[did] {
                 cardFace(b, sb: sb)
+                    // у висящей карточки вырезов нет
+                    .environment(\.inserterHidden, true)
                     .frame(width: f.width, height: f.height)
                     .scaleEffect(1.03)
                     .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
@@ -658,6 +660,13 @@ struct NotchedCard: Shape {
     var offset: CGFloat
     var radius: CGFloat = 22
     var fillet: CGFloat = 9
+    /// Глубина вырезов: 1 — полные, 0 — прямой край (пока блок тянут, «+» скрыты — вырезы плавно разглаживаются)
+    var depth: CGFloat = 1
+
+    var animatableData: CGFloat {
+        get { depth }
+        set { depth = newValue }
+    }
 
     /// Точки края с вырезом у верхней кромки (y = 0), слева направо; центр выреза — cx
     private func notchPoints(_ cx: CGFloat) -> [CGPoint] {
@@ -685,7 +694,8 @@ struct NotchedCard: Shape {
         // правое скругление: от касания с вырезом до кромки
         let t2 = atan2(n.y - f2.y, n.x - f2.x)
         arc(f2, f, t2, -.pi / 2)
-        return pts
+        // глубина: все точки выреза прижимаются к кромке (y = 0) — край выпрямляется без рывка
+        return pts.map { CGPoint(x: $0.x, y: $0.y * depth) }
     }
 
     func path(in rect: CGRect) -> Path {
@@ -707,14 +717,26 @@ struct NotchedCard: Shape {
 }
 
 extension Color {
-    /// Цвет заметки для себя: в светлой теме — тёмно-оранжевый (обычный оранжевый на светлом фоне сливался),
-    /// в тёмной — системный оранжевый
+    private static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> UIColor {
+        UIColor(red: r / 255, green: g / 255, blue: b / 255, alpha: 1)
+    }
+
+    /// Подпись заметки для себя: в светлой теме — тёмно-янтарная (читается на жёлтой карточке),
+    /// в тёмной — тёплый жёлтый
     static let noteOrange = Color(UIColor { t in
-        t.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0.72, green: 0.34, blue: 0.0, alpha: 1)
+        t.userInterfaceStyle == .dark ? rgb(255, 204, 64) : rgb(150, 98, 0)
     })
-    /// Подложка заметки: в светлой теме чуть плотнее, чтобы карточка заметки отличалась от белых
+    /// Карточка заметки — плотная жёлтая, как стикер: сразу видно на сером фоне и рядом с белыми стихами
     static let noteFill = Color(UIColor { t in
-        UIColor.systemOrange.withAlphaComponent(t.userInterfaceStyle == .dark ? 0.12 : 0.16)
+        t.userInterfaceStyle == .dark ? rgb(66, 52, 14) : rgb(255, 238, 168)
+    })
+    /// Подпись «Свой текст» — голубая (в светлой теме темнее, чтобы читалась на голубой карточке)
+    static let textBlue = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? rgb(120, 180, 255) : rgb(20, 96, 196)
+    })
+    /// Карточка «Свой текст» — плотная спокойная голубая
+    static let textFill = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? rgb(20, 42, 72) : rgb(214, 232, 255)
     })
 }
 
@@ -836,6 +858,20 @@ extension EnvironmentValues {
     @Entry var inserterHidden: Bool = false
 }
 
+/// Фон карточки блока с вырезами под «+»; пока блок тянут (кружки скрыты) — вырезы плавно разглаживаются
+private struct CardBackdrop: View {
+    let type: String
+    let notch: CGFloat
+    let offset: CGFloat
+    @Environment(\.inserterHidden) private var hidden
+
+    var body: some View {
+        BlockRow.background(type)
+            .clipShape(NotchedCard(notch: notch, offset: offset, depth: hidden ? 0 : 1))
+            .animation(.snappy(duration: 0.28), value: hidden)
+    }
+}
+
 /// Кнопка «+» гаснет, пока блок тянут пальцем
 private struct InserterVisibility<C: View>: View {
     @Environment(\.inserterHidden) private var hidden
@@ -882,20 +918,21 @@ private struct BlockRow: View {
         (try? AttributedString(markdown: current, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(current)
     }
 
-    /// Цвет вида блока: стих — акцент, заметка — оранжевый, свой текст — серый
+    /// Цвет вида блока: стих — акцент, заметка — янтарный, свой текст — голубой
     private var tint: Color {
         switch block.type {
         case "verse": Color.accentColor
         case "note": Color.noteOrange
-        default: Color.secondary
+        default: Color.textBlue
         }
     }
 
-    /// Фон карточки: заметка для себя чуть подкрашена — сразу видно, что она не уйдёт в «Поделиться»
+    /// Фон карточки: заметка — жёлтая (сразу видно, что не уйдёт в «Поделиться»), свой текст — голубой
     static func background(_ type: String) -> some View {
         ZStack {
             Color(.secondarySystemGroupedBackground)
-            if type == "note" { Color.noteFill }
+            // заметка — жёлтая, свой текст — голубой, стих — белый
+            if type == "note" { Color.noteFill } else if type == "text" { Color.textFill }
         }
     }
 
