@@ -143,16 +143,30 @@ struct SermonEditor: View {
     @State private var frames: [String: CGRect] = [:]
     @State private var swapTick = 0
 
-    /// Палец сдвинулся: карточка идёт за ним; прошла середину соседней — они меняются местами
-    private func dragMoved(_ id: String, fingerY: CGFloat, blocks: [SermonBlock]) {
-        if dragId == nil {
-            dragId = id
-            dragOrder = blocks.map(\.id)
-            grabDelta = nil
+    /// Где палец (в колонке блоков) и прокрутка у края, пока блок тянут
+    @State private var fingerY: CGFloat = 0
+    @State private var auto = DragAutoScroll()
+
+    /// Зажали карточку: она приподнимается и висит под пальцем там, где её взяли
+    private func liftBlock(_ id: String, fingerY y: CGFloat, blocks: [SermonBlock]) {
+        guard dragId == nil, let f = frames[id] else { return }
+        dragOrder = blocks.map(\.id)
+        grabDelta = y - f.midY
+        fingerY = y
+        dragCenter = f.midY
+        dragId = id
+        // палец у края — список едет сам, карточка остаётся под пальцем
+        auto.onScroll = { d in
+            fingerY += d
+            dragMoved(id, fingerY: fingerY)
         }
-        guard let f = frames[id] else { return }
-        if grabDelta == nil { grabDelta = fingerY - f.midY }
-        dragCenter = fingerY - (grabDelta ?? 0)
+    }
+
+    /// Палец сдвинулся: карточка идёт за ним; прошла середину соседней — они меняются местами
+    private func dragMoved(_ id: String, fingerY y: CGFloat) {
+        guard dragId == id, let g = grabDelta else { return }
+        fingerY = y
+        dragCenter = y - g
         guard var order = dragOrder, let i = order.firstIndex(of: id) else { return }
         if i + 1 < order.count, let next = frames[order[i + 1]], dragCenter > next.midY {
             order.swapAt(i, i + 1)
@@ -165,13 +179,18 @@ struct SermonEditor: View {
         swapTick += 1
     }
 
-    /// Отпустили: новый порядок сохраняется (одна запись для «Отменить»), карточка плавно встаёт на место
-    private func dragEnded(_ sb: Binding<Sermon>) {
+    /// Отпустили: новый порядок сохраняется (одна запись для «Отменить»), карточка плавно встаёт в своё место
+    private func dropBlock(_ sb: Binding<Sermon>) {
+        auto.onScroll = nil
+        guard let id = dragId else { return }
         if let order = dragOrder, order != sb.wrappedValue.blocks.map(\.id) {
             let byId = Dictionary(sb.wrappedValue.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             sb.wrappedValue.blocks = order.compactMap { byId[$0] }
         }
-        withAnimation(.snappy(duration: 0.25)) {
+        let home = frames[id]?.midY ?? dragCenter
+        withAnimation(.snappy(duration: 0.22)) {
+            dragCenter = home
+        } completion: {
             dragId = nil
             dragOrder = nil
             grabDelta = nil
@@ -219,6 +238,20 @@ struct SermonEditor: View {
 
     /// Карточка блока: зажать — и перетащить на другую карточку или на «+» (без всплывающих меню); крестик в углу — удалить
     private func card(_ b: SermonBlock, sb: Binding<Sermon>, all: [SermonBlock]) -> some View {
+        cardFace(b, sb: sb)
+            // место карточки в колонке: по нему видно, когда висящая карточка прошла середину соседней
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("blocks")) } action: { frames[b.id] = $0 }
+            // зажать и вести — системный жест: пока палец не задержался, страница прокручивается как обычно
+            .gesture(LiftGesture(
+                auto: auto,
+                began: { y in liftBlock(b.id, fingerY: y, blocks: all) },
+                moved: { y in dragMoved(b.id, fingerY: y) },
+                ended: { dropBlock(sb) }
+            ))
+    }
+
+    /// Сама карточка: текст блока на фоне с вырезами под «+», крестик удаления в углу
+    private func cardFace(_ b: SermonBlock, sb: Binding<Sermon>) -> some View {
         // у верхнего и нижнего края — вырезы под кружок «+» с плавным скруглением, а не резким срезом
         let shape = NotchedCard(notch: Self.plusRing / 2, offset: Self.cardGap / 2)
         return BlockRow(block: b) { updated in
@@ -233,28 +266,6 @@ struct SermonEditor: View {
         .padding(.bottom, 22)
         .background { BlockRow.background(b.type).clipShape(shape) }
         .contentShape(shape)
-        // место карточки в колонке — до сдвига пальцем: по нему видно, когда карточка прошла середину соседней
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("blocks")) } action: { frames[b.id] = $0 }
-        // зажать и вести: карточка идёт за пальцем (там, где её взяли), остальные расступаются
-        .gesture(
-            LongPressGesture(minimumDuration: 0.3)
-                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("blocks")))
-                .onChanged { v in
-                    if case .second(true, let drag) = v {
-                        if dragId == nil {
-                            // приподняли — сразу, ещё до движения пальца
-                            withAnimation(.snappy(duration: 0.2)) {
-                                dragId = b.id
-                                dragOrder = all.map(\.id)
-                                grabDelta = nil
-                                dragCenter = frames[b.id]?.midY ?? 0
-                            }
-                        }
-                        if let drag { dragMoved(b.id, fingerY: drag.location.y, blocks: all) }
-                    }
-                }
-                .onEnded { _ in dragEnded(sb) }
-        )
         .overlay(alignment: .topTrailing) {
             Button {
                 // запись для «Отменить» делает сама привязка проповеди
@@ -376,13 +387,24 @@ struct SermonEditor: View {
                                     }
                                     // пока тянут — «+» не мешают
                                     .environment(\.inserterHidden, dragId != nil)
-                                    .scaleEffect(lifted ? 1.03 : 1)
-                                    .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: lifted ? 18 : 0, y: lifted ? 8 : 0)
-                                    .offset(y: lifted ? dragCenter - (frames[b.id]?.midY ?? dragCenter) : 0)
-                                    // поднятая — поверх всех; остальные: карточка выше — поверх следующей (её «+» не прячется)
-                                    .zIndex(lifted ? 10_000 : Double(shown.count - i))
+                                    // взятая карточка висит под пальцем, здесь — пустое место под неё
+                                    .opacity(lifted ? 0.001 : 1)
+                                    // карточка выше — поверх следующей (её «+» не прячется)
+                                    .zIndex(Double(shown.count - i))
                             }
                         }
+                        // висящая карточка: идёт ровно за пальцем, без запаздывания
+                        .overlay(alignment: .topLeading) {
+                            if let did = dragId, let b = byId[did], let f = frames[did] {
+                                cardFace(b, sb: sb)
+                                    .frame(width: f.width, height: f.height)
+                                    .scaleEffect(1.03)
+                                    .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
+                                    .offset(x: f.minX, y: dragCenter - f.height / 2)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .background(ScrollFinder(auto: auto))
                         .coordinateSpace(.named("blocks"))
                         .sensoryFeedback(.impact(weight: .medium), trigger: dragId != nil)
                         .sensoryFeedback(.selection, trigger: swapTick)
@@ -683,6 +705,117 @@ extension Color {
     static let noteFill = Color(UIColor { t in
         UIColor.systemOrange.withAlphaComponent(t.userInterfaceStyle == .dark ? 0.12 : 0.16)
     })
+}
+
+/// Зажать карточку и вести — системный распознаватель UIKit, как в «Напоминаниях»: пока палец не задержался
+/// на 0,35 с, ведёт прокрутка страницы; задержался — карточка поднимается и идёт за пальцем
+private struct LiftGesture: UIGestureRecognizerRepresentable {
+    let auto: DragAutoScroll
+    let began: (CGFloat) -> Void
+    let moved: (CGFloat) -> Void
+    let ended: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let r = UILongPressGestureRecognizer()
+        r.minimumPressDuration = 0.35
+        return r
+    }
+
+    func handleUIGestureRecognizerAction(_ r: UILongPressGestureRecognizer, context: Context) {
+        let y = context.converter.location(in: .named("blocks")).y
+        switch r.state {
+        case .began:
+            began(y)
+            auto.recognizer = r
+            auto.start()
+        case .changed:
+            moved(y)
+        case .ended, .cancelled, .failed:
+            auto.stop()
+            ended()
+        default:
+            break
+        }
+    }
+}
+
+/// Прокрутка у края, пока блок тянут: палец у верхнего или нижнего края — список плавно едет сам
+/// (чем ближе к краю, тем быстрее), карточку можно донести в любое место длинной проповеди
+@MainActor
+final class DragAutoScroll: NSObject {
+    weak var scrollView: UIScrollView?
+    weak var recognizer: UIGestureRecognizer?
+    /// На сколько сдвинулась страница за кадр
+    var onScroll: (@MainActor (CGFloat) -> Void)?
+    private var link: CADisplayLink?
+
+    func start() {
+        guard link == nil else { return }
+        let l = CADisplayLink(target: self, selector: #selector(tick))
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        recognizer = nil
+    }
+
+    @objc private func tick() {
+        guard let sv = scrollView, let rec = recognizer else { return }
+        // где палец в видимой части страницы (без панелей сверху и снизу)
+        let y = rec.location(in: sv).y - sv.contentOffset.y
+        let top = sv.adjustedContentInset.top
+        let bottom = sv.bounds.height - sv.adjustedContentInset.bottom
+        let zone: CGFloat = 90
+        var k: CGFloat = 0
+        if y < top + zone {
+            k = -min(1, (top + zone - y) / zone)
+        } else if y > bottom - zone {
+            k = min(1, (y - (bottom - zone)) / zone)
+        }
+        guard k != 0 else { return }
+        let minY = -sv.adjustedContentInset.top
+        let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
+        let newY = min(max(sv.contentOffset.y + k * abs(k) * 16, minY), maxY)
+        let d = newY - sv.contentOffset.y
+        guard abs(d) > 0.01 else { return }
+        sv.contentOffset.y = newY
+        onScroll?(d)
+    }
+}
+
+/// Находит UIScrollView, в котором лежит колонка блоков (нужен для прокрутки у края)
+private struct ScrollFinder: UIViewRepresentable {
+    let auto: DragAutoScroll
+
+    func makeUIView(context: Context) -> FinderView {
+        let v = FinderView()
+        v.isUserInteractionEnabled = false
+        v.auto = auto
+        return v
+    }
+
+    func updateUIView(_ v: FinderView, context: Context) {
+        v.auto = auto
+        v.find()
+    }
+
+    final class FinderView: UIView {
+        weak var auto: DragAutoScroll?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            find()
+        }
+
+        func find() {
+            var v = superview
+            while let cur = v, !(cur is UIScrollView) { v = cur.superview }
+            if let sv = v as? UIScrollView { auto?.scrollView = sv }
+        }
+    }
 }
 
 extension EnvironmentValues {
