@@ -36,6 +36,8 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         ITSAppUsesNonExemptEncryption: false
+        # анимации и прокрутка до 120 Гц на экранах ProMotion (без ключа iOS ограничивает приложение 60 Гц)
+        CADisableMinimumFrameDurationOnPhone: true
         NSAlarmKitUsageDescription: Будильник напомнит о чтении Библии в выбранное вами время.
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations:

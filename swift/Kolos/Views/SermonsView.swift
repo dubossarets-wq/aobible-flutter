@@ -871,7 +871,9 @@ final class DragAutoScroll: NSObject {
 
     func start() {
         guard link == nil else { return }
-        let l = CADisplayLink(target: self, selector: #selector(tick))
+        let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        // до 120 Гц на ProMotion: прокрутка идёт так же плавно, как палец
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
         l.add(to: .main, forMode: .common)
         link = l
     }
@@ -882,8 +884,10 @@ final class DragAutoScroll: NSObject {
         recognizer = nil
     }
 
-    @objc private func tick() {
+    @objc private func tick(_ link: CADisplayLink) {
         guard let sv = scrollView, let rec = recognizer else { return }
+        // длительность кадра (1/120 или 1/60 с): скорость прокрутки не зависит от частоты экрана
+        let frames = CGFloat(max(0.004, min(0.05, link.targetTimestamp - link.timestamp)) * 60)
         // где палец в видимой части страницы (без панелей сверху и снизу)
         let y = rec.location(in: sv).y - sv.contentOffset.y
         let top = sv.adjustedContentInset.top
@@ -898,7 +902,7 @@ final class DragAutoScroll: NSObject {
         guard k != 0 else { return }
         let minY = -sv.adjustedContentInset.top
         let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
-        let newY = min(max(sv.contentOffset.y + k * abs(k) * 16, minY), maxY)
+        let newY = min(max(sv.contentOffset.y + k * abs(k) * 16 * frames, minY), maxY)
         let d = newY - sv.contentOffset.y
         guard abs(d) > 0.01 else { return }
         sv.contentOffset.y = newY
