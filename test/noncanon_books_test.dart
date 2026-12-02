@@ -1,12 +1,19 @@
 // Неканонические книги в справочнике: свои ссылки распознаются, канонические сокращения не перехвачены,
 // в планах «Вся Библия» и «Ветхий Завет» их нет
 import 'package:kolos/core/books.dart';
+import 'package:kolos/core/settings.dart';
 import 'package:kolos/features/plans/plan_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(Books.load);
+  setUpAll(() async {
+    await Books.load();
+    // планы читают выбор неканонических книг из настроек (planDcSel)
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
 
   test('ссылки: неканонические книги и прежние сокращения', () {
     final b = Books.instance;

@@ -134,7 +134,7 @@ class MoreSheet extends ConsumerWidget {
       ),
       // Переключатели, которые человек сам вынес в меню (Настройки → «Меню «Ещё»»)
       if (menuFlag(s, 'focus'))
-        _Entry(icon: s.get<bool>('focusMode') ? LucideIcons.eyeOff : LucideIcons.eye, label: t('Режим чтения'), extra: onOff(s.get<bool>('focusMode')), keep: true, order: 500, run: (_, r) => r.read(settingsProvider.notifier).set({'focusMode': !s.get<bool>('focusMode')})),
+        _Entry(icon: s.get<bool>('focusMode') ? LucideIcons.eyeOff : LucideIcons.eye, label: t('Чтение без кнопок'), extra: onOff(s.get<bool>('focusMode')), keep: true, order: 500, run: (_, r) => r.read(settingsProvider.notifier).set({'focusMode': !s.get<bool>('focusMode')})),
       if (menuFlag(s, 'book'))
         _Entry(icon: LucideIcons.bookOpenText, label: t('Как книга'), extra: onOff(s.get<bool>('bookMode')), keep: true, order: 510, run: (_, r) => r.read(settingsProvider.notifier).set({'bookMode': !s.get<bool>('bookMode'), 'continuousVerses': false})),
       if (menuFlag(s, 'split') && split) ...[

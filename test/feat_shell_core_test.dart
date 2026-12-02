@@ -583,7 +583,7 @@ void main() {
   });
 
   testWidgets('Режим чтения выключен в настройках: панели на месте, даже если читалка просит спрятать', (tester) async {
-    await start(tester);
+    await start(tester, settings: {'hideOnScroll': false});
     focusHidden.value = true;
     await tester.pumpAndSettle();
     expect(find.byTooltip('Читать параллельно').hitTestable(), findsOneWidget);

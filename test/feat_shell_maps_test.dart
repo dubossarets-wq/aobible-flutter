@@ -468,7 +468,8 @@ void main() {
         Hub.listenFrom = (c, r, p, at) {};
         final c = await start(tester, look, (ctx, r) => openMore(ctx, r, 0));
         for (final label in ['Закладка на это место', 'Проповеди', 'Карты', 'Слушать с этого места', 'Оформление', 'Настройки']) {
-          expect(find.text(label), findsOneWidget, reason: label);
+          // при крупном тексте нижние пункты — за краем листа (прокручиваются)
+          expect(find.text(label, skipOffstage: false), findsOneWidget, reason: label);
         }
         expect(find.text('Мои данные'), findsNothing); // их в веб-версии в «Ещё» нет — они в «Настройках»
         expect(find.text('Аудио'), findsNothing);

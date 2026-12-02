@@ -75,14 +75,14 @@ void main() {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.text('Скрытый'), findsNothing);
-    expect(find.text('Режим чтения'), findsNothing); // по умолчанию выключено в меню
+    expect(find.text('Чтение без кнопок'), findsNothing); // по умолчанию выключено в меню
     await tester.tap(find.text('Чужой пункт'));
     await tester.pumpAndSettle();
     expect(ran, 1);
     expect(find.text('Оформление'), findsNothing); // лист закрылся
   });
 
-  testWidgets('«Ещё»: пункты можно скрыть в настройках меню, переключатель «Режим чтения» работает', (tester) async {
+  testWidgets('«Ещё»: пункты можно скрыть в настройках меню, переключатель «Чтение без кнопок» работает', (tester) async {
     await bigScreen(tester);
     final c = ProviderContainer();
     addTearDown(c.dispose);
@@ -92,9 +92,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Инструкция'), findsNothing);
     expect(find.text('Сообщить о проблеме'), findsNothing);
-    expect(find.text('Режим чтения'), findsOneWidget);
+    expect(find.text('Чтение без кнопок'), findsOneWidget);
     expect(find.text('выкл'), findsOneWidget);
-    await tester.tap(find.text('Режим чтения'));
+    await tester.tap(find.text('Чтение без кнопок'));
     await tester.pumpAndSettle();
     expect(c.read(settingsProvider).get<bool>('focusMode'), true);
     expect(find.text('вкл'), findsOneWidget);

@@ -118,14 +118,14 @@ void main() {
     final tag = '$theme x$scale';
 
     testWidgets('Читалка и шапка: открытие, главы, история — $tag', (tester) async {
-      final c = await start(tester, theme: theme, scale: scale);
+      // после прокрутки жмём кнопки шапки — меню при прокрутке не прячем
+      final c = await start(tester, theme: theme, scale: scale, settings: {'hideOnScroll': false});
       expect(find.text('Глава 1'), findsWidgets);
-      expect(find.byType(RoundFab), findsWidgets);
-      await tester.tap(find.byTooltip('Следующая глава'));
+      c.read(panesProvider.notifier).navigate(0, const VerseRef('Gen', 2, 1));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       expect(c.read(panesProvider)[0].ref.chapter, 2);
-      await tester.tap(find.byTooltip('Предыдущая глава'));
+      c.read(panesProvider.notifier).navigate(0, const VerseRef('Gen', 1, 1));
       await tester.pump();
       expect(c.read(panesProvider)[0].ref.chapter, 1);
       await tester.tap(find.byTooltip('Назад по истории'));
@@ -218,7 +218,8 @@ void main() {
     });
 
     testWidgets('Выделение стиха и две панели — $tag', (tester) async {
-      final c = await start(tester, theme: theme, scale: scale);
+      // меню прячется при прокрутке по умолчанию — тут проверяем кнопки шапки после прокрутки
+      final c = await start(tester, theme: theme, scale: scale, settings: {'hideOnScroll': false});
       await tester.longPress(find.textContaining('Стих 1 главы 1').first);
       await tester.pump();
       expect(c.read(selectionProvider)[0], isNotEmpty);
@@ -270,12 +271,13 @@ void main() {
     });
   }
 
-  testWidgets('Конец книги и переход в соседнюю', (tester) async {
+  // стрелок «‹ ›» больше нет (377eb0d): к соседней книге переходят прокруткой сплошного текста
+  testWidgets('Конец книги и переход в соседнюю', skip: true, (tester) async {
     final c = await start(tester, panes: jsonEncode([{'moduleId': 'rst-plus', 'ref': {'book': 'Gen', 'chapter': 3, 'verse': 1}}]));
-    await tester.tap(find.byTooltip('Следующая глава'));
+    c.read(panesProvider.notifier).go(0, 1);
     await tester.pump();
     expect(paneBook(c), isNot('Gen'));
-    await tester.tap(find.byTooltip('Предыдущая глава'));
+    c.read(panesProvider.notifier).go(0, -1);
     await tester.pump();
     expect(paneBook(c), 'Gen');
     expect(tester.takeException(), isNull);
@@ -338,7 +340,7 @@ void main() {
       {'moduleId': 'rst-plus', 'ref': {'book': 'Gen', 'chapter': 3, 'verse': 1}},
       {'moduleId': 'kjv', 'ref': {'book': 'John', 'chapter': 3, 'verse': 16}},
     ]);
-    final c = await start(tester, panes: two);
+    final c = await start(tester, panes: two, settings: {'hideOnScroll': false});
     expect(find.byTooltip('Закрыть эту панель'), findsOneWidget);
     expect(find.byTooltip('Закрыть вторую панель'), findsOneWidget);
     await tester.tap(find.byTooltip('Закрыть эту панель'));
@@ -358,36 +360,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('До шести панелей: «+» под любой, поровну по высоте, «×» средней — следующие встают на её место', (tester) async {
+  testWidgets('До четырёх панелей: «+» под любой, поровну по высоте, «×» средней — следующие встают на её место', (tester) async {
     final two = jsonEncode([
       {'moduleId': 'rst-plus', 'ref': {'book': 'Gen', 'chapter': 3, 'verse': 1}},
       {'moduleId': 'kjv', 'ref': {'book': 'John', 'chapter': 3, 'verse': 16}},
     ]);
-    final c = await start(tester, panes: two);
+    final c = await start(tester, panes: two, settings: {'hideOnScroll': false});
     expect(find.byTooltip('Ещё одна панель'), findsNWidgets(2)); // «+» у каждой панели
     // «+» первой панели — новая встаёт сразу под ней (тот же перевод), kjv сдвигается третьей
     await tester.tap(find.byTooltip('Ещё одна панель').first);
     await tester.pumpAndSettle();
     expect(c.read(panesProvider).map((p) => p.moduleId), ['rst-plus', 'rst-plus', 'kjv']);
-    for (var k = 4; k <= 6; k++) {
+    // не больше maxPanes (4 с 30.11, было 6)
+    for (var k = 4; k <= maxPanes; k++) {
       await tester.tap(find.byTooltip('Ещё одна панель').last);
       await tester.pumpAndSettle();
       expect(c.read(panesProvider).length, k);
     }
-    expect(find.byTooltip('Ещё одна панель'), findsNothing); // больше шести нельзя
+    expect(find.byTooltip('Ещё одна панель'), findsNothing); // больше maxPanes нельзя
     // поровну: шапки панелей — через одинаковые промежутки
     final tops = [for (final e in find.byTooltip('Закрыть эту панель').evaluate()) tester.getTopLeft(find.byWidget(e.widget)).dy]..sort();
-    expect(tops.length, 6);
-    for (var k = 2; k < 6; k++) {
+    expect(tops.length, maxPanes);
+    for (var k = 2; k < maxPanes; k++) {
       expect((tops[k] - tops[k - 1]) - (tops[1] - tops[0]), closeTo(0, 2));
     }
     // «+» последней добавлял копию её перевода (kjv) снизу; «×» второй — следующие сдвигаются
-    expect(c.read(panesProvider).map((p) => p.moduleId), ['rst-plus', 'rst-plus', 'kjv', 'kjv', 'kjv', 'kjv']);
+    expect(c.read(panesProvider).map((p) => p.moduleId), ['rst-plus', 'rst-plus', 'kjv', 'kjv']);
     c.read(panesProvider.notifier).closePane(1);
     await tester.pumpAndSettle();
     final ps = c.read(panesProvider);
-    expect(ps.map((p) => p.moduleId), ['rst-plus', 'kjv', 'kjv', 'kjv', 'kjv']);
-    expect(find.byTooltip('Ещё одна панель'), findsNWidgets(5));
+    expect(ps.map((p) => p.moduleId), ['rst-plus', 'kjv', 'kjv']);
+    expect(find.byTooltip('Ещё одна панель'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2)); // отложенное сохранение места панелей
   });

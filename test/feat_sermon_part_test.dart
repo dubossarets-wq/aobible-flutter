@@ -252,7 +252,7 @@ void main() {
     tmp.dispose();
     await boot(tester, variants.first, null);
     expect(find.text('ПОСЛАНИЯ ИОАННА'), findsOneWidget);
-    expect(find.text('БЕЗ СЕРИИ'), findsOneWidget);
+    expect(find.text('БЕЗ ТЕМЫ'), findsOneWidget);
     // недавние — сверху; «По алфавиту» — по названию
     double y(String t) => tester.getTopLeft(find.text(t)).dy;
     expect(y('Любовь Божья') < y('Свет миру'), true);

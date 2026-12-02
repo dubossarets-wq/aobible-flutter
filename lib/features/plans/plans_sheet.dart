@@ -127,6 +127,12 @@ class _PlansSheetState extends ConsumerState<PlansSheet> {
     prefs.setString('customPlanBooks', jsonEncode(_own));
   }
 
+  /// «Снять все» / «Выбрать все» (как на iPhone)
+  void _setOwn(List<String> ids) => setState(() {
+        _own = ids;
+        prefs.setString('customPlanBooks', jsonEncode(_own));
+      });
+
   void _toggleBook(String id) => setState(() {
         _own = _own.contains(id) ? [for (final x in _own) if (x != id) x] : [..._own, id];
         prefs.setString('customPlanBooks', jsonEncode(_own));
@@ -429,7 +435,7 @@ class _PlansSheetState extends ConsumerState<PlansSheet> {
         const SizedBox(height: 10),
         _DcBlock(pal: pal, onChanged: () => setState(_recalc)),
         // свои книги раскрываются и сворачиваются плавно
-        Reveal(open: _scope == 'own', child: Padding(padding: const EdgeInsets.only(top: 10), child: _BookPicker(pal: pal, value: _own, onToggle: _toggleBook))),
+        Reveal(open: _scope == 'own', child: Padding(padding: const EdgeInsets.only(top: 10), child: _BookPicker(pal: pal, value: _own, onToggle: _toggleBook, onSetAll: _setOwn))),
         const SizedBox(height: 12),
         ..._daysBlock(pal, days, _daysCtl, _setDays, (v) => setState(() => _days = int.tryParse(v) ?? 90), _seqBooks),
       ];
@@ -483,7 +489,7 @@ class _PlansSheetState extends ConsumerState<PlansSheet> {
         ],
         _DcBlock(pal: pal, onChanged: () => setState(_recalc)),
         const SizedBox(height: 10),
-        Reveal(open: _streams.containsKey('own'), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _BookPicker(pal: pal, value: _own, onToggle: _toggleBook))),
+        Reveal(open: _streams.containsKey('own'), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _BookPicker(pal: pal, value: _own, onToggle: _toggleBook, onSetAll: _setOwn))),
         // «За срок» ↔ «Глав в день»: срок и пояснение сменяют друг друга плавно
         Reveal(open: _parMode == 'period', child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _daysBlock(pal, _periodDays, _periodCtl, _setPeriod, (v) => setState(() => _periodDays = int.tryParse(v) ?? 90), _parBooks))),
         Reveal(
@@ -1865,17 +1871,34 @@ class _DcBlockState extends State<_DcBlock> {
 
 /// Свои книги для плана: сетка коротких названий по Заветам, нажатие — выбрать или убрать (.cp-books)
 class _BookPicker extends StatelessWidget {
-  const _BookPicker({required this.pal, required this.value, required this.onToggle});
+  const _BookPicker({required this.pal, required this.value, required this.onToggle, required this.onSetAll});
   final Palette pal;
   final List<String> value;
   final void Function(String id) onToggle;
+  /// «Снять все» (пустой список) / «Выбрать все» (все книги выбора)
+  final void Function(List<String> ids) onSetAll;
 
   @override
   Widget build(BuildContext context) {
     final inPlan = planBookIds(); // канонические — только те, что есть в переводе плана
     final dcSel = planDcSel(); // неканонические — только добавленные в блоке «Неканонические книги»
     final groups = [('OT', 'Ветхий Завет'), ('NT', 'Новый Завет'), if (dcSel.isNotEmpty) ('DC', 'Неканонические')];
+    bool shown(BookInfo b, String g) => g == 'DC' ? b.dc && dcSel.contains(b.id) : b.testament == g && !b.dc && (inPlan.isEmpty || inPlan.contains(b.id));
+    final allIds = [for (final g in groups) for (final b in Books.instance.all.where((b) => shown(b, g.$1))) b.id];
+    final none = value.isEmpty;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // все книги отмечены сразу — лишние снимаются; «Снять все» / «Выбрать все» — одним нажатием (как на iPhone)
+        Align(
+          alignment: Alignment.centerRight,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => onSetAll(none ? allIds : const []),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: Text(none ? t('Выбрать все') : t('Снять все'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: pal.accent)),
+            ),
+          ),
+        ),
         for (final (i, g) in groups.indexed) ...[
           if (i > 0) const SizedBox(height: 10),
           Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t(g.$2), style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600, color: pal.muted))),
@@ -1884,7 +1907,7 @@ class _BookPicker extends StatelessWidget {
             final cols = math.max(1, ((c.maxWidth + 6) / 60).floor());
             final w = (c.maxWidth - 6 * (cols - 1)) / cols;
             return Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final b in Books.instance.all.where((b) => g.$1 == 'DC' ? b.dc && dcSel.contains(b.id) : b.testament == g.$1 && !b.dc && (inPlan.isEmpty || inPlan.contains(b.id))))
+              for (final b in Books.instance.all.where((b) => shown(b, g.$1)))
                 SizedBox(
                   width: w,
                   child: Tooltip(

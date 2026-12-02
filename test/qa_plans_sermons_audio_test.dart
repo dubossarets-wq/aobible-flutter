@@ -18,6 +18,7 @@ import 'package:kolos/features/plans/plan_logic.dart';
 import 'package:kolos/features/plans/plan_store.dart';
 import 'package:kolos/features/plans/plans_sheet.dart';
 import 'package:kolos/features/plans/ui_kit.dart' show LucideIcons, showPage;
+import 'package:kolos/features/plans/verse_image.dart';
 import 'package:kolos/features/plans/verse_list.dart';
 import 'package:kolos/features/sermons/sermon_add.dart';
 import 'package:kolos/features/sermons/sermon_store.dart';
@@ -277,7 +278,6 @@ void main() {
       await openPlans(tester, v);
       expect(find.text('Планы чтения'), findsOneWidget);
       expect(find.text('Стих дня'), findsOneWidget);
-      expect(find.text('Картинка'), findsOneWidget);
       expect(find.text('Выберите план'), findsOneWidget);
       await reveal(tester, find.text('Новый Завет за 90 дней'));
       expect(find.text('Новый Завет за 90 дней'), findsOneWidget);
@@ -285,15 +285,16 @@ void main() {
       // назад к стиху дня — прокруткой ровно до него: рывок дальше верха закрывает окно (потянуть вниз — закрыть)
       await tester.scrollUntilVisible(find.text('Стих дня'), -300, scrollable: find.byType(Scrollable).first);
       await spin(tester, 200);
-      await tapText(tester, 'Читать'); // «Читать» стиха дня
+      await tapText(tester, 'Стих дня'); // нажатие на блок стиха дня открывает стих
       expect(c.read(panesProvider).first.ref, isNot(startRef)); // сменили место
       await gone(tester, 'Планы чтения'); // окно закрылось
       await finish(tester);
     });
 
     testWidgets('планы [${v.name}]: картинка со стихом — форматы, размер, «как было»', (tester) async {
-      await openPlans(tester, v);
-      await tapText(tester, 'Картинка');
+      // кнопки «Картинка» в «Стихе дня» нет с 18.11 — окно открывается так же, как из меню стиха
+      await warmSite(tester);
+      await boot(tester, v, (ctx, ref) => showPage(ctx, (_) => VerseImageSheet(refs: const [VerseRef('John', 3, 16)], moduleId: ref.read(settingsProvider).get<String>('primaryModule'))));
       expect(find.text('Картинка со стихом'), findsOneWidget);
       await tapText(tester, 'Квадрат');
       await tapText(tester, 'История');
@@ -423,6 +424,7 @@ void main() {
       expect(daysValue(tester), '14');
       // свои книги: пока ничего не выбрано — кнопка выключена
       await tapText(tester, 'Свои книги');
+      await tapText(tester, 'Снять все');
       final isa = Books.instance.meta('Isa'), acts = Books.instance.meta('Acts');
       await tapTip(tester, isa.name);
       await tapTip(tester, acts.name);

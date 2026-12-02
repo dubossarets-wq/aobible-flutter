@@ -23,7 +23,9 @@ struct WordSheet: View {
     /// выбор статьи: окно закрывается, открывается окно статьи (как во Flutter)
     var onPick: ((String, String) -> Void)? = nil
     @State private var chosen: String?
-    @State private var detent: PresentationDetent = .height(160)
+    /// Высота окна: пока словари ищутся — одна строка (1 × 56 + 72), как в списке разрешённых высот ниже;
+    /// иначе iOS ругается («нет такой высоты») и выбирает высоту сама
+    @State private var detent: PresentationDetent = .height(128)
     @State private var res: LookupResult?
     @State private var places: [BiblePlace] = []
 

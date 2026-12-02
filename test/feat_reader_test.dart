@@ -205,18 +205,18 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Найденное слово подсвечено 8 с, стих мигает — $theme', (tester) async {
+    testWidgets('Найденное слово подсвечено 2 с, стих мигает — $theme', (tester) async {
       final c = await start(tester, theme: theme);
       c.read(panesProvider.notifier).navigate(0, const VerseRef('Gen', 1, 5), highlight: 'светильник');
       await go(tester);
       await go(tester);
       expect(plates(tester, 2), 1); // одно слово «светильник» в стихе 5
       expect(plates(tester, 1), 1); // мигание
-      await tester.pump(const Duration(milliseconds: 2500));
-      expect(plates(tester, 1), 0);
-      expect(plates(tester, 2), 1);
-      await tester.pump(const Duration(milliseconds: 6000));
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(plates(tester, 2), 1); // слово ещё подсвечено
       await tester.pump(const Duration(milliseconds: 1000));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(plates(tester, 1), 0);
       expect(plates(tester, 2), 0);
       expect(tester.takeException(), isNull);
     });
@@ -255,7 +255,7 @@ void main() {
   });
 
   testWidgets('Без режима чтения панели не прячутся', (tester) async {
-    await start(tester);
+    await start(tester, settings: {'hideOnScroll': false});
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
     await tester.pump(const Duration(milliseconds: 300));
     expect(focusHidden.value, isFalse);
@@ -373,7 +373,7 @@ void main() {
     expect(w(), greaterThan(0.7));
   });
 
-  testWidgets('Свайп: влево — следующая глава, у края и при выделении — нет', (tester) async {
+  testWidgets('Свайп влево и вправо главу не переключает (выключено 10.11: случайные переключения)', (tester) async {
     final c = await start(tester);
     expect(c.read(panesProvider)[0].ref.chapter, 1);
     // у левого края экрана — системный жест, глава не меняется
@@ -394,7 +394,7 @@ void main() {
     expect(c.read(panesProvider)[0].ref.chapter, 1);
     await tester.dragFrom(const Offset(300, 400), const Offset(-200, 0));
     await go(tester);
-    expect(c.read(panesProvider)[0].ref.chapter, 2);
+    expect(c.read(panesProvider)[0].ref.chapter, 1);
     await tester.dragFrom(const Offset(100, 400), const Offset(200, 0));
     await go(tester);
     expect(c.read(panesProvider)[0].ref.chapter, 1);

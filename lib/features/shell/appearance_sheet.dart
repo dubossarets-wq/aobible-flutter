@@ -270,7 +270,7 @@ class _AppearanceSheetState extends ConsumerState<AppearanceSheet> {
       'font': t(fontOf(s).label),
       'nums': nums.isEmpty ? t('выкл') : nums.join(', '),
       'colors': over.isEmpty ? t('Как в теме') : t('Свои цвета: {n}', {'n': '${over.length}'}),
-      'ui': [if (s.get<bool>('focusMode')) t('Режим чтения'), t('Кнопки в тексте, меню, верхняя панель')].join(' · '),
+      'ui': [if (s.get<bool>('focusMode')) t('Чтение без кнопок'), t('Кнопки в тексте, меню, верхняя панель')].join(' · '),
       'bg': bgStamp(s) != 0 ? t('С картинкой') : t('Без фона'),
       'comments': _commentsSub(s),
     };
@@ -782,7 +782,7 @@ class _AppearanceSheetState extends ConsumerState<AppearanceSheet> {
           SwitchField(bold: true, label: t('Кнопки параллельных мест'), hint: t('Число после стиха — сколько у него параллельных мест'), value: s.get<bool>('showXrefButtons'), onChanged: (v) => set({'showXrefButtons': v})),
           SwitchField(bold: true, label: t('Значки иллюстраций у стихов'), value: s.get<bool>('showIllustrations'), onChanged: (v) => set({'showIllustrations': v})),
           SwitchField(bold: true, label: t('Прятать меню при прокрутке'), hint: t('Вниз — меню уходит, вверх — возвращается'), value: s.j['hideOnScroll'] != false, onChanged: (v) => set({'hideOnScroll': v})),
-          SwitchField(bold: true, label: t('Режим чтения'), hint: t('Без кнопок в тексте, панель прячется при прокрутке'), value: s.get<bool>('focusMode'), onChanged: (v) => set({'focusMode': v})),
+          SwitchField(bold: true, label: t('Чтение без кнопок'), hint: t('Без кнопок в тексте, панель прячется при прокрутке'), value: s.get<bool>('focusMode'), onChanged: (v) => set({'focusMode': v})),
         ]),
         Card2(title: t('Меню и панели'), children: [
           RangeRow(label: t('Шрифт меню и окон'), big: true, value: s.d('uiFontSize'), min: 13, max: 20, step: 1, onChanged: (v) => set({'uiFontSize': v}), word: _sizeW(14, 16)),
