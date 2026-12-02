@@ -91,6 +91,13 @@ jobs:
           sleep 8
           xcrun simctl io "$DEV" screenshot shots/04-reader-dark.png
           ls -la shots
+          # отладка: ошибки и сбои приложения за время проверки — журнал и отчёты о падениях
+          xcrun simctl spawn "$DEV" log show --last 30m --style compact             --predicate 'process == "Kolos" AND (messageType == error OR messageType == fault)' > shots/log-errors.txt 2>&1 || true
+          xcrun simctl spawn "$DEV" log show --last 30m --style compact --predicate 'process == "Kolos"' | tail -3000 > shots/log-all.txt 2>&1 || true
+          mkdir -p shots/crashes
+          cp ~/Library/Logs/DiagnosticReports/Kolos* shots/crashes/ 2>/dev/null || true
+          find "$HOME/Library/Developer/CoreSimulator/Devices/$DEV" -name 'Kolos*.ips' -exec cp {} shots/crashes/ \; 2>/dev/null || true
+          echo "сбоев: $(ls shots/crashes | wc -l)"; wc -l shots/log-errors.txt
 
       - uses: actions/upload-artifact@v4
         with:
