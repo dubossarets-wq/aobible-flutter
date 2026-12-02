@@ -79,6 +79,8 @@ struct SermonEditor: View {
     @State private var rev: [String: Int] = [:]
     /// Стих, который сейчас оформляют: под его блоком — панель (как меню стиха в тексте Библии)
     @State private var formatting: String?
+    /// Блок, в котором сейчас поле ввода (правка текста или оформление стиха): его нельзя поднять долгим нажатием
+    @State private var focusedBlock: String?
     @StateObject private var verseBar = FormatBarModel()
 
     /// Появление и уход панели под стихом — как у меню стиха в тексте Библии
@@ -258,6 +260,7 @@ struct SermonEditor: View {
             // зажать и вести — системный жест: пока палец не задержался, страница прокручивается как обычно
             .gesture(LiftGesture(
                 auto: auto,
+                enabled: focusedBlock != b.id,
                 began: { y in liftBlock(b.id, fingerY: y, blocks: all) },
                 moved: { y in dragMoved(b.id, fingerY: y) },
                 ended: { dropBlock(sb) }
@@ -272,7 +275,9 @@ struct SermonEditor: View {
             if let i = sb.wrappedValue.blocks.firstIndex(where: { $0.id == b.id }) {
                 sb.wrappedValue.blocks[i] = updated
             }
-        }, verseBar: verseBar, onFormatting: { on in
+        }, verseBar: verseBar, onFocus: { on in
+            if on { focusedBlock = b.id } else if focusedBlock == b.id { focusedBlock = nil }
+        }, onFormatting: { on in
             withAnimation(.snappy(duration: 0.3)) {
                 if on { formatting = b.id } else if formatting == b.id { formatting = nil }
             }
@@ -819,6 +824,8 @@ extension Color {
 /// на 0,35 с, ведёт прокрутка страницы; задержался — карточка поднимается и идёт за пальцем
 private struct LiftGesture: UIGestureRecognizerRepresentable {
     let auto: DragAutoScroll
+    /// Выключен, пока в карточке поле ввода: долгое нажатие там выделяет слова
+    var enabled = true
     let began: (CGFloat) -> Void
     let moved: (CGFloat) -> Void
     let ended: () -> Void
@@ -826,7 +833,12 @@ private struct LiftGesture: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let r = UILongPressGestureRecognizer()
         r.minimumPressDuration = 0.35
+        r.isEnabled = enabled
         return r
+    }
+
+    func updateUIGestureRecognizer(_ r: UILongPressGestureRecognizer, context: Context) {
+        if r.isEnabled != enabled { r.isEnabled = enabled }
     }
 
     func handleUIGestureRecognizerAction(_ r: UILongPressGestureRecognizer, context: Context) {
@@ -996,6 +1008,7 @@ private struct BlockRow: View {
     let onChange: (SermonBlock) -> Void
     /// Общая панель оформления стиха (показывается под блоком) и сигнал «стих оформляют / закончили»
     var verseBar: FormatBarModel?
+    var onFocus: (Bool) -> Void = { _ in }
     var onFormatting: (Bool) -> Void = { _ in }
     /// Масштаб текста (двумя пальцами в редакторе)
     @Environment(\.sermonScale) private var k
@@ -1075,11 +1088,13 @@ private struct BlockRow: View {
                     barModel: verseBar,
                     onChange: { s in setVerseMark(i, s) },
                     onEnd: {
+                        onFocus(false)
                         if editingVerse == i {
                             editingVerse = nil
                             onFormatting(false)
                         }
-                    }
+                    },
+                    onBegin: { onFocus(true) }
                 )
             }
         } else {
@@ -1139,7 +1154,11 @@ private struct BlockRow: View {
                         onChange(b)
                     },
                     // ушли из поля — текст снова показывается оформленным
-                    onEnd: { editing = false }
+                    onEnd: {
+                        editing = false
+                        onFocus(false)
+                    },
+                    onBegin: { onFocus(true) }
                 )
             } else {
                 Text(rendered)

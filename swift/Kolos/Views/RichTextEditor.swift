@@ -113,6 +113,8 @@ struct RichTextEditor: UIViewRepresentable {
     var barModel: FormatBarModel?
     let onChange: (String) -> Void
     let onEnd: () -> Void
+    /// Поле получило фокус (карточку в это время нельзя поднять долгим нажатием — оно выделяет слова)
+    var onBegin: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -259,6 +261,8 @@ struct RichTextEditor: UIViewRepresentable {
         func textViewDidChange(_ tv: UITextView) { emit() }
 
         func textViewDidChangeSelection(_ tv: UITextView) { updateState() }
+
+        func textViewDidBeginEditing(_ tv: UITextView) { parent.onBegin() }
 
         func textViewDidEndEditing(_ tv: UITextView) { parent.onEnd() }
 

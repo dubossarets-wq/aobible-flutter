@@ -138,29 +138,34 @@ enum RichMarkup {
         return out
     }
 
-    /// Обратно в текст с метками (на каждой строке своя пара меток)
+    /// Обратно в текст с метками. Метки ставятся только там, где оформление меняется (переключатели), и
+    /// закрываются в конце каждой строки: так соседние куски не дают двусмысленных «*a****b***»
     static func serialize(_ a: NSAttributedString) -> String {
         var out = ""
+        var cur = Style()
+        func toggles(to st: Style) -> String {
+            var m = ""
+            // порядок: закрываем курсив раньше жирного, открываем жирный раньше курсива — «***» читается однозначно
+            if cur.italic && !st.italic { m += "*" }
+            if cur.bold != st.bold { m += "**" }
+            if cur.underline != st.underline { m += "__" }
+            if cur.mark != st.mark { m += "==" }
+            if !cur.italic && st.italic { m += "*" }
+            cur = st
+            return m
+        }
         a.enumerateAttributes(in: NSRange(location: 0, length: a.length)) { attrs, range, _ in
             let s = (a.string as NSString).substring(with: range)
             let st = style(of: attrs)
             for (i, line) in s.components(separatedBy: "\n").enumerated() {
-                if i > 0 { out += "\n" }
-                if !line.isEmpty { out += wrap(line, st) }
+                if i > 0 {
+                    out += toggles(to: Style()) + "\n"
+                }
+                if !line.isEmpty { out += toggles(to: st) + line }
             }
         }
+        out += toggles(to: Style())
         return out
-    }
-
-    private static func wrap(_ t: String, _ st: Style) -> String {
-        // пробелы без текста метками не оборачиваем
-        if t.trimmingCharacters(in: .whitespaces).isEmpty { return t }
-        var open = "", close = ""
-        if st.mark { open += "=="; close = "==" + close }
-        if st.underline { open += "__"; close = "__" + close }
-        if st.bold { open += "**"; close = "**" + close }
-        if st.italic { open += "*"; close = "*" + close }
-        return open + t + close
     }
 
     // MARK: списки
