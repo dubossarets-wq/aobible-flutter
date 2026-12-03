@@ -69,6 +69,20 @@ void prepareFirstRun(String latestNewsId) {
   prefs.setString('newsSeen', latestNewsId);
 }
 
+/// Подстрочник Винокурова — один модуль на оба Завета: прежняя копия (только Новый Завет) обновляется сама
+Future<void> updateVinInterlinear() async {
+  try {
+    final store = ModuleStore.instance;
+    final installed = store.allInstalled.where((m) => m.id == 'vin-interlinear').firstOrNull;
+    if (installed == null) return;
+    final e = (await store.catalog()).where((c) => c.id == 'vin-interlinear').firstOrNull;
+    if (e == null || e.unavailable || e.version.isEmpty || e.version == installed.meta['catalogVersion']?.toString()) return;
+    await store.install(e);
+  } catch (err) {
+    debugPrint('vin update: $err'); // нет сети — повторим при следующем запуске
+  }
+}
+
 /// Фоновая доустановка (Hub.afterStart). Ждёт, пока появится хотя бы один перевод (первая установка), затем
 /// ставит недостающее по одному; модули, которые не нашлись в каталоге, пробуем снова при следующем запуске.
 Future<void> installStarterModules(WidgetRef ref) async {
@@ -79,6 +93,7 @@ Future<void> installStarterModules(WidgetRef ref) async {
     if (i > 1200) return;
     await Future<void>.delayed(const Duration(milliseconds: 500));
   }
+  unawaited(updateVinInterlinear());
   final first = prefs.getBool('bootstrapped') != true;
   final done = _done();
   final want = first ? starter() : lateStarter();

@@ -31,6 +31,10 @@ enum Starter {
     static func run(store: ModuleStore, lang: String) async {
         if store.catalog.isEmpty { await store.loadCatalog() }
         guard !store.catalog.isEmpty else { return }
+        // подстрочник Винокурова — один модуль на оба Завета: прежняя копия (только Новый Завет) обновляется сама
+        if let m = store.module("vin-interlinear"), store.hasUpdate(m), let e = store.catalogEntry(m.id) {
+            await store.install(e)
+        }
         let ud = UserDefaults.standard
         var done = Set(ud.stringArray(forKey: "starterDone") ?? [])
         let todo = list(lang).filter { store.module($0) == nil && !done.contains($0) }

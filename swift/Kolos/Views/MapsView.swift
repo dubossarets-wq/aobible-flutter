@@ -429,7 +429,10 @@ struct InterlinearSheet: View {
 
     /// Название вкладки: у Ветхого Завета синодальный подстрочник — с еврейского текста
     private func tabTitle(_ s: Source) -> String {
-        s == .syn && Books.info(book)?.t != "NT" ? String(localized: "Еврейский") : s.title
+        if s == .syn && Books.info(book)?.t != "NT" { return String(localized: "Еврейский") }
+        // Ветхий Завет: под словами Септуагинты — тот же Винокуров, что и в Новом
+        if s == .lxx && Align.vinOTBooks.contains(book) { return Source.vin.title }
+        return s.title
     }
 
     private var source: Source {
@@ -757,7 +760,19 @@ struct InterlinearSheet: View {
     }
 
     private var switcher: some View {
-        CapsuleSwitcher(options: sources.map { (value: $0, title: tabTitle($0)) }, selection: Binding(get: { source }, set: { select($0) }))
+        HStack(spacing: 12) {
+            Text("Перевод")
+            Spacer(minLength: 0)
+            Picker("Перевод", selection: Binding(get: { source }, set: { select($0) })) {
+                ForEach(sources, id: \.self) { Text(tabTitle($0)).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 6)
+        .frame(minHeight: 52)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     /// Высота полосы «домой» под словами — по ней панель действий встаёт на 16 от нижнего края экрана

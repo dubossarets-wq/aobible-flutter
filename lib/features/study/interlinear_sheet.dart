@@ -373,10 +373,13 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
         // закреплено сверху: переключатель переводов и стих; прокручиваются только слова
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-          child: Segmented(
+          child: _SourcePicker(
             value: _cur,
             onChanged: _pick,
-            options: _ot ? [('heb', t('Еврейский')), ('lxx', t('Септуагинта')), ('vulg', t('Вульгата'))] : [('vin', t('Винокуров')), ('syn', t('Синодальный')), ('vulg', t('Вульгата'))],
+            // Ветхий Завет: под словами Септуагинты — тот же Винокуров, что и в Новом
+            options: _ot
+                ? [('heb', t('Еврейский')), ('lxx', vinOtBooks.contains(_target.book) ? t('Винокуров') : t('Септуагинта')), ('vulg', t('Вульгата'))]
+                : [('vin', t('Винокуров')), ('syn', t('Синодальный')), ('vulg', t('Вульгата'))],
           ),
         ),
         if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _QuoteCard(verse: _ref.verse, text: _ru)),
@@ -468,6 +471,55 @@ class _Cell extends ConsumerWidget {
               Text(w.num != null ? (w.num!.startsWith('L') ? w.num! : w.num!.substring(1)) : ' ', style: TextStyle(fontSize: 12.8, color: pal.muted, fontFeatures: const [FontFeature.tabularFigures()])),
             ]),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Выбор перевода подстрочника — строкой с меню: слева «Перевод», справа выбранное (как «Тип модуля» в библиотеке)
+class _SourcePicker extends ConsumerWidget {
+  const _SourcePicker({required this.value, required this.options, required this.onChanged});
+  final String value;
+  final List<(String, String)> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = ref.watch(settingsProvider.select((s) => s.palette));
+    final label = options.where((o) => o.$1 == value).firstOrNull?.$2 ?? '';
+    return Material(
+      color: pal.panel,
+      borderRadius: BorderRadius.circular(26),
+      clipBehavior: Clip.antiAlias,
+      child: PopupMenuButton<String>(
+        tooltip: '',
+        position: PopupMenuPosition.under,
+        offset: const Offset(10000, 0), // меню — у правого края, под выбранным значением
+        color: pal.panel,
+        onSelected: (v) {
+          if (v != value) onChanged(v);
+        },
+        itemBuilder: (_) => [
+          for (final o in options)
+            PopupMenuItem(
+              value: o.$1,
+              child: Row(children: [
+                SizedBox(width: 28, child: o.$1 == value ? Icon(Icons.check, size: 18, color: pal.accent) : null),
+                Text(o.$2, style: TextStyle(color: pal.text, fontSize: 16)),
+              ]),
+            ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+          child: Row(children: [
+            Text(t('Перевод'), style: TextStyle(color: pal.text, fontSize: 16.5)),
+            const Spacer(),
+            Text(label, style: TextStyle(color: pal.accent, fontSize: 16.5)),
+            const SizedBox(width: 4),
+            Icon(Icons.unfold_more, size: 20, color: pal.accent),
+          ]),
         ),
       ),
     );
