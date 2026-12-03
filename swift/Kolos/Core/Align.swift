@@ -201,6 +201,8 @@ struct LxxWord {
     let num: String?
     let strongs: [String]
     var gloss: String
+    /// Значение — из подстрочника Винокурова (перевод именно этого слова в этом стихе), а не из словаря
+    var fromVin = false
     /// Слово синодального стиха, которое стоит за этим словом Септуагинты («бог#1» — второе «Бог» в стихе):
     /// по нему выделенное в подстрочнике слово подсвечивается в тексте чтения. nil — пары в синодальном стихе нет
     var synKey: String? = nil
@@ -208,6 +210,19 @@ struct LxxWord {
 
 extension Align {
     private static func ruKey(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е") }
+
+    /// Книги Ветхого Завета, для которых в модуле Винокурова есть подстрочный перевод (слова идут как у Свита)
+    static let vinOTBooks: Set<String> = ["Gen", "Exod", "Lev", "Num", "Deut", "Ruth", "Ezra", "Tob", "Jdt", "Esth", "Eccl", "Song",
+        "Isa", "Lam", "EpJer", "Bar", "Dan", "Hos", "Joel", "Amos", "Obad", "Jonah", "Mic", "Nah", "Hab", "Zeph", "Hag", "Zech", "Mal"]
+
+    /// Русские слова Винокурова для стиха Септуагинты (по порядку слов); nil — перевода этого стиха нет
+    @MainActor
+    private static func vinGlosses(store: ModuleStore, book: String, chapter: Int, verse: Int, count: Int) -> [String]? {
+        guard vinOTBooks.contains(book), store.module("vin-interlinear") != nil,
+              let raw = store.verseRaw(module: "vin-interlinear", book: book, chapter: chapter, verse: verse) else { return nil }
+        let g = tokenize(raw).filter { $0.isWord }.map { $0.text == "·" ? "" : $0.text }
+        return g.count == count && g.contains(where: { !$0.isEmpty }) ? g : nil
+    }
 
     /// Подстрочник Ветхого Завета по Септуагинте (издание Свита): греческие слова в порядке LXX, под каждым — значение
     /// по номеру Стронга — только из вариантов перевода этого номера («Симфония RST+», основные — не реже 10 % от самого
@@ -325,6 +340,13 @@ extension Align {
         }
         for i in words.indices {
             if let si = matched[i], si < synKeys.count { words[i].synKey = synKeys[si] }
+        }
+        // есть подстрочный перевод Винокурова — под словами его слова, а не значения по словарю
+        if let vin = vinGlosses(store: store, book: book, chapter: chapter, verse: verse, count: words.count) {
+            for i in words.indices {
+                words[i].gloss = vin[i]
+                words[i].fromVin = true
+            }
         }
         return words
     }

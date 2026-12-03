@@ -384,6 +384,8 @@ struct InterlinearSheet: View {
         var words: [LxxWord] = []
     }
     @State private var lxxMemo = LxxMemo()
+    /// Растёт, когда подстрочник Винокурова доставлен: слова Септуагинты пересчитываются
+    @State private var vinReady = 0
     /// Какой стих показан сейчас (стрелками и смахиванием листается)
     @State private var c: Int
     @State private var v: Int
@@ -544,6 +546,7 @@ struct InterlinearSheet: View {
                 dismiss()
             })
             .task(id: source.module) { await ensure(source.module) }
+            .task { await ensureVinOT() }
             .task { counts = store.verseCounts(module: moduleId, book: book) }
             // остальные вкладки докачиваются сразу (не при нажатии на них) и значения слов Септуагинты считаются заранее:
             // переключение на другой перевод — без ожидания
@@ -861,7 +864,9 @@ struct InterlinearSheet: View {
         switch source {
         case .vin: return "Подстрочный перевод Нового Завета А. Винокурова."
         case .syn: return "Синодальный перевод; под словами — оригинал, чтение и номер Стронга."
-        case .lxx: return "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, значение и номер Стронга. Нажмите на слово — откроется словарь."
+        case .lxx: return Align.vinOTBooks.contains(book)
+            ? "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, подстрочный перевод А. Винокурова и номер Стронга. Нажмите на слово — откроется словарь."
+            : "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, значение и номер Стронга. Нажмите на слово — откроется словарь."
         case .vulg: return "Латинская Вульгата; под словами — значение и начальная форма."
         }
     }
@@ -895,6 +900,18 @@ struct InterlinearSheet: View {
         loading = false
         guard source.module == id else { return } // пока ставили, перешли на другой подстрочник — ошибку ему не приписываем
         failed = store.module(id) == nil
+    }
+
+    /// Подстрочник Винокурова для Ветхого Завета: ставит модуль или обновляет прежний (в нём был только Новый Завет)
+    private func ensureVinOT() async {
+        guard Align.vinOTBooks.contains(book) else { return }
+        let installed = store.module("vin-interlinear")
+        if installed != nil, store.verseRaw(module: "vin-interlinear", book: book, chapter: c, verse: v) != nil { return }
+        if store.catalog.isEmpty { await store.loadCatalog() }
+        guard let e = store.catalog.first(where: { $0.id == "vin-interlinear" }), e.downloadable else { return }
+        if let m = installed, !store.hasUpdate(m) { return }
+        await store.install(e)
+        vinReady += 1
     }
 
     /// Слово Вульгаты в модуле: «форма|лемма|значение», пробелы в значении записаны «_»
@@ -1002,7 +1019,7 @@ struct InterlinearSheet: View {
     }
 
     private func lxxList(_ raw: String) -> [LxxWord] {
-        let key = "\(book):\(c):\(v)"
+        let key = "\(book):\(c):\(v):\(store.module("vin-interlinear")?.path ?? ""):\(vinReady)"
         if lxxMemo.key == key { return lxxMemo.words }
         let w = Align.lxxWords(store: store, raw: raw, book: book, chapter: c, verse: v)
         lxxMemo.key = key
@@ -1019,7 +1036,7 @@ struct InterlinearSheet: View {
         let info = WordInfo(src: Source.lxx.rawValue, index: index, word: w.text, gloss: w.gloss, strongs: w.strongs.joined(separator: " "),
                             texts: WordKey.keys(w.text, occ: &occ) + (w.synKey.map { [$0] } ?? []),
                             strongKeys: WordKey.strongKeys(all.map(\.strongs))[index])
-        return wordMenu(cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: true, mark: mark(info)), info)
+        return wordMenu(cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: !w.fromVin, mark: mark(info)), info)
             .onTapGesture {
                 guard let n = w.strongs.first else { return }
                 req.openedAt = Date()

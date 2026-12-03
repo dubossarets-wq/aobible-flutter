@@ -352,7 +352,8 @@
  "Только в переводах с номерами Стронга, например RST+": "Katika tafsiri zenye namba za Strong tu, kwa mfano RST+",
  "Кнопки параллельных мест": "Vitufe vya marejeo sambamba",
  "Режим чтения": "Hali ya kusoma",
- "Чтение без кнопок": "Kusoma bila vitufe", "Без кнопок в тексте, панель прячется при прокрутке": "Bila vitufe katika maandishi; upau hujificha unaposogeza",
+ "Чтение без кнопок": "Kusoma bila vitufe",
+ "Без кнопок в тексте, панель прячется при прокрутке": "Bila vitufe katika maandishi; upau hujificha unaposogeza",
  "Анимации": "Uhuishaji",
  "Разделённый экран": "Skrini iliyogawanywa",
  "Авто": "Otomatiki",
@@ -1498,5 +1499,8 @@
  "Раскрыть все": "Onyesha zote",
  "Любой завет": "Agano lolote",
  "Открывать в окне": "Fungua kwenye dirisha",
- "Новое": "Mpya"
+ "Новое": "Mpya",
+ "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, подстрочный перевод А. Винокурова и номер Стронга. Нажмите на слово — откроется словарь.": "Septuaginta — Agano la Kale la Kigiriki (toleo la H. B. Swete). Chini ya neno: usomaji, tafsiri ya mstari kwa mstari ya A. Vinokurov na nambari ya Strong. Gusa neno ili kufungua kamusi.",
+ "Приложение некоммерческое: подстрочник А. Винокурова и записи чтения на иврите и греческом используются только бесплатно.": "Programu si ya biashara: tafsiri ya A. Vinokurov na rekodi za usomaji wa Kiebrania na Kigiriki hutumika bila malipo tu.",
+ "Новый Завет — подстрочник А. Винокурова: в окне подстрочника вкладка «Винокуров» и перевод «Подстрочник (Винокуров)» для чтения.": "Agano Jipya — tafsiri ya Kirusi ya neno kwa neno ya A. Vinokurov: kichupo “Vinokurov” na tafsiri “Neno kwa neno (Vinokurov)” kwa kusoma."
 }

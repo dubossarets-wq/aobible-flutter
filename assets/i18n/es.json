@@ -353,7 +353,8 @@
  "Только в переводах с номерами Стронга, например RST+": "Solo en traducciones con números de Strong, por ejemplo RST+",
  "Кнопки параллельных мест": "Botones de referencias cruzadas",
  "Режим чтения": "Modo lectura",
- "Чтение без кнопок": "Lectura sin botones", "Без кнопок в тексте, панель прячется при прокрутке": "Sin botones en el texto; la barra se esconde al desplazarse",
+ "Чтение без кнопок": "Lectura sin botones",
+ "Без кнопок в тексте, панель прячется при прокрутке": "Sin botones en el texto; la barra se esconde al desplazarse",
  "Анимации": "Animaciones",
  "Разделённый экран": "Pantalla dividida",
  "Авто": "Auto",
@@ -1504,5 +1505,8 @@
  "Раскрыть все": "Mostrar todo",
  "Любой завет": "Cualquier Testamento",
  "Открывать в окне": "Abrir en la ventana",
- "Новое": "Nueva"
+ "Новое": "Nueva",
+ "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, подстрочный перевод А. Винокурова и номер Стронга. Нажмите на слово — откроется словарь.": "Septuaginta: el Antiguo Testamento griego (ed. H. B. Swete). Bajo cada palabra: lectura, traducción interlineal de A. Vinokúrov y número de Strong. Toque una palabra para abrir el diccionario.",
+ "Приложение некоммерческое: подстрочник А. Винокурова и записи чтения на иврите и греческом используются только бесплатно.": "La aplicación no es comercial: el interlineal de A. Vinokúrov y las lecturas en hebreo y griego se usan solo de forma gratuita.",
+ "Новый Завет — подстрочник А. Винокурова: в окне подстрочника вкладка «Винокуров» и перевод «Подстрочник (Винокуров)» для чтения.": "Nuevo Testamento — interlineal ruso de A. Vinokúrov: pestaña «Vinokúrov» en el interlineal y la traducción «Interlineal (Vinokúrov)» para leer."
 }

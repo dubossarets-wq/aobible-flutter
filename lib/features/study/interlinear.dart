@@ -265,8 +265,8 @@ Future<String?> ensureOriginal(String book, [Progress? onProgress]) async {
   return id;
 }
 
-/// Подстрочник А. Винокурова (Новый Завет, с разрешения автора): слова в порядке византийского текста
-/// (Робинсон — Пирпонт), под каждым — русское слово Винокурова. Модуль ставится сам при первом открытии вкладки.
+/// Подстрочник А. Винокурова (вкладка Нового Завета; книги Ветхого Завета того же модуля — во вкладке Септуагинты):
+/// под каждым греческим словом — русское слово Винокурова. Модуль ставится сам при первом открытии вкладки.
 const vinModule = 'vin-interlinear';
 
 Future<List<IlWord>?> vinInterlinear(VerseRef ref, [Progress? onProgress]) async {
@@ -295,6 +295,35 @@ Future<List<IlWord>> vulgInterlinear(VerseRef ref, [Progress? onProgress]) async
         return IlWord(text: p[0], lemma: p.length > 1 ? p[1] : '', gloss: (p.length > 2 ? p[2] : '').replaceAll('_', ' '), guess: true);
       }(),
   ];
+}
+
+/// Книги Ветхого Завета, для которых в модуле Винокурова есть подстрочный перевод (слова идут как у Свита)
+const vinOtBooks = {'Gen', 'Exod', 'Lev', 'Num', 'Deut', 'Ruth', 'Ezra', 'Tob', 'Jdt', 'Esth', 'Eccl', 'Song', 'Isa', 'Lam', 'EpJer', 'Bar', 'Dan', 'Hos', 'Joel', 'Amos', 'Obad', 'Jonah', 'Mic', 'Nah', 'Hab', 'Zeph', 'Hag', 'Zech', 'Mal'};
+
+/// Подстрочник Винокурова для Ветхого Завета: ставит модуль или обновляет прежний (в нём был только Новый Завет).
+/// Нет сети — не беда: останутся значения по словарю
+Future<void> ensureVinOt(VerseRef ref, [Progress? onProgress]) async {
+  if (!vinOtBooks.contains(ref.book)) return;
+  try {
+    final installed = ModuleStore.instance.allInstalled.where((m) => m.id == vinModule).firstOrNull;
+    if (installed != null && StudyData.verse(vinModule, ref) != null) return;
+    final entry = (await ModuleStore.instance.catalog()).where((c) => c.id == vinModule).firstOrNull;
+    if (entry == null) return;
+    if (installed != null && (entry.version.isEmpty || entry.version == installed.meta['catalogVersion']?.toString())) return;
+    await ModuleStore.instance.install(entry, onProgress: onProgress);
+  } catch (_) {}
+}
+
+/// Русские слова Винокурова для стиха Септуагинты (по порядку слов); null — перевода этого стиха нет
+List<String>? _vinGlosses(VerseRef ref, int count) {
+  if (!vinOtBooks.contains(ref.book) || !StudyData.isInstalled(vinModule)) return null;
+  final raw = StudyData.verse(vinModule, ref);
+  if (raw == null) return null;
+  final g = [
+    for (final tk in tokenize(raw))
+      if (tk.isWord) tk.text == '·' ? '' : tk.text,
+  ];
+  return g.length == count && g.any((x) => x.isNotEmpty) ? g : null;
 }
 
 /// Подстрочник Ветхого Завета по Септуагинте (издание Свита): греческие слова в порядке LXX, под каждым — значение
@@ -427,5 +456,8 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
       glosses[i] = first ?? def.split(RegExp(r'[,;(]')).first.trim();
     }
   }
-  return [for (var i = 0; i < words.length; i++) IlWord(text: words[i].text, gloss: glosses[i], num: words[i].num, strongs: words[i].strongs, guess: true)];
+  // есть подстрочный перевод Винокурова — под словами его слова, а не значения по словарю
+  await ensureVinOt(ref, onProgress);
+  final vin = _vinGlosses(ref, words.length);
+  return [for (var i = 0; i < words.length; i++) IlWord(text: words[i].text, gloss: vin?[i] ?? glosses[i], num: words[i].num, strongs: words[i].strongs, guess: vin == null)];
 }
