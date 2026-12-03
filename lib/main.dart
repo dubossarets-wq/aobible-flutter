@@ -126,6 +126,8 @@ class _KolosAppState extends ConsumerState<KolosApp> with WidgetsBindingObserver
       // CNTabBarRouteObserver — системное стекло iOS 26 (glass.dart) не просвечивает сквозь открытые поверх окна
       navigatorObservers: [SheetObserver(), CNTabBarRouteObserver()],
       debugShowCheckedModeBanner: false,
+      // Настройки → «Частота кадров»: графики кадров поверх приложения — видно, где анимация не успевает
+      showPerformanceOverlay: ref.watch(settingsProvider.select((s) => s.j['perfOverlay'] == true)),
       // перетаскивание мышью листает списки и ряды плашек (на компьютере — как пальцем на телефоне)
       scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.trackpad, PointerDeviceKind.stylus}),
       // iPhone: системный шрифт (SF Pro) с системным трекингом; общий текст без интервалов Material
@@ -139,7 +141,8 @@ class _KolosAppState extends ConsumerState<KolosApp> with WidgetsBindingObserver
       // Строка состояния и нижняя системная панель — цвета темы. Через AnnotatedRegion: MaterialApp сам ставит
       // светлые/тёмные значки при каждой сборке, прямой вызов SystemChrome проиграл бы ему
       builder: (context, child) {
-        final app = TabBarOverlay(child: child ?? const SizedBox.shrink());
+        // BackdropGroup: размытия (нижние вкладки, полоса под шапкой) читают фон за кадр один раз на всех
+        final app = BackdropGroup(child: TabBarOverlay(child: child ?? const SizedBox.shrink()));
         // на компьютере — эмуляция экранной клавиатуры (проверять, как интерфейс подстраивается под неё)
         return AnnotatedRegion<SystemUiOverlayStyle>(value: systemBarsStyle(pal), child: keyboardEmuAvailable ? KeyboardEmu(child: app) : app);
       },

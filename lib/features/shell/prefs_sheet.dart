@@ -191,6 +191,15 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
           (last) => PrefRow(icon: LucideIcons.library, title: t('Библиотека модулей'), sub: t('Переводы, словари, аудиокниги'), onTap: () => openLibrary(context), last: last),
           if (myData != null) (last) => PrefRow(icon: LucideIcons.hardDrive, title: t('Мои данные'), sub: t('Сохранить и перенести на новый телефон'), onTap: () => myData.run(widget.opener, ref, 0), last: last),
           (last) => PrefRow(icon: LucideIcons.sparkles, title: t('Что нового'), sub: t('Последнее обновление'), onTap: () => openNews(context), last: last),
+          // проверка плавности: графики кадров поверх приложения (красные полосы — кадр не успел)
+          (last) => PrefRow(
+                icon: LucideIcons.gauge,
+                title: t('Частота кадров'),
+                sub: t('Графики плавности поверх приложения'),
+                value: s.j['perfOverlay'] == true ? t('вкл') : t('выкл'),
+                onTap: () => ref.read(settingsProvider.notifier).set({'perfOverlay': s.j['perfOverlay'] != true}),
+                last: last,
+              ),
           if (Platform.isAndroid)
             (last) => PrefRow(
                   icon: LucideIcons.refreshCw,

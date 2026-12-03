@@ -2,7 +2,7 @@
 // внизу на телефоне — плавающая капсула вкладок «Планы, Поиск, Библия, Закладки, Ещё».
 // Вид — как в веб-версии (ReaderToolbar.jsx, TabBar.jsx, SplitScreenReader.jsx, ModulePicker.jsx, styles.css).
 import 'dart:math' as math;
-import 'dart:ui' as ui;
+import 'dart:io' show Platform;
 
 import 'package:cupertino_native_better/cupertino_native_better.dart' show CNSymbol, CNTabBar, CNTabBarItem, CNTabBarSearchController, CNTabBarSearchItem;
 import 'package:flutter/cupertino.dart' show CupertinoColors;
@@ -35,7 +35,10 @@ export 'kit.dart' show tabActive; // переехал в kit.dart (его под
 final homeMounted = ValueNotifier<bool>(false);
 
 /// Высота вкладок: 4 + капсула 64 + 12 + системный отступ снизу
-double tabBarHeight(BuildContext context) => nativeGlass ? iosEdge + _nativeTabCapsule : 80 + MediaQuery.paddingOf(context).bottom;
+double tabBarHeight(BuildContext context) => nativeGlass ? iosEdge + _nativeTabCapsule : (flatTabBar ? 64 : 80) + MediaQuery.paddingOf(context).bottom;
+
+/// Android и компьютер: нижнее меню во всю ширину, без скруглений (как раньше); iPhone — плавающая капсула
+bool get flatTabBar => !Platform.isIOS;
 
 // Системная панель вкладок iOS 26: капсула высотой ~57 точек, вокруг неё в своей рамке — поля ~18 по бокам
 // и ~17 снизу (измерено по снимкам с iPhone). Свои отступы — так, чтобы сама капсула была в iosEdge от краёв и низа;
@@ -1136,13 +1139,13 @@ class _TabBarState extends ConsumerState<_TabBar> {
         ),
       );
     }
+    final flat = flatTabBar;
+    // меню непрозрачное (цвет темы) — размытие фона под ним не нужно: лишняя работа видеокарты на каждом кадре прокрутки
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 4, 12, 12 + bottom),
+      padding: flat ? EdgeInsets.zero : EdgeInsets.fromLTRB(12, 4, 12, 12 + bottom),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(32),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: ValueListenableBuilder<String>(
+        borderRadius: BorderRadius.circular(flat ? 0 : 32),
+        child: ValueListenableBuilder<String>(
             valueListenable: tabActive,
             builder: (context, activeId, _) => ValueListenableBuilder<bool>(
               valueListenable: updateAvailable,
@@ -1160,13 +1163,17 @@ class _TabBarState extends ConsumerState<_TabBar> {
                     },
                     onHorizontalDragCancel: () => setState(() => _hover = null),
                     child: Container(
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: pal.tabbar, // сплошной, без просвечивания; цвет — свой у каждой темы
-                        borderRadius: BorderRadius.circular(32),
-                        border: Border.all(color: pal.tabbarText.withValues(alpha: 0.1)),
-                        boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 24, offset: Offset(0, 6))],
-                      ),
+                      height: flat ? 64 + bottom : 64,
+                      padding: EdgeInsets.only(bottom: flat ? bottom : 0),
+                      decoration: flat
+                          // во всю ширину: сплошная полоса цвета темы с тонкой линией сверху, без скруглений и тени
+                          ? BoxDecoration(color: pal.tabbar, border: Border(top: BorderSide(color: pal.tabbarText.withValues(alpha: 0.12))))
+                          : BoxDecoration(
+                              color: pal.tabbar, // сплошной, без просвечивания; цвет — свой у каждой темы
+                              borderRadius: BorderRadius.circular(32),
+                              border: Border.all(color: pal.tabbarText.withValues(alpha: 0.1)),
+                              boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 24, offset: Offset(0, 6))],
+                            ),
                       child: Stack(children: [
                         AnimatedPositioned(
                           duration: anim ? Duration(milliseconds: _hover != null ? 140 : 300) : Duration.zero,
@@ -1228,7 +1235,6 @@ class _TabBarState extends ConsumerState<_TabBar> {
               },
             ),
           ),
-        ),
       ),
     );
   }
@@ -1273,7 +1279,8 @@ class TabBarOverlay extends StatelessWidget {
               child: _FocusHide(
                 down: true,
                 // без затухания под вкладками — ни над главой, ни над окнами (просьба владельца, 04.11.2026)
-                child: Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 544), child: const _TabBar())),
+                // Android и компьютер — во всю ширину
+                child: flatTabBar ? const _TabBar() : Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 544), child: const _TabBar())),
               ),
             ),
           // верхний слой (инструкция) — над вкладками; своё Overlay — для подсказок и полей внутри него

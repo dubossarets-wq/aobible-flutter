@@ -921,7 +921,7 @@ class _IosPageFrameState extends State<_IosPageFrame> {
               duration: const Duration(milliseconds: 150),
               opacity: covered ? 1 : 0,
               child: ClipRect(
-                child: BackdropFilter(
+                child: BackdropFilter.grouped(
                   filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                   child: DecoratedBox(
                     decoration: BoxDecoration(color: band, border: Border(bottom: BorderSide(color: sep, width: 1 / mq.devicePixelRatio))),
