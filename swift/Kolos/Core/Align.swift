@@ -292,11 +292,22 @@ extension Align {
         for i in todo { pick(i) { $0 == $1 } }
         for i in todo where words[i].gloss.isEmpty { pick(i) { near($0, $1) } }
         // слова без совпадения (имена, слова Септуагинты без номера Стронга: «ἀκατασκεύαστος») — по оставшимся словам синодального
-        // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
+        // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку.
+        // Слова, у которых есть статья словаря, так не подбираются: синодальный текст переведён с еврейского и на том же
+        // месте может стоять другое слово («этот» под ὅρμημα — «стремление»); им — значение по словарю (ниже)
+        var known: [Int: Bool] = [:]
+        func inDict(_ i: Int) -> Bool {
+            guard let num = words[i].num else { return false }
+            if let k = known[i] { return k }
+            let def = dict.flatMap { store.dictEntry(module: $0, key: num)?["definition"] as? String } ?? ""
+            let k = !options(num).isEmpty || !def.isEmpty
+            known[i] = k
+            return k
+        }
         var gi = 0
         while gi < words.count {
-            // пропускаются артикли и слова, у которых значение уже есть из «Лемм Септуагинты»
-            func skip(_ i: Int) -> Bool { silent.contains(words[i].num ?? "") || (matched[i] == nil && !words[i].gloss.isEmpty) }
+            // пропускаются артикли, слова со значением из «Лемм Септуагинты» и слова со статьёй словаря
+            func skip(_ i: Int) -> Bool { silent.contains(words[i].num ?? "") || (matched[i] == nil && (!words[i].gloss.isEmpty || inDict(i))) }
             if matched[gi] != nil || skip(gi) { gi += 1; continue }
             var gj = gi
             var run: [Int] = []

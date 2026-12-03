@@ -391,9 +391,15 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
       if (glosses[i].isEmpty) pick(i, _near);
     }
     // слова без совпадения (имена, слова Септуагинты без номера Стронга: «ἀκατασκεύαστος») — по оставшимся словам синодального
-    // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
-    // пропускаются артикли и слова, у которых значение уже есть из «Лемм Септуагинты»
-    bool silentAt(int i) => _silent.contains(words[i].num) || (matched[i] == null && glosses[i].isNotEmpty);
+    // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку.
+    // Слова, у которых есть статья словаря, так не подбираются: синодальный текст переведён с еврейского и на том же
+    // месте может стоять другое слово («этот» под ὅρμημα — «стремление»); им — значение по словарю (ниже)
+    final known = <int, bool>{};
+    bool inDict(int i) => known[i] ??= words[i].num != null &&
+        (options(words[i].num!).isNotEmpty ||
+            (hasDict && (StudyData.dictGet('strongs-ru-greek', words[i].num!)?['definition'] ?? '').toString().isNotEmpty));
+    // пропускаются артикли, слова со значением из «Лемм Септуагинты» и слова со статьёй словаря
+    bool silentAt(int i) => _silent.contains(words[i].num) || (matched[i] == null && (glosses[i].isNotEmpty || inDict(i)));
     var gi = 0;
     while (gi < words.length) {
       if (matched[gi] != null || silentAt(gi)) {
