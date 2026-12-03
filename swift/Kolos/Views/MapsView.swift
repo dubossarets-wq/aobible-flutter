@@ -420,17 +420,16 @@ struct InterlinearSheet: View {
         moduleId == "oshb" || store.module(moduleId)?.language == "he"
     }
 
-    /// Новый Завет: Винокуров, синодальный, Вульгата. Ветхий Завет: Септуагинта (греческий текст) и Вульгата; если окно открыли
-    /// из еврейского текста — первым подстрочник с иврита («Еврейский»: русские слова под еврейскими)
+    /// Новый Завет: Винокуров, синодальный, Вульгата. Ветхий Завет — так же: Винокуров (под словами Септуагинты), синодальный
+    /// (под еврейскими словами), Вульгата; открыли из еврейского текста — синодальный первым. У неканонических книг еврейского нет
     private var sources: [Source] {
         if Books.info(book)?.t == "NT" { return [.vin, .syn, .vulg] }
-        return fromHebrew ? [.syn, .lxx, .vulg] : [.lxx, .vulg]
+        if Books.info(book)?.dc == true { return [.lxx, .vulg] }
+        return fromHebrew ? [.syn, .lxx, .vulg] : [.lxx, .syn, .vulg]
     }
 
-    /// Название вкладки: у Ветхого Завета синодальный подстрочник — с еврейского текста
+    /// Название в меню: в Ветхом Завете под словами Септуагинты — тот же Винокуров, что и в Новом
     private func tabTitle(_ s: Source) -> String {
-        if s == .syn && Books.info(book)?.t != "NT" { return String(localized: "Еврейский") }
-        // Ветхий Завет: под словами Септуагинты — тот же Винокуров, что и в Новом
         if s == .lxx && Align.vinOTBooks.contains(book) { return Source.vin.title }
         return s.title
     }

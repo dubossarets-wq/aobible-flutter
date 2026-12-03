@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/books.dart';
 import '../../core/i18n.dart';
+import '../../core/modules.dart';
 import '../../core/panes.dart';
 import '../../core/settings.dart';
 import '../../ui/kit.dart';
@@ -52,9 +53,10 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
   int _gen = 0;
   // Откуда въезжает следующий вид: 1 — справа (вперёд), -1 — слева
   int _dir = 1;
-  // Новый Завет: vin | syn | vulg (всегда открывается на Винокурове); Ветхий Завет: heb | lxx | vulg — выбор запоминается
+  // Новый Завет: vin | syn | vulg (всегда открывается на Винокурове); Ветхий Завет: lxx | heb (синодальный под еврейскими
+  // словами) | vulg — выбор запоминается; из еврейского текста — синодальный
   String _source = 'vin';
-  String _otSource = prefs.getString('ilSourceOT') ?? 'heb';
+  String _otSource = 'lxx';
   // Как оформлены показанные слова (меняются вместе со словами, а не раньше)
   bool _shownHebrew = false;
   bool _shownLatin = false;
@@ -76,8 +78,10 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
   @override
   void initState() {
     super.initState();
-    // открыли из греческого текста Септуагинты — подстрочник тоже по ней (выбор в окне запоминается, как раньше)
-    if (!isNt(widget.at.book) && widget.moduleId.startsWith('lxx-') && prefs.getString('ilSourceOT') == null) _otSource = 'lxx';
+    if (!isNt(widget.at.book)) {
+      _otSource = _fromHebrew ? 'heb' : prefs.getString('ilSourceOT') ?? 'lxx';
+      if (_dc && _otSource == 'heb') _otSource = 'lxx';
+    }
     _load();
   }
 
@@ -128,7 +132,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
   }
 
   void _pick(String v) {
-    final order = _ot ? ['heb', 'lxx', 'vulg'] : ['vin', 'syn', 'vulg'];
+    final order = _order;
     _dir = order.indexOf(v) >= order.indexOf(_cur) ? 1 : -1;
     setState(() {
       if (_ot) {
@@ -141,7 +145,27 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
     _load();
   }
 
-  List<String> get _order => _ot ? ['heb', 'lxx', 'vulg'] : ['vin', 'syn', 'vulg'];
+  /// Окно открыли из еврейского текста
+  bool get _fromHebrew => widget.moduleId == 'oshb' || ModuleStore.instance.get(widget.moduleId)?.language == 'he';
+
+  /// Неканоническая книга: еврейского оригинала нет
+  bool get _dc => Books.instance.meta(widget.at.book).dc;
+
+  List<String> get _order => !_ot
+      ? const ['vin', 'syn', 'vulg']
+      : _dc
+          ? const ['lxx', 'vulg']
+          : _fromHebrew
+              ? const ['heb', 'lxx', 'vulg']
+              : const ['lxx', 'heb', 'vulg'];
+
+  String _sourceName(String v) => switch (v) {
+        'syn' || 'heb' => t('Синодальный'),
+        'vulg' => t('Вульгата'),
+        // Ветхий Завет: под словами Септуагинты — тот же Винокуров, что и в Новом
+        'lxx' => vinOtBooks.contains(_target.book) ? t('Винокуров') : t('Септуагинта'),
+        _ => t('Винокуров'),
+      };
 
   /// Соседний перевод в переключателе (d = 1 — справа, -1 — слева)
   String? _neighbor(int d) {
@@ -376,10 +400,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
           child: _SourcePicker(
             value: _cur,
             onChanged: _pick,
-            // Ветхий Завет: под словами Септуагинты — тот же Винокуров, что и в Новом
-            options: _ot
-                ? [('heb', t('Еврейский')), ('lxx', vinOtBooks.contains(_target.book) ? t('Винокуров') : t('Септуагинта')), ('vulg', t('Вульгата'))]
-                : [('vin', t('Винокуров')), ('syn', t('Синодальный')), ('vulg', t('Вульгата'))],
+            options: [for (final v in _order) (v, _sourceName(v))],
           ),
         ),
         if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _QuoteCard(verse: _ref.verse, text: _ru)),
