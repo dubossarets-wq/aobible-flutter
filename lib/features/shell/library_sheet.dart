@@ -245,6 +245,8 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
   String _filter = 'all', _lang = 'all', _q = '';
   /// Раздел: вся Библия (без отбора), с Ветхим Заветом, с Новым, с неканоническими книгами ('all' / 'ot' / 'nt' / 'dc')
   String _testament = 'all';
+  /// Вид перевода: все, обычные или только подстрочники ('all' / 'plain' / 'il')
+  String _form = 'all';
   final _scopeMemo = <String, Set<String>>{};
   final _more = <String, int>{}; // сколько строк раздела показано (по 60, «Показать ещё» — ещё 200)
   final _search = TextEditingController();
@@ -370,6 +372,14 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
     };
   }
 
+  /// Подстрочник — по имени модуля или по названию. Выбран вид — в списке только переводы этого вида
+  bool _fitsForm(_Item m) {
+    if (_form == 'all') return true;
+    if (m.type != 'bible') return false;
+    final interlinear = m.id.endsWith('interlinear') || RegExp('подстрочн|interlinear', caseSensitive: false).hasMatch('${m.json['title'] ?? ''}');
+    return interlinear == (_form == 'il');
+  }
+
   bool _updatable(_Item m) {
     final c = m.cat, i = m.installed;
     return c != null && i != null && !c.unavailable && c.version.isNotEmpty && i.meta['catalogVersion'] != null && c.version != i.meta['catalogVersion'].toString();
@@ -386,10 +396,10 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
         : [for (final c in _catalog ?? <CatalogEntry>[]) _Item(c.json, installed: store.get(c.id), cat: c)];
     final q = _q.trim().toLowerCase().replaceAll('ё', 'е');
     // Числа у языков — с учётом выбранного вида и строки поиска; языков без модулей не показываем
-    final langItems = base.where((m) => (_filter == 'all' || m.type == _filter) && _matches(m, q) && _fitsTestament(m)).toList();
+    final langItems = base.where((m) => (_filter == 'all' || m.type == _filter) && _matches(m, q) && _fitsTestament(m) && _fitsForm(m)).toList();
     final isImport = _tab == 'import';
     final lang = _lang != 'all' && !langItems.any((m) => m.language == _lang) ? 'all' : _lang;
-    final list = base.where((m) => (lang == 'all' || m.language == lang) && _matches(m, q) && _fitsTestament(m)).toList()..sort((a, b) => langRank(a.language).compareTo(langRank(b.language)));
+    final list = base.where((m) => (lang == 'all' || m.language == lang) && _matches(m, q) && _fitsTestament(m) && _fitsForm(m)).toList()..sort((a, b) => langRank(a.language).compareTo(langRank(b.language)));
     final counts = {for (final e in moduleSections) e.$1: list.where((m) => m.type == e.$1).length};
     final langCount = <String, int>{};
     for (final m in langItems) {
@@ -442,6 +452,12 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
                 AobChip(compact: true, label: t('Ветхий Завет'), on: _testament == 'ot', onTap: () => setState(() => _testament = 'ot')),
                 AobChip(compact: true, label: t('Новый Завет'), on: _testament == 'nt', onTap: () => setState(() => _testament = 'nt')),
                 AobChip(compact: true, label: t('Неканон'), on: _testament == 'dc', onTap: () => setState(() => _testament = 'dc')),
+              ]),
+              const SizedBox(height: 8),
+              chips([
+                AobChip(compact: true, label: t('Все виды'), on: _form == 'all', onTap: () => setState(() => _form = 'all')),
+                AobChip(compact: true, label: t('Обычные переводы'), on: _form == 'plain', onTap: () => setState(() => _form = 'plain')),
+                AobChip(compact: true, label: t('Подстрочники'), on: _form == 'il', onTap: () => setState(() => _form = 'il')),
               ]),
             ],
             if (langCodes.length >= 2) ...[

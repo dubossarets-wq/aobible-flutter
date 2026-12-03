@@ -31,6 +31,8 @@ struct ModulesList: View {
     @State private var lang = "all"
     /// Раздел: вся Библия (без отбора), с Ветхим Заветом, с Новым, с неканоническими книгами («all» / «ot» / «nt» / «dc»)
     @State private var testament = "all"
+    /// Вид перевода: все, обычные или только подстрочники («all» / «plain» / «il»)
+    @State private var form = "all"
     /// Что показывать: все, только установленные или только не установленные («all» / «installed» / «missing»)
     @AppStorage("modulesShow") private var show = "all"
 
@@ -74,6 +76,13 @@ struct ModulesList: View {
         }
     }
 
+    /// Подстрочник — по имени модуля или по названию (Винокуров, синодальный, к Вульгате и добавленные из файла)
+    private func fitsForm(_ id: String, _ title: String) -> Bool {
+        guard kind == "bible", form != "all" else { return true }
+        let interlinear = id.hasSuffix("interlinear") || title.range(of: "подстрочн|interlinear", options: [.regularExpression, .caseInsensitive]) != nil
+        return interlinear == (form == "il")
+    }
+
     /// Перейти к переводу: в чтении — то же место, где читали; нет его в этом переводе — первая книга, глава 1, стих 1
     private func go(_ m: InstalledModule) {
         guard opensReader else {
@@ -96,9 +105,9 @@ struct ModulesList: View {
     }
 
     private func rebuild() {
-        let installedHere = show == "missing" ? [] : store.allInstalled.filter { $0.type == kind && (lang == "all" || $0.language == lang) && fits($0.scope) }
-        var set = Set(store.allInstalled.filter { $0.type == kind && fits($0.scope) }.map { $0.language })
-        for e in store.catalog where e.type == kind && e.downloadable && fits(e.scope) { set.insert(e.language) }
+        let installedHere = show == "missing" ? [] : store.allInstalled.filter { $0.type == kind && (lang == "all" || $0.language == lang) && fits($0.scope) && fitsForm($0.id, $0.title) }
+        var set = Set(store.allInstalled.filter { $0.type == kind && fits($0.scope) && fitsForm($0.id, $0.title) }.map { $0.language })
+        for e in store.catalog where e.type == kind && e.downloadable && fits(e.scope) && fitsForm(e.id, e.title) { set.insert(e.language) }
         let langs = set.map { ($0, langName($0)) }.sorted { a, b in
             if (a.0 == "ru") != (b.0 == "ru") { return a.0 == "ru" }
             return a.1 < b.1
@@ -106,7 +115,7 @@ struct ModulesList: View {
         let installedIds = Set(store.allInstalled.map { $0.id })
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let list = show == "installed" ? [] : store.catalog.filter {
-            $0.type == kind && $0.downloadable && !installedIds.contains($0.id) && (lang == "all" || $0.language == lang) && fits($0.scope)
+            $0.type == kind && $0.downloadable && !installedIds.contains($0.id) && (lang == "all" || $0.language == lang) && fits($0.scope) && fitsForm($0.id, $0.title)
                 && (q.isEmpty || $0.name.lowercased().contains(q) || $0.title.lowercased().contains(q) || langName($0.language).lowercased().contains(q))
         }
         let by = Dictionary(grouping: list, by: { $0.language })
@@ -155,6 +164,12 @@ struct ModulesList: View {
                         Text("Неканон").tag("dc")
                     }
                     .pickerStyle(.menu)
+                    Picker("Вид перевода", selection: $form) {
+                        Text("Все").tag("all")
+                        Text("Обычные переводы").tag("plain")
+                        Text("Подстрочники").tag("il")
+                    }
+                    .pickerStyle(.menu)
                 }
                 Picker("Показывать", selection: $show) {
                     Text("Все").tag("all")
@@ -166,7 +181,15 @@ struct ModulesList: View {
                 .onChange(of: kind) { _, _ in
                     lang = "all"
                     testament = "all"
+                    form = "all"
                     rebuild()
+                }
+                .onChange(of: form) { _, _ in
+                    rebuild()
+                    if lang != "all", !cache.languages.contains(lang) {
+                        lang = "all"
+                        rebuild()
+                    }
                 }
                 .onChange(of: lang) { _, _ in rebuild() }
                 .onChange(of: testament) { _, _ in
