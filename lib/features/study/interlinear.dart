@@ -298,25 +298,14 @@ Future<List<IlWord>> vulgInterlinear(VerseRef ref, [Progress? onProgress]) async
 }
 
 /// Подстрочник Ветхого Завета по Септуагинте (издание Свита): греческие слова в порядке LXX, под каждым — значение
-/// по номеру Стронга. Значение подбирается по словам синодального стиха: из вариантов перевода этого слова
-/// в синодальном Новом Завете («Симфония RST+») берётся тот, что есть в стихе (сначала точное совпадение, затем —
-/// то же слово в другой форме); если в стихе такого нет — самый частый вариант или начало статьи русского словаря
-/// Стронга. Это значение по словарю, а не перевод Септуагинты, поэтому оно всегда бледное (guess).
+/// по номеру Стронга — только из вариантов перевода этого номера в синодальном Новом Завете («Симфония RST+»,
+/// основные — не реже 10 % от самого частого): вариант, что стоит в синодальном стихе (сохраняет форму), иначе — самый
+/// частый; нет «Симфонии» — начало статьи русского словаря Стронга. Чужие слова стиха (похожие или «по месту») словам
+/// с номером не подставляются. Это значение по словарю, а не перевод Септуагинты, поэтому оно всегда бледное (guess).
 const lxxModule = 'lxx-swete';
 const _synodal = ['rst-plus', 'rst', 'rst-dc'];
 
 String _ru(String s) => s.toLowerCase().replaceAll('ё', 'е');
-
-bool _near(String a, String b) {
-  if (a == b) return true;
-  final n = a.length < b.length ? a.length : b.length;
-  if (n < 3) return false;
-  var p = 0;
-  while (p < n && a[p] == b[p]) {
-    p++;
-  }
-  return p >= 3 && p >= n - 2;
-}
 
 Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async {
   if (isNt(ref.book)) return null;
@@ -364,9 +353,11 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
           }
           final order = {for (final (i, x) in all.indexed) x: i};
           all.sort((a, b) => (b[1] as num) != (a[1] as num) ? (b[1] as num).compareTo(a[1] as num) : order[a]!.compareTo(order[b]!));
+          // только основные варианты перевода: не реже 10 % от самого частого (у γάρ — «ибо», а редкое «что» отбрасывается)
+          final top = all.isEmpty ? 0 : (all.first[1] as num);
           return [
             for (final x in all)
-              if (_ru((x[0] as String).replaceAll(RegExp(r'[^\p{L}\s-]', unicode: true), '').trim()).isNotEmpty) _ru((x[0] as String).replaceAll(RegExp(r'[^\p{L}\s-]', unicode: true), '').trim()),
+              if ((top <= 0 || (x[1] as num) >= top * 0.1) && _ru((x[0] as String).replaceAll(RegExp(r'[^\p{L}\s-]', unicode: true), '').trim()).isNotEmpty) _ru((x[0] as String).replaceAll(RegExp(r'[^\p{L}\s-]', unicode: true), '').trim()),
           ];
         }();
     // какое слово синодального стиха стоит за словом Септуагинты (для привязки соседних слов без номера)
@@ -387,19 +378,12 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
     for (final i in todo) {
       pick(i, (a, b) => a == b);
     }
-    for (final i in todo) {
-      if (glosses[i].isEmpty) pick(i, _near);
-    }
-    // слова без совпадения (имена, слова Септуагинты без номера Стронга: «ἀκατασκεύαστος») — по оставшимся словам синодального
-    // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку.
-    // Слова, у которых есть статья словаря, так не подбираются: синодальный текст переведён с еврейского и на том же
-    // месте может стоять другое слово («этот» под ὅρμημα — «стремление»); им — значение по словарю (ниже)
-    final known = <int, bool>{};
-    bool inDict(int i) => known[i] ??= words[i].num != null &&
-        (options(words[i].num!).isNotEmpty ||
-            (hasDict && (StudyData.dictGet('strongs-ru-greek', words[i].num!)?['definition'] ?? '').toString().isNotEmpty));
-    // пропускаются артикли, слова со значением из «Лемм Септуагинты» и слова со статьёй словаря
-    bool silentAt(int i) => _silent.contains(words[i].num) || (matched[i] == null && (glosses[i].isNotEmpty || inDict(i)));
+    // слово с номером Стронга переводится только по своему номеру: вариант из «Симфонии», который стоит в синодальном
+    // стихе, а нет его — самый частый вариант (ниже). Похожие слова и слова «по месту» ему не подставляются.
+    // Слова без номера Стронга (имена, «ἀκατασκεύαστος») — по оставшимся словам синодального
+    // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
+    // пропускаются артикли, слова со значением из «Лемм Септуагинты» и все слова с номером Стронга
+    bool silentAt(int i) => _silent.contains(words[i].num) || (matched[i] == null && (glosses[i].isNotEmpty || words[i].num != null));
     var gi = 0;
     while (gi < words.length) {
       if (matched[gi] != null || silentAt(gi)) {

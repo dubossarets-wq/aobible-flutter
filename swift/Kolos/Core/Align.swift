@@ -209,21 +209,10 @@ struct LxxWord {
 extension Align {
     private static func ruKey(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е") }
 
-    /// Одно и то же слово в другой форме: общее начало не короче трёх букв, расходятся не больше чем на два
-    private static func near(_ a: String, _ b: String) -> Bool {
-        if a == b { return true }
-        let x = Array(a), y = Array(b)
-        let n = min(x.count, y.count)
-        if n < 3 { return false }
-        var p = 0
-        while p < n && x[p] == y[p] { p += 1 }
-        return p >= 3 && p >= n - 2
-    }
-
     /// Подстрочник Ветхого Завета по Септуагинте (издание Свита): греческие слова в порядке LXX, под каждым — значение
-    /// по номеру Стронга. Значение подбирается по словам синодального стиха: из вариантов перевода этого слова («Симфония
-    /// RST+») берётся тот, что есть в стихе (сначала точное совпадение, затем — то же слово в другой форме); нет — самый
-    /// частый вариант или начало статьи русского словаря Стронга. Это значение по словарю, а не перевод Септуагинты
+    /// по номеру Стронга — только из вариантов перевода этого номера («Симфония RST+», основные — не реже 10 % от самого
+    /// частого): вариант, что стоит в синодальном стихе (сохраняет форму), иначе — самый частый; нет «Симфонии» — начало
+    /// статьи русского словаря Стронга. Чужие слова стиха (похожие или «по месту») словам с номером не подставляются
     @MainActor
     static func lxxWords(store: ModuleStore, raw: String, book: String, chapter: Int, verse: Int) -> [LxxWord] {
         var words = tokenize(raw).filter { $0.isWord }.map {
@@ -265,8 +254,10 @@ extension Align {
                 }
             }
             all.sort { $0.count != $1.count ? $0.count > $1.count : $0.order < $1.order }
+            // только основные варианты перевода: не реже 10 % от самого частого (у γάρ — «ибо», а редкое «что» отбрасывается)
+            let top = all.first?.count ?? 0
             var out: [String] = []
-            for x in all {
+            for x in all where top <= 0 || x.count >= top * 0.1 {
                 let kept = String(String.UnicodeScalarView(x.word.unicodeScalars.filter { CharacterSet.letters.contains($0) || CharacterSet.whitespaces.contains($0) || $0 == "-" }))
                 let key = ruKey(kept).trimmingCharacters(in: .whitespaces)
                 if !key.isEmpty { out.append(key) }
@@ -290,24 +281,14 @@ extension Align {
         let silent: Set<String> = ["G3588"] // артикль — без отдельного перевода
         let todo = words.indices.filter { words[$0].num != nil && !silent.contains(words[$0].num ?? "") }
         for i in todo { pick(i) { $0 == $1 } }
-        for i in todo where words[i].gloss.isEmpty { pick(i) { near($0, $1) } }
-        // слова без совпадения (имена, слова Септуагинты без номера Стронга: «ἀκατασκεύαστος») — по оставшимся словам синодального
-        // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку.
-        // Слова, у которых есть статья словаря, так не подбираются: синодальный текст переведён с еврейского и на том же
-        // месте может стоять другое слово («этот» под ὅρμημα — «стремление»); им — значение по словарю (ниже)
-        var known: [Int: Bool] = [:]
-        func inDict(_ i: Int) -> Bool {
-            guard let num = words[i].num else { return false }
-            if let k = known[i] { return k }
-            let def = dict.flatMap { store.dictEntry(module: $0, key: num)?["definition"] as? String } ?? ""
-            let k = !options(num).isEmpty || !def.isEmpty
-            known[i] = k
-            return k
-        }
+        // слово с номером Стронга переводится только по своему номеру: вариант из «Симфонии», который стоит в синодальном
+        // стихе, а нет его — самый частый вариант (ниже). Похожие слова и слова «по месту» ему не подставляются.
+        // Слова без номера Стронга (имена, «ἀκατασκεύαστος») — по оставшимся словам синодального
+        // стиха между уже сопоставленными соседями: сколько слов без перевода, столько же свободных слов — по порядку
         var gi = 0
         while gi < words.count {
-            // пропускаются артикли, слова со значением из «Лемм Септуагинты» и слова со статьёй словаря
-            func skip(_ i: Int) -> Bool { silent.contains(words[i].num ?? "") || (matched[i] == nil && (!words[i].gloss.isEmpty || inDict(i))) }
+            // пропускаются артикли, слова со значением из «Лемм Септуагинты» и все слова с номером Стронга
+            func skip(_ i: Int) -> Bool { silent.contains(words[i].num ?? "") || (matched[i] == nil && (!words[i].gloss.isEmpty || words[i].num != nil)) }
             if matched[gi] != nil || skip(gi) { gi += 1; continue }
             var gj = gi
             var run: [Int] = []
