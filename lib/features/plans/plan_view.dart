@@ -446,7 +446,7 @@ class _Strip extends ConsumerWidget {
       child: Container(
         height: 42,
         padding: const EdgeInsets.only(left: 14, right: 4),
-        decoration: BoxDecoration(color: pal.bg.withValues(alpha: 0.97), border: Border(bottom: BorderSide(color: pal.line))),
+        decoration: BoxDecoration(color: pal.bg, border: Border(bottom: BorderSide(color: pal.line))),
         child: Row(children: [
           Text('${t('День {n}', {'n': '${day + 1}'})} · $doneCount/$n', style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w700, color: pal.muted)),
           const SizedBox(width: 6),

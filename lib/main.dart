@@ -141,8 +141,7 @@ class _KolosAppState extends ConsumerState<KolosApp> with WidgetsBindingObserver
       // Строка состояния и нижняя системная панель — цвета темы. Через AnnotatedRegion: MaterialApp сам ставит
       // светлые/тёмные значки при каждой сборке, прямой вызов SystemChrome проиграл бы ему
       builder: (context, child) {
-        // BackdropGroup: размытия (нижние вкладки, полоса под шапкой) читают фон за кадр один раз на всех
-        final app = BackdropGroup(child: TabBarOverlay(child: child ?? const SizedBox.shrink()));
+        final app = TabBarOverlay(child: child ?? const SizedBox.shrink());
         // на компьютере — эмуляция экранной клавиатуры (проверять, как интерфейс подстраивается под неё)
         return AnnotatedRegion<SystemUiOverlayStyle>(value: systemBarsStyle(pal), child: keyboardEmuAvailable ? KeyboardEmu(child: app) : app);
       },

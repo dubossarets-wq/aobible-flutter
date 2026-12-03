@@ -347,7 +347,7 @@ class _Viewer extends StatelessWidget {
                             message: t('Поделиться'),
                             child: Container(
                               padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(color: pal.panel.withValues(alpha: 0.9), shape: BoxShape.circle, border: Border.all(color: pal.line)),
+                              decoration: BoxDecoration(color: pal.panel, shape: BoxShape.circle, border: Border.all(color: pal.line)),
                               child: AIcon(ico(LucideIcons.share2), size: 16, color: pal.text),
                             ),
                           ),
@@ -359,7 +359,7 @@ class _Viewer extends StatelessWidget {
                         child: IgnorePointer(
                           child: Container(
                             padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(color: pal.panel.withValues(alpha: 0.9), shape: BoxShape.circle, border: Border.all(color: pal.line)),
+                            decoration: BoxDecoration(color: pal.panel, shape: BoxShape.circle, border: Border.all(color: pal.line)),
                             child: AIcon(ico(LucideIcons.maximize2), size: 16, color: pal.text),
                           ),
                         ),

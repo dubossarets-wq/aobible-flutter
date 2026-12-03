@@ -39,7 +39,7 @@ void _toast(BuildContext context, String text, {String? actionLabel, VoidCallbac
   if (m == null) return;
   final pal = _palOf(context);
   m.hideCurrentSnackBar();
-  final bg = error ? mix(const Color(0xFFB4412F), 0.88, Colors.transparent) : mix(pal.bar, 0.92, Colors.transparent);
+  final bg = error ? const Color(0xFFB4412F) : pal.bar;
   final fg = error ? Colors.white : pal.barText;
   m.showSnackBar(SnackBar(
     behavior: SnackBarBehavior.floating,

@@ -2,7 +2,6 @@
 // BottomSheet.jsx). Значки — Lucide (как lucide-react в веб-версии): LucideIcons.<имя в camelCase>.
 // Базовый размер шрифта интерфейса — 15 px (body в веб-версии), 1rem = 16 px.
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoButton, CupertinoButtonSize, CupertinoColors, CupertinoIcons, CupertinoListTileChevron, CupertinoPageRoute, CupertinoSlidingSegmentedControl, CupertinoSwitch;
 import 'package:flutter/material.dart';
@@ -857,7 +856,8 @@ class _IosPageFrameState extends State<_IosPageFrame> {
     final covered = widget.under && off > large + 1;
     final bg = iosGroupedBg(pal, false);
     // полоса как в iOS: ровная, почти непрозрачная (за ней лишь угадывается размытый текст), снизу — тонкая линия
-    final band = Color.lerp(bg, const Color(0xffffffff), pal.dark ? 0.035 : 0.6)!.withValues(alpha: pal.dark ? 0.96 : 0.94);
+    // сплошная полоса, без размытия и просвечивания
+    final band = Color.lerp(bg, const Color(0xffffffff), pal.dark ? 0.035 : 0.6)!;
     final sep = sysColor(CupertinoColors.separator, dark: pal.dark);
     final bar = widget.bar ??
         SizedBox(
@@ -920,14 +920,9 @@ class _IosPageFrameState extends State<_IosPageFrame> {
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 150),
               opacity: covered ? 1 : 0,
-              child: ClipRect(
-                child: BackdropFilter.grouped(
-                  filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: band, border: Border(bottom: BorderSide(color: sep, width: 1 / mq.devicePixelRatio))),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: band, border: Border(bottom: BorderSide(color: sep, width: 1 / mq.devicePixelRatio))),
+                child: const SizedBox.expand(),
               ),
             ),
           ),
@@ -1875,7 +1870,7 @@ class _AobInputState extends ConsumerState<AobInput> {
   }
 }
 
-/// Круглая кнопка поверх текста (стрелки глав, «Слушать»): 44×44, полупрозрачная панель, тень
+/// Круглая кнопка поверх текста (стрелки глав, «Слушать»): 44×44, сплошная панель, тень
 class RoundFab extends ConsumerWidget {
   const RoundFab({super.key, required this.icon, required this.onTap, this.tooltip, this.glass = true});
   final IconData icon;
@@ -1894,7 +1889,7 @@ class RoundFab extends ConsumerWidget {
         height: 44,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: mix(pal.panel, 0.92, Colors.transparent),
+          color: pal.panel,
           border: Border.all(color: pal.line),
           boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 14, offset: Offset(0, 4))],
         ),
@@ -2005,7 +2000,7 @@ SnackBar aobSnackBar(Palette pal, String text, {String? actionLabel, VoidCallbac
         child: Container(
           padding: hasAction ? const EdgeInsets.fromLTRB(16, 6, 6, 6) : const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
-            color: mix(pal.bar, 0.92, Colors.transparent),
+            color: pal.bar,
             // в одну строку — «таблетка», в несколько — скруглённый прямоугольник, а не овал
             borderRadius: BorderRadius.circular(22),
             boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8))],

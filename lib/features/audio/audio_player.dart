@@ -428,7 +428,7 @@ class _ApChip extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(color: Color.lerp(pal.line, mix(pal.accent, 0.5, pal.line), v)!),
-                color: mix(pal.panel, 0.72, Colors.transparent),
+                color: pal.panel,
               ),
               child: DefaultTextStyle.merge(
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.1, color: Color.lerp(pal.text, pal.accent, v), fontFeatures: const [ui.FontFeature.tabularFigures()]),

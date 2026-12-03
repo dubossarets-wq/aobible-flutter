@@ -44,7 +44,7 @@ class ListenFab extends ConsumerWidget {
                 height: 44,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: mix(pal.panel, 0.96, Colors.transparent),
+                  color: pal.panel,
                   border: Border.all(color: pal.line),
                   boxShadow: const [BoxShadow(color: Color(0x24000000), blurRadius: 14, offset: Offset(0, 4))],
                 ),

@@ -1101,7 +1101,7 @@ class _ReaderPaneState extends ConsumerState<ReaderPane> with SingleTickerProvid
                     duration: Duration(milliseconds: _animations ? 400 : 0),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                      decoration: BoxDecoration(color: pal.bar.withValues(alpha: 0.88), borderRadius: BorderRadius.circular(14)),
+                      decoration: BoxDecoration(color: pal.bar, borderRadius: BorderRadius.circular(14)),
                       child: Text(text ?? '', style: TextStyle(fontSize: 18.4, fontWeight: FontWeight.w700, color: pal.barText)),
                     ),
                   ),

@@ -985,7 +985,7 @@ class _ActivePlanState extends State<_ActivePlan> {
               top: 8,
               right: 8,
               child: Container(
-                decoration: BoxDecoration(color: pal.panel.withValues(alpha: 0.88), borderRadius: BorderRadius.circular(999)),
+                decoration: BoxDecoration(color: pal.panel, borderRadius: BorderRadius.circular(999)),
                 child: ConfirmIcon(icon: LucideIcons.trash2, size: 15, confirmText: t('Удалить'), tooltip: t('Удалить план'), onConfirm: widget.onRemove),
               ),
             ),
