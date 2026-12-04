@@ -113,46 +113,75 @@ private struct RoutePicker: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
-/// Тонкий ползунок без кружка, как в Apple Music: пока палец на нём — толще, чуть шире и ярче, но место в строке тот же
-/// (ничего вокруг не сдвигается). Палец ведёт от текущего значения: касание не перескакивает в точку под пальцем.
-/// Пока палец ведёт, значение живёт здесь — перерисовывается только сам ползунок
+/// Тонкий ползунок без кружка, как в Apple Music, с поведением стеклянных ползунков iOS 26 (без самого стекла):
+/// палец лёг — полоса пружинисто вырастает целиком (шире и толще, с лёгким отскоком); палец ушёл за край — полоса
+/// тянется за ним резинкой и чуть сплющивается; отпустили — пружинит назад. Место в строке то же (вокруг ничего не
+/// сдвигается). Палец ведёт от текущего значения: касание не перескакивает в точку под пальцем. Пока палец ведёт,
+/// значение живёт здесь — перерисовывается только сам ползунок
 private struct SlimBar: View {
+    /// на сколько полоса вырастает в каждую сторону под пальцем (подписи и значки по бокам расходятся на столько же)
+    static let growX: CGFloat = 8
+    static let press = Animation.spring(response: 0.3, dampingFraction: 0.58)
+    static let release = Animation.spring(response: 0.45, dampingFraction: 0.55)
+
     let value: Double
     var onChange: (Double) -> Void = { _ in }
     var onHold: (Bool) -> Void = { _ in }
+    /// растяжение за край (пт; минус — влево): подписи по бокам едут за полосой
+    var onStretch: (CGFloat) -> Void = { _ in }
     var onEnd: (Double) -> Void = { _ in }
     @State private var drag: Double?
     @State private var start: Double = 0
+    @State private var held = false
+    @State private var stretch: CGFloat = 0
+
+    /// Резинка: чем дальше палец за краем, тем меньше полоса за ним успевает (не больше ~28 пт)
+    static func rubber(_ x: CGFloat) -> CGFloat {
+        let d: CGFloat = 28
+        let r = d * (1 - 1 / (abs(x) / d * 0.8 + 1))
+        return x < 0 ? -r : r
+    }
 
     var body: some View {
         GeometryReader { g in
-            let held = drag != nil
             let v = min(1, max(0, drag ?? value))
-            let grow: CGFloat = held ? 6 : 0
-            let w = g.size.width + grow * 2
-            let h: CGFloat = held ? 14 : 6
+            let s = abs(stretch)
+            let w: CGFloat = g.size.width + (held ? Self.growX * 2 : 0) + s
+            let h: CGFloat = (held ? 14 : 6) * (1 - min(0.3, s / 90))
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(held ? 0.28 : 0.22))
                 Capsule().fill(.white.opacity(held ? 1 : 0.88)).frame(width: max(h, w * v))
             }
             .frame(width: w, height: h)
-            .position(x: g.size.width / 2, y: g.size.height / 2)
-            .animation(.spring(response: 0.28, dampingFraction: 0.82), value: held)
+            .position(x: g.size.width / 2 + stretch / 2, y: g.size.height / 2)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { d in
                         if drag == nil {
                             start = value
+                            withAnimation(Self.press) { held = true }
                             onHold(true)
                         }
-                        let nv = min(1, max(0, start + d.translation.width / max(1, g.size.width)))
+                        let raw = start + d.translation.width / max(1, g.size.width)
+                        let over: CGFloat = raw > 1 ? (raw - 1) * g.size.width : raw < 0 ? raw * g.size.width : 0
+                        let st = Self.rubber(over)
+                        if st != stretch {
+                            stretch = st
+                            onStretch(st)
+                        }
+                        let nv = min(1, max(0, raw))
                         drag = nv
                         onChange(nv)
                     }
                     .onEnded { _ in
                         let nv = drag ?? value
-                        drag = nil
+                        withAnimation(Self.release) {
+                            held = false
+                            stretch = 0
+                            drag = nil
+                        }
+                        onStretch(0)
                         onHold(false)
                         onEnd(nv)
                     }
@@ -162,13 +191,15 @@ private struct SlimBar: View {
     }
 }
 
-/// Перемотка: ползунок и время по бокам. Пока палец на ползунке, время — ярче; запись перематывается, когда палец отпустили
+/// Перемотка: ползунок и время по бокам. Пока палец на ползунке, время крупнее и ярче и расходится вместе с полосой
+/// (а за край — едет за ней); запись перематывается, когда палец отпустили
 private struct PlayerProgress: View {
     @EnvironmentObject private var audio: AudioEngine
     let label: String
     let onSeek: () -> Void
     @State private var scrub: Double?
     @State private var held = false
+    @State private var stretch: CGFloat = 0
 
     private func clock(_ s: Double) -> String {
         let v = Int(max(0, s))
@@ -182,37 +213,66 @@ private struct PlayerProgress: View {
             VStack(spacing: 2) {
                 SlimBar(value: pos / total,
                         onChange: { scrub = $0 * total },
-                        onHold: { held = $0 },
+                        onHold: { h in withAnimation(h ? SlimBar.press : SlimBar.release) { held = h } },
+                        onStretch: { st in
+                            if st == 0 { withAnimation(SlimBar.release) { stretch = 0 } } else { stretch = st }
+                        },
                         onEnd: { v in
                             audio.seek(to: v * total)
                             onSeek()
                             // пока запись не дошла до нового места, держим ползунок там, куда его отпустили
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if !held { scrub = nil } }
                         })
-                HStack {
-                    Text(clock(pos))
-                    Spacer()
-                    Text(label)
-                    Spacer()
-                    Text("−" + clock(max(0, audio.chapterDur - pos)))
-                }
-                .font(.caption2.weight(.medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(held ? 0.95 : 0.55))
-                .animation(.easeOut(duration: 0.2), value: held)
+                times(pos)
             }
         }
     }
+
+    private func times(_ pos: Double) -> some View {
+        let k: CGFloat = held ? 1.22 : 1
+        let gx: CGFloat = held ? SlimBar.growX : 0
+        return HStack {
+            Text(clock(pos))
+                .scaleEffect(k, anchor: .topLeading)
+                .offset(x: -gx + min(0, stretch))
+            Spacer()
+            Text(label)
+                .scaleEffect(k, anchor: .top)
+                .offset(x: stretch / 2)
+            Spacer()
+            Text("−" + clock(max(0, audio.chapterDur - pos)))
+                .scaleEffect(k, anchor: .topTrailing)
+                .offset(x: gx + max(0, stretch))
+        }
+        .font(.caption2.weight(.medium).monospacedDigit())
+        .foregroundStyle(.white.opacity(held ? 0.95 : 0.55))
+        // полоса стала толще на 8 — подписи опускаются на половину, чтобы не налезать
+        .offset(y: held ? 4 : 0)
+    }
 }
 
-/// Громкость: значки по бокам стоят точно напротив ползунка. Отдельный вид — при движении перерисовывается только он
+/// Громкость: значки по бокам стоят точно напротив ползунка; пока палец на полосе — крупнее и расходятся вместе с ней.
+/// Отдельный вид — при движении перерисовывается только он
 private struct VolumeRow: View {
     @ObservedObject var volume: SystemVolume
+    @State private var held = false
+    @State private var stretch: CGFloat = 0
 
     var body: some View {
+        let k: CGFloat = held ? 1.25 : 1
+        let gx: CGFloat = held ? SlimBar.growX : 0
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "speaker.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(width: 18)
-            SlimBar(value: volume.value, onChange: { volume.set($0) })
-            Image(systemName: "speaker.wave.3.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(width: 22)
+            Image(systemName: "speaker.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(held ? 0.9 : 0.55)).frame(width: 18)
+                .scaleEffect(k)
+                .offset(x: -gx + min(0, stretch))
+            SlimBar(value: volume.value, onChange: { volume.set($0) },
+                    onHold: { h in withAnimation(h ? SlimBar.press : SlimBar.release) { held = h } },
+                    onStretch: { st in
+                        if st == 0 { withAnimation(SlimBar.release) { stretch = 0 } } else { stretch = st }
+                    })
+            Image(systemName: "speaker.wave.3.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(held ? 0.9 : 0.55)).frame(width: 22)
+                .scaleEffect(k)
+                .offset(x: gx + max(0, stretch))
         }
         .frame(height: 26)
     }

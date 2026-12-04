@@ -501,23 +501,7 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
               }, pal, t('Следующий стих')),
             ]),
             // Громкость (.ap-volume: промежуток 10, значки 18)
-            Row(spacing: 10, children: [
-              AIcon(ico(LucideIcons.volume1), size: 18, color: pal.muted),
-              Expanded(
-                // свой слушатель: двигают громкость — перерисовывается только ползунок
-                child: ValueListenableBuilder<AudioState>(
-                  valueListenable: _e.state,
-                  builder: (_, s, _) => _SlimBar(
-                    value: s.volume,
-                    pal: pal,
-                    label: t('Громкость'),
-                    valueText: '${(s.volume * 100).round()}%',
-                    onChanged: (v) => _e.setVolume(v),
-                  ),
-                ),
-              ),
-              AIcon(ico(LucideIcons.volume2), size: 18, color: pal.muted),
-            ]),
+            _VolumeRow(pal: pal),
             // .ap-extras: между краями, промежуток 8
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, spacing: 8, children: [
               _ApChip(
@@ -786,6 +770,7 @@ class _ProgressState extends State<_Progress> {
   final _e = AudioEngine.I;
   double? _seek;
   bool _held = false;
+  double _stretch = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -803,6 +788,7 @@ class _ProgressState extends State<_Progress> {
             label: t('Место в записи'),
             valueText: t('{cur} из {total}', {'cur': clock(pos), 'total': clock(len)}),
             onHold: (h) => setState(() => _held = h),
+            onStretch: (st) => setState(() => _stretch = st),
             onChanged: len > 0 ? (v) => setState(() => _seek = v * len) : null,
             onEnd: (v) {
               _e.seekChapter(v * len);
@@ -813,16 +799,20 @@ class _ProgressState extends State<_Progress> {
               });
             },
           ),
-          // .ap-times: отступ сверху 2, 12,5 px
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 200),
-              style: style,
-              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text(clock(pos)),
-                Text('−${clock((len - pos).clamp(0, double.infinity))}'),
-              ]),
+          // время под полосой: пока палец на ней — крупнее и ярче, расходится вместе с полосой, за край — едет за ней
+          _Grow(
+            held: _held,
+            stretch: _stretch,
+            builder: (k, gx, st) => Padding(
+              padding: EdgeInsets.only(top: 2 + 4 * k),
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 200),
+                style: style,
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Transform.translate(offset: Offset(-gx + math.min(0, st), 0), child: Transform.scale(scale: 1 + 0.22 * k, alignment: Alignment.topLeft, child: Text(clock(pos)))),
+                  Transform.translate(offset: Offset(gx + math.max(0, st), 0), child: Transform.scale(scale: 1 + 0.22 * k, alignment: Alignment.topRight, child: Text('−${clock((len - pos).clamp(0, double.infinity))}'))),
+                ]),
+              ),
             ),
           ),
         ]);
@@ -831,15 +821,91 @@ class _ProgressState extends State<_Progress> {
   }
 }
 
-/// Тонкий ползунок без бегунка, как в Apple Music: пока палец на нём — толще, чуть шире и ярче, а место в строке то же
-/// (ничего вокруг не сдвигается). Палец ведёт от текущего значения: касание не перескакивает в точку под пальцем
+/// Громкость: значки по бокам; пока палец на полосе — крупнее и расходятся вместе с ней. Свой слушатель: двигают
+/// громкость — перерисовывается только этот ряд
+class _VolumeRow extends StatefulWidget {
+  const _VolumeRow({required this.pal});
+  final Palette pal;
+  @override
+  State<_VolumeRow> createState() => _VolumeRowState();
+}
+
+class _VolumeRowState extends State<_VolumeRow> {
+  bool _held = false;
+  double _stretch = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = widget.pal;
+    final e = AudioEngine.I;
+    return _Grow(
+      held: _held,
+      stretch: _stretch,
+      builder: (k, gx, st) => Row(spacing: 10, children: [
+        Transform.translate(offset: Offset(-gx + math.min(0, st), 0), child: Transform.scale(scale: 1 + 0.25 * k, child: AIcon(ico(LucideIcons.volume1), size: 18, color: _held ? pal.text : pal.muted))),
+        Expanded(
+          child: ValueListenableBuilder<AudioState>(
+            valueListenable: e.state,
+            builder: (_, s, _) => _SlimBar(
+              value: s.volume,
+              pal: pal,
+              label: t('Громкость'),
+              valueText: '${(s.volume * 100).round()}%',
+              onHold: (h) => setState(() => _held = h),
+              onStretch: (st) => setState(() => _stretch = st),
+              onChanged: (v) => e.setVolume(v),
+            ),
+          ),
+        ),
+        Transform.translate(offset: Offset(gx + math.max(0, st), 0), child: Transform.scale(scale: 1 + 0.25 * k, child: AIcon(ico(LucideIcons.volume2), size: 18, color: _held ? pal.text : pal.muted))),
+      ]),
+    );
+  }
+}
+
+/// Поведение стеклянного ползунка iOS 26 (без самого стекла): палец лёг — пружинисто вырастает с лёгким отскоком,
+/// отпустили — пружинит назад; растяжение за край идёт за пальцем без задержки, а после отпускания — пружиной
+const _pressCurve = Curves.easeOutBack;
+const _growMs = 380;
+const _growX = 8.0;
+
+class _Grow extends StatelessWidget {
+  const _Grow({required this.held, required this.stretch, required this.builder});
+  final bool held;
+  final double stretch;
+  final Widget Function(double k, double gx, double stretch) builder;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: held ? 1.0 : 0.0),
+        duration: const Duration(milliseconds: _growMs),
+        curve: _pressCurve,
+        builder: (_, k, _) => TweenAnimationBuilder<double>(
+          tween: Tween(end: stretch),
+          duration: Duration(milliseconds: held ? 0 : 460),
+          curve: Curves.elasticOut,
+          builder: (_, st, _) => builder(k, _growX * k, st),
+        ),
+      );
+}
+
+/// Резинка: чем дальше палец за краем, тем меньше полоса за ним успевает (не больше ~28 px)
+double _rubber(double x) {
+  const d = 28.0;
+  final r = d * (1 - 1 / (x.abs() / d * 0.8 + 1));
+  return x < 0 ? -r : r;
+}
+
+/// Тонкий ползунок без бегунка, как в Apple Music, с поведением стеклянных ползунков iOS 26: палец лёг — полоса
+/// пружинисто вырастает целиком (шире и толще); палец ушёл за край — тянется за ним резинкой и чуть сплющивается;
+/// отпустили — пружинит назад. Место в строке то же (вокруг ничего не сдвигается). Палец ведёт от текущего значения
 class _SlimBar extends StatefulWidget {
-  const _SlimBar({required this.value, required this.pal, this.onChanged, this.onEnd, this.onHold, this.label, this.valueText});
+  const _SlimBar({required this.value, required this.pal, this.onChanged, this.onEnd, this.onHold, this.onStretch, this.label, this.valueText});
   final double value;
   final Palette pal;
   final ValueChanged<double>? onChanged;
   final ValueChanged<double>? onEnd;
   final ValueChanged<bool>? onHold;
+  final ValueChanged<double>? onStretch;
   final String? label, valueText;
   @override
   State<_SlimBar> createState() => _SlimBarState();
@@ -847,14 +913,24 @@ class _SlimBar extends StatefulWidget {
 
 class _SlimBarState extends State<_SlimBar> {
   double? _drag;
-  double _start = 0, _dx = 0;
+  double _start = 0, _dx = 0, _stretch = 0;
+  bool _held = false;
+
+  void _hold(bool h) {
+    if (_held == h) return;
+    setState(() => _held = h);
+    widget.onHold?.call(h);
+  }
 
   void _end() {
     final v = _drag;
-    if (v == null) return;
-    setState(() => _drag = null);
-    widget.onHold?.call(false);
-    widget.onEnd?.call(v);
+    setState(() {
+      _drag = null;
+      _stretch = 0;
+    });
+    widget.onStretch?.call(0);
+    _hold(false);
+    if (v != null) widget.onEnd?.call(v);
   }
 
   @override
@@ -870,6 +946,15 @@ class _SlimBarState extends State<_SlimBar> {
         final v = (_drag ?? widget.value).clamp(0.0, 1.0);
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
+          // палец лёг — полоса уже растёт (как стекло под пальцем), даже если ещё не повели
+          onTapDown: on ? (_) => _hold(true) : null,
+          onTapUp: on ? (_) => _end() : null,
+          // касание забрал сдвиг по полосе — он и держит; забрала прокрутка — полоса возвращается
+          onTapCancel: on
+              ? () => WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _drag == null) _hold(false);
+                  })
+              : null,
           onHorizontalDragStart: on
               ? (_) {
                   setState(() {
@@ -877,14 +962,21 @@ class _SlimBarState extends State<_SlimBar> {
                     _dx = 0;
                     _drag = _start;
                   });
-                  widget.onHold?.call(true);
+                  _hold(true);
                 }
               : null,
           onHorizontalDragUpdate: on
               ? (d) {
                   _dx += d.delta.dx;
-                  final nv = (_start + _dx / w).clamp(0.0, 1.0);
-                  setState(() => _drag = nv);
+                  final raw = _start + _dx / w;
+                  final over = raw > 1 ? (raw - 1) * w : (raw < 0 ? raw * w : 0.0);
+                  final st = _rubber(over);
+                  final nv = raw.clamp(0.0, 1.0);
+                  setState(() {
+                    _drag = nv;
+                    _stretch = st;
+                  });
+                  widget.onStretch?.call(st);
                   widget.onChanged!(nv);
                 }
               : null,
@@ -892,21 +984,20 @@ class _SlimBarState extends State<_SlimBar> {
           onHorizontalDragCancel: on ? _end : null,
           child: SizedBox(
             height: 26,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: _drag != null ? 1.0 : 0.0),
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              builder: (_, k, _) {
-                final grow = 6 * k, h = 6 + 8 * k;
+            child: _Grow(
+              held: _held,
+              stretch: _stretch,
+              builder: (k, grow, st) {
+                final h = (6 + 8 * k) * (1 - math.min(0.3, st.abs() / 90));
                 return Stack(clipBehavior: Clip.none, children: [
                   Positioned(
-                    left: -grow,
-                    right: -grow,
+                    left: -grow + math.min(0, st),
+                    right: -grow - math.max(0, st),
                     top: (26 - h) / 2,
                     height: h,
                     child: LayoutBuilder(
                       builder: (_, b) => Stack(children: [
-                        Container(decoration: BoxDecoration(color: pal.text.withValues(alpha: 0.16 + 0.08 * k), borderRadius: BorderRadius.circular(h))),
+                        Container(decoration: BoxDecoration(color: pal.text.withValues(alpha: 0.16 + 0.08 * k.clamp(0, 1)), borderRadius: BorderRadius.circular(h))),
                         Container(width: math.max(h, b.maxWidth * v), decoration: BoxDecoration(color: pal.accent, borderRadius: BorderRadius.circular(h))),
                       ]),
                     ),
