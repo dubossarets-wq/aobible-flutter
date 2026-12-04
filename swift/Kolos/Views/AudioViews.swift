@@ -294,34 +294,48 @@ private struct LyricsView: View {
 
     private func line(_ v: Verse, i: Int, on: Bool, dist: Int) -> some View {
         let text = Markup.plain(v.text)
-        let f = fontSize("\(v.num)\u{2009}" + text)
-        return (Text("\(v.num)")
-            .font(.system(size: (f * 0.55).rounded(), weight: .semibold))
-            .foregroundStyle(.white.opacity(0.6))
-            .baselineOffset((f * 0.39).rounded())
-            + Text("\u{2009}" + text).font(.system(size: f, weight: .bold)))
+        let f: CGFloat = fontSize("\(v.num)\u{2009}" + text)
+        // выражение разбито на части: целиком компилятор не успевает вывести типы
+        let numSize: CGFloat = (f * 0.55).rounded()
+        let numRise: CGFloat = (f * 0.39).rounded()
+        let number: Text = Text("\(v.num)")
+            .font(.system(size: numSize, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.6))
+            .baselineOffset(numRise)
+        let words: Text = Text("\u{2009}" + text).font(.system(size: f, weight: .bold))
+        let scale: CGFloat = on ? 1 : Self.shrink
+        let fade: Double = on ? 1 : 0.38
+        let blur: CGFloat = browsing || on ? 0 : CGFloat(min(6, 2.4 + Double(max(0, dist - 1)) * 0.9))
+        let delay: Double = i > lagFrom ? min(0.36, Double(i - lagFrom) * 0.05) : 0
+        let lagAnim: Animation = .spring(response: 0.62, dampingFraction: 0.86).delay(delay)
+        let num = v.num
+        let shaped = (number + words)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .scaleEffect(on ? 1 : Self.shrink, anchor: .topLeading)
+            .scaleEffect(scale, anchor: .topLeading)
             .padding(.horizontal, Self.padH)
             .padding(.vertical, Self.padV)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { box.heights[v.num] = $0 }
-            .opacity(on ? 1 : 0.38)
-            .blur(radius: browsing || on ? 0 : min(6, 2.4 + Double(max(0, dist - 1)) * 0.9))
+            .onGeometryChange(for: CGFloat.self) { g in g.size.height } action: { h in box.heights[num] = h }
+        let styled = shaped
+            .opacity(fade)
+            .blur(radius: blur)
             .animation(.smooth(duration: 0.4), value: on)
             .animation(.easeOut(duration: 0.25), value: browsing)
+        return styled
             .offset(y: lag)
-            .animation(.spring(response: 0.62, dampingFraction: 0.86).delay(i > lagFrom ? min(0.36, Double(i - lagFrom) * 0.05) : 0), value: lag)
+            .animation(lagAnim, value: lag)
             .contentShape(Rectangle())
-            .onTapGesture {
-                let was = browsing
-                browsing = false
-                if v.num == active {
-                    if was { glide(to: v.num) }
-                } else {
-                    onTap(v.num)
-                }
-            }
-            .id(v.num)
+            .onTapGesture { tapped(num) }
+            .id(num)
+    }
+
+    private func tapped(_ num: Int) {
+        let was = browsing
+        browsing = false
+        if num == active {
+            if was { glide(to: num) }
+        } else {
+            onTap(num)
+        }
     }
 
     /// Самый крупный размер (до 31), при котором стих целиком помещается под верхней строкой окна
