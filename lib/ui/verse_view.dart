@@ -656,7 +656,8 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
     final base = readerTextStyle(s).copyWith(color: pal.text, height: 1.25);
     final heb = tk.orig != null && RegExp(r'[\u0590-\u05FF]').hasMatch(tk.orig!);
     final num = tk.strongs.isNotEmpty ? tk.strongs.first.replaceFirst(RegExp(r'^[HG]0*'), '') : '';
-    final origFirst = tk.strongs.isEmpty && tk.orig != null;
+    // только латинский оригинал (Вульгата): греческое слово без номера (у Винокурова такие есть) — обычная колонка
+    final origFirst = tk.strongs.isEmpty && tk.orig != null && !RegExp(r'[\u0370-\u03FF\u1F00-\u1FFF]').hasMatch(tk.orig!);
     return WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,

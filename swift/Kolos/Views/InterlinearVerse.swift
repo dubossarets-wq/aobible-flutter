@@ -89,9 +89,10 @@ struct InterlinearVerse: View {
     private var glossFont: Font { ReadingFonts.font(fontFamily, size: fontSize, weight: fontWeight) }
 
     @ViewBuilder private func column(_ w: Word) -> some View {
-        // Вульгата (оригинал без номера Стронга): сверху латинское слово крупно, под ним русское значение;
-        // остальные подстрочники — сверху перевод, под ним оригинал
-        let origFirst = w.strong == nil && w.orig != nil
+        // Вульгата (латинский оригинал без номера Стронга): сверху латинское слово крупно, под ним русское значение;
+        // остальные подстрочники — сверху перевод, под ним оригинал. Греческое слово без номера (у Винокурова в Ветхом
+        // Завете такие есть) — обычная колонка
+        let origFirst = w.strong == nil && w.orig.map { $0.range(of: "[\\u0370-\\u03FF\\u1F00-\\u1FFF]", options: .regularExpression) == nil } == true
         VStack(alignment: .leading, spacing: 1) {
             if origFirst, showOrig, let o = w.orig {
                 Text(o)
