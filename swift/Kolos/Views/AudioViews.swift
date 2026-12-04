@@ -327,7 +327,8 @@ private struct LyricsView: View {
     /// Самый крупный размер (до 31), при котором стих целиком помещается под верхней строкой окна
     private func fontSize(_ text: String) -> CGFloat {
         let w = size.width - 2 * Self.padH
-        let avail = size.height - Self.topGap - 40
+        // снизу окно затухает (последние 16 %) — стих должен кончаться выше
+        let avail = size.height * 0.84 - Self.topGap - 8
         guard w > 60, avail > 60 else { return Self.fullSize }
         let k = "\(Int(w))|\(Int(avail))|\(text)"
         if let f = box.fonts[k] { return f }

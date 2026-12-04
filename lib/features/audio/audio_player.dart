@@ -287,7 +287,8 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
       _align = (_topGap / math.max(1, box.maxHeight)).clamp(0.04, 0.3);
       // текст строки: поля списка 18 и строки 10 с каждой стороны
       final textW = math.min(640.0, box.maxWidth - 56);
-      final avail = box.maxHeight - _topGap - 40;
+      // снизу текст затухает (последние 16 %) — стих должен кончаться выше
+      final avail = box.maxHeight * 0.84 - _topGap - 8;
       return ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (rect) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent], stops: [0, 0.1, 0.84, 1]).createShader(rect),
