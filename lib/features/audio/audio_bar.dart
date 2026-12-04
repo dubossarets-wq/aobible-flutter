@@ -120,7 +120,13 @@ class _AudioBarState extends ConsumerState<AudioBar> with SingleTickerProviderSt
         final r = a.ref;
         void expand() => a.canExpand ? openAudioPlayer(context) : null;
         final recorded = a.source != null && r != null;
-        return SafeArea(
+        // появился — выезжает снизу и проявляется, а не возникает рывком
+        return TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, (1 - v) * 48), child: child)),
+          child: SafeArea(
           top: false,
           bottom: false,
           child: Center(
@@ -228,6 +234,7 @@ class _AudioBarState extends ConsumerState<AudioBar> with SingleTickerProviderSt
               ),
             ),
           ),
+        ),
         );
       },
     );

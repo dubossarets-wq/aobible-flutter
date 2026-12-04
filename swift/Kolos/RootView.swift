@@ -135,6 +135,8 @@ struct RootView: View {
     @EnvironmentObject private var store: ModuleStore
     @EnvironmentObject private var marks: MarksStore
     @EnvironmentObject private var plans: PlansStore
+    /// Показан ли мини-проигрыватель: меняется с анимацией вслед за audio.active
+    @State private var barOn = false
     @EnvironmentObject private var sermons: SermonStore
     @State private var debugView: String? = UserDefaults.standard.string(forKey: "debugView")
     /// первая установка основного перевода уже была — экран «Готовлю перевод…» больше не нужен
@@ -251,7 +253,12 @@ struct RootView: View {
         // при прокрутке вниз нижнее меню (вместе с поиском) уходит вниз целиком, как и верхнее, при прокрутке вверх — возвращается
         .tabBarMinimizeBehavior(.never)
         // мини-проигрыватель над нижним меню, пока идёт аудио
-        .modifier(AudioAccessory(active: audio.active))
+        .modifier(AudioAccessory(active: barOn))
+        // мини-проигрыватель выезжает снизу плавно (стеклянная плашка растёт из нижнего меню), а не появляется рывком
+        .onChange(of: audio.active) { _, on in
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { barOn = on }
+        }
+        .onAppear { barOn = audio.active }
         // проверка на симуляторе: -debugView appearance|settings|mydata|about|news|help|library|dictionary|maps|audio|sermons
         .sheet(isPresented: Binding(get: { debugView != nil }, set: { if !$0 { debugView = nil } })) {
             NavigationStack { debugContent }

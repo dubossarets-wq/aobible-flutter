@@ -14,6 +14,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../../core/apibible.dart';
 import '../../core/bible.dart';
 import '../../core/books.dart';
 import '../../core/i18n.dart';
@@ -25,6 +26,7 @@ import 'audio_bar.dart';
 import 'audio_download.dart';
 import 'audio_engine.dart';
 import 'audio_logic.dart';
+import '../shell/library_sheet.dart' show langChips, langName, langRank;
 import '../../ui/ios_style.dart';
 
 bool _open = false;
@@ -69,7 +71,11 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
   final Map<String, double> _fonts = {};
   AudioState? _prev;
   final _e = AudioEngine.I;
-  List<(int, String)> _verses = const [];
+  /// номер стиха, текст без разметки, исходный текст (для подстрочника)
+  List<(int, String, String)> _verses = const [];
+  bool _il = false;
+  /// перевод текста, выбранный в проигрывателе (на всё время работы приложения); нет в нём книги — текст самой записи
+  static String? _textPick;
   String _versesKey = '';
   String _names = '';
   String _namesKey = '';
@@ -119,16 +125,35 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
       p.error == a.error &&
       p.follow == a.follow;
 
+  static bool _hasBook(String? id, String book) =>
+      id != null && ModuleStore.instance.get(id) != null && bookList(id).any((b) => b['id'] == book);
+
+  /// Перевод текста: выбранный в проигрывателе, если в нём есть звучащая книга; иначе — перевод самой записи
+  String _textOf(AudioState a) => _hasBook(_textPick, a.ref!.book) ? _textPick! : a.moduleId!;
+
   void _loadVerses(AudioState a) {
     final r = a.ref!;
-    final key = '${a.moduleId}|${r.book}.${r.chapter}';
+    final id = _textOf(a);
+    final key = '$id|${r.book}.${r.chapter}';
     if (key == _versesKey) return;
     _versesKey = key;
     _lastActive = -2;
+    // другой перевод или глава — на звучащий стих встаём сразу, без прокрутки
+    _placed = false;
+    final m = ModuleStore.instance.get(id);
+    _il = m?.features['interlinear'] == true;
+    // перевод по сети (API.Bible): главы ещё нет — загрузить, потом перечитать
+    if (m?.meta['online'] != null && !hasChapter(id, r.book, r.chapter)) {
+      _verses = const [];
+      loadChapter(id, r.book, r.chapter).then((_) {
+        if (mounted) setState(() => _versesKey = '');
+      }, onError: (_) {});
+      return;
+    }
     try {
       _verses = [
-        for (final it in loadBook(a.moduleId!, r.book).items)
-          if (it.kind == ItemKind.verse && it.chapter == r.chapter) (it.verse, plainText(it.text)),
+        for (final it in loadBook(id, r.book).items)
+          if (it.kind == ItemKind.verse && it.chapter == r.chapter) (it.verse, plainText(it.text), it.text),
       ];
     } catch (_) {
       _verses = const [];
@@ -136,10 +161,10 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
   }
 
   void _loadNames(AudioState a) {
-    final key = '${a.moduleId}|${a.source}';
+    final key = '${_textOf(a)}|${a.source}';
     if (key == _namesKey) return;
     _namesKey = key;
-    final bible = ModuleStore.instance.get(a.moduleId ?? '')?.name ?? '';
+    final bible = ModuleStore.instance.get(_textOf(a))?.name ?? '';
     final rec = ModuleStore.instance.get(a.source ?? '');
     _names = [bible, rec?.title ?? rec?.name ?? ''].where((x) => x.isNotEmpty).join(' · ');
   }
@@ -207,6 +232,89 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
     }
     if (_fonts.length > 600) _fonts.clear();
     return _fonts[k] = f;
+  }
+
+  /// Подстрочник: самый крупный кегль (до 26), при котором все столбики стиха помещаются под верхней строкой
+  double _fitIl(int number, String raw, double w, double avail) {
+    if (w < 60 || avail < 60) return 20;
+    final k = 'il|${w.round()}|${avail.round()}|$number|$raw';
+    final hit = _fonts[k];
+    if (hit != null) return hit;
+    final cols = ilColumns(raw);
+    var f = 26.0;
+    while (f > 11) {
+      if (ilHeight(number, cols, f, w) * 1.05 <= avail) break;
+      f -= 1;
+    }
+    if (_fonts.length > 600) _fonts.clear();
+    return _fonts[k] = f;
+  }
+
+  /// Выбор перевода текста: все переводы, где есть звучащая книга (и подстрочники, и читаемые по сети), по языкам;
+  /// сверху — плашки языков, чтобы оставить один
+  void _openText(AudioState a, Palette pal) {
+    final book = a.ref!.book;
+    final all = [for (final m in ModuleStore.instance.bibles) if (m.features['helper'] != true && _hasBook(m.id, book)) m];
+    final langs = {for (final m in all) m.language}.toList()..sort((x, y) => langRank(x).compareTo(langRank(y)));
+    final current = _textOf(a);
+    String? lang;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: pal.panel,
+      barrierColor: pal.text.withValues(alpha: 0.18),
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final shown = [for (final l in langs) if (lang == null || l == lang) l];
+          return SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * 0.7,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(t('Перевод текста'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: pal.text)),
+              ),
+              if (langs.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Wrap(spacing: 6, runSpacing: 6, children: langChips(ctx, pal, codes: langs, value: lang, allValue: null, allLabel: t('Все'), name: langName, onChanged: (v) => set(() => lang = v), compact: true)),
+                ),
+              Expanded(
+                child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+                  for (final l in shown) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                      child: Text(langName(l), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: pal.muted)),
+                    ),
+                    for (final m in all.where((m) => m.language == l))
+                      ListTile(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          setState(() => _textPick = m.id);
+                        },
+                        title: Text(m.name, style: TextStyle(fontWeight: FontWeight.w700, color: pal.text)),
+                        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          if (m.features['interlinear'] == true || m.meta['online'] != null)
+                            Container(
+                              margin: const EdgeInsets.only(top: 3, bottom: 2),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: pal.accent.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(99)),
+                              child: Text(m.features['interlinear'] == true ? t('Подстрочник') : t('По сети'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pal.accent)),
+                            ),
+                          if (m.title != m.name) Text(m.title, style: TextStyle(fontSize: 13, color: pal.muted)),
+                        ]),
+                        trailing: m.id == current ? Icon(Icons.check_rounded, color: pal.accent) : null,
+                      ),
+                  ],
+                ]),
+              ),
+            ]),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -309,9 +417,10 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
               final line = _VerseLine(
                 number: _verses[i].$1,
                 text: _verses[i].$2,
+                columns: _il ? ilColumns(_verses[i].$3) : null,
                 d: d,
                 manual: _manual,
-                fontSize: _fit('${_verses[i].$1} ${_verses[i].$2}', fs, textW, avail),
+                fontSize: _il ? _fitIl(_verses[i].$1, _verses[i].$3, textW, avail) : _fit('${_verses[i].$1} ${_verses[i].$2}', fs, textW, avail),
                 pal: pal,
                 onTap: () {
                   if (i == active) return _endManual();
@@ -346,6 +455,17 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
           child: Column(mainAxisSize: MainAxisSize.min, spacing: gap, children: [
             if (a.error != null) Text(a.error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.4, color: _danger)),
             DownloadNote(pal: pal, center: true, border: false, gap: gap),
+            // перевод текста: все переводы книги, в том числе подстрочники, с выбором языка
+            _ApChip(
+              onTap: () => _openText(a, pal),
+              label: '${t('Перевод текста')}: ${ModuleStore.instance.get(_textOf(a))?.name ?? ''}',
+              pal: pal,
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                AIcon(ico(LucideIcons.alignLeft), size: 16, color: pal.text),
+                Flexible(child: Text(ModuleStore.instance.get(_textOf(a))?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                AIcon(ico(LucideIcons.chevronsUpDown), size: 14, color: pal.muted),
+              ]),
+            ),
             // Перемотка
             _Progress(pal: pal, onEnd: _endManual),
             // .ap-transport: промежуток 28; .ap-btn 60×60 (значок 30), .ap-play 78×78 (значок 34)
@@ -438,8 +558,9 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
 
 const _danger = Color(0xFFB4412F); // --danger
 
-/// .ap-chip: пилюля от 54×38, рамка line, фон panel 72 %, жирный 14 px; включённая — accent
-class _ApChip extends StatelessWidget {
+/// .ap-chip: стеклянная пилюля от 54×38 (как liquid glass на iPhone): размытый фон под ней, светлый блик по краю;
+/// под пальцем чуть набухает и светлеет; включённая — подкрашена акцентом
+class _ApChip extends StatefulWidget {
   const _ApChip({required this.child, required this.onTap, required this.pal, this.on = false, this.label});
   final Widget child;
   final VoidCallback onTap;
@@ -447,42 +568,125 @@ class _ApChip extends StatelessWidget {
   final bool on;
   final String? label;
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          // включённая — рамка и надпись перетекают в цвет акцента
+  State<_ApChip> createState() => _ApChipState();
+}
+
+class _ApChipState extends State<_ApChip> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = widget.pal;
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) => setState(() => _down = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _down ? 1.07 : 1,
+          duration: Duration(milliseconds: _down ? 120 : 320),
+          curve: _down ? Curves.easeOut : Curves.elasticOut,
+          // включённая — стекло и надпись перетекают в цвет акцента
           child: TweenAnimationBuilder<double>(
-            tween: Tween(end: on ? 1.0 : 0.0),
+            tween: Tween(end: widget.on ? 1.0 : 0.0),
             duration: const Duration(milliseconds: 240),
             curve: Curves.fastOutSlowIn,
-            child: child,
-            builder: (context, v, child) => Container(
-              constraints: const BoxConstraints(minWidth: 54, minHeight: 38),
-              padding: const EdgeInsets.symmetric(horizontal: 13),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: Color.lerp(pal.line, mix(pal.accent, 0.5, pal.line), v)!),
-                color: pal.panel,
-              ),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.1, color: Color.lerp(pal.text, pal.accent, v), fontFeatures: const [ui.FontFeature.tabularFigures()]),
-                child: child!,
+            child: widget.child,
+            builder: (context, v, child) => ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  constraints: const BoxConstraints(minWidth: 54, minHeight: 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withValues(alpha: _down ? 0.5 : 0.32), width: 0.8),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.lerp(pal.panel, pal.accent, 0.18 * v)!.withValues(alpha: _down ? 0.62 : 0.5),
+                        Color.lerp(pal.panel, pal.accent, 0.18 * v)!.withValues(alpha: _down ? 0.42 : 0.3),
+                      ],
+                    ),
+                  ),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.1, color: Color.lerp(pal.text, pal.accent, v), fontFeatures: const [ui.FontFeature.tabularFigures()]),
+                    child: child!,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
+}
+
+/// Столбик подстрочника: значение и слово оригинала (у Вульгаты оригинал сверху); слово без разметки — одна строка
+typedef IlColumn = ({String gloss, String? orig, bool origFirst});
+
+final _ilWordRe = RegExp(r"[\p{L}\p{M}]+(?:[-’'][\p{L}\p{M}]+)*", unicode: true);
+final _greekRe = RegExp(r'[Ͱ-Ͽἀ-῿]');
+
+List<IlColumn> ilColumns(String raw) => [
+      for (final t in parseVerse(raw))
+        if (t.orig != null)
+          (gloss: t.text.trim() == '·' ? ' ' : t.text, orig: t.orig, origFirst: t.strongs.isEmpty && !_greekRe.hasMatch(t.orig!))
+        else
+          for (final m in _ilWordRe.allMatches(t.text)) (gloss: m.group(0)!, orig: null, origFirst: false),
+    ];
+
+TextStyle _ilGloss(double f, Color c) => TextStyle(fontSize: f, fontWeight: FontWeight.w700, height: 1.2, color: c);
+TextStyle _ilOrig(double f, Color c) => TextStyle(fontSize: f, fontFamily: 'serif', fontFamilyFallback: const ['Georgia', 'Times New Roman'], height: 1.2, color: c);
+
+/// Высота стиха-подстрочника при кегле f и ширине w — та же раскладка, что у Wrap в строке проигрывателя
+double ilHeight(int number, List<IlColumn> cols, double f, double w) {
+  Size measure(String s, TextStyle st) {
+    final tp = TextPainter(text: TextSpan(text: s, style: st), textDirection: TextDirection.ltr)..layout();
+    final out = tp.size;
+    tp.dispose();
+    return out;
+  }
+
+  final items = <Size>[measure('$number', TextStyle(fontSize: f * 0.6, fontWeight: FontWeight.w700, height: 1)) + const Offset(2, 0)];
+  for (final c in cols) {
+    final top = measure(c.origFirst ? c.orig! : c.gloss, c.origFirst ? _ilOrig(f, Colors.white) : _ilGloss(f, Colors.white));
+    final bottom = c.orig == null ? null : measure(c.origFirst ? c.gloss : c.orig!, c.origFirst ? _ilGloss(f * 0.78, Colors.white) : _ilOrig(f * 0.78, Colors.white));
+    items.add(Size(math.max(top.width, bottom?.width ?? 0) + 4, top.height + (bottom == null ? 0 : bottom.height + 1)));
+  }
+  const hs = 6.0;
+  final vs = f * 0.5;
+  var total = 0.0, lineW = 0.0, lineH = 0.0, lines = 0;
+  for (final s in items) {
+    if (lineW > 0 && lineW + hs + s.width > w) {
+      total += lineH;
+      lines++;
+      lineW = s.width;
+      lineH = s.height;
+    } else {
+      lineW += (lineW == 0 ? 0 : hs) + s.width;
+      lineH = math.max(lineH, s.height);
+    }
+  }
+  return total + lineH + vs * lines;
 }
 
 /// Одна строка стиха в «караоке» (.ap-verse): чем дальше от звучащего, тем бледнее и размытее
 class _VerseLine extends StatelessWidget {
-  const _VerseLine({required this.number, required this.text, required this.d, required this.manual, required this.fontSize, required this.pal, required this.onTap});
+  const _VerseLine({required this.number, required this.text, this.columns, required this.d, required this.manual, required this.fontSize, required this.pal, required this.onTap});
   final int number, d;
   final String text;
+  /// подстрочник: столбики «значение / оригинал» вместо сплошного текста
+  final List<IlColumn>? columns;
   final bool manual;
   final double fontSize;
   final Palette pal;
@@ -495,9 +699,23 @@ class _VerseLine extends StatelessWidget {
     // text-shadow: 0 0 4/6/8/9 px при прозрачном тексте — это размытие с σ = радиус / 2
     final sigma = manual || d == 0 ? 0.0 : [0.0, 2.0, 3.0, 3.6, 4.0][d];
     // поля вокруг текста — размытию есть куда растечься, края не срезаются
+    final cols = columns;
     Widget child = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      child: Text.rich(
+      child: cols != null
+          ? Wrap(spacing: 6, runSpacing: fontSize * 0.5, children: [
+              Padding(padding: const EdgeInsets.only(right: 2), child: Text('$number', style: TextStyle(fontSize: fontSize * 0.6, fontWeight: FontWeight.w700, color: pal.accent, height: 1))),
+              for (final c in cols)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 1, children: [
+                    Text(c.origFirst ? c.orig! : c.gloss, style: c.origFirst ? _ilOrig(fontSize, pal.text) : _ilGloss(fontSize, pal.text)),
+                    if (c.orig != null)
+                      Text(c.origFirst ? c.gloss : c.orig!, style: c.origFirst ? _ilGloss(fontSize * 0.78, pal.muted) : _ilOrig(fontSize * 0.78, pal.muted)),
+                  ]),
+                ),
+            ])
+          : Text.rich(
         TextSpan(children: [
           // .ap-vn: .5em, отступ справа .35em от собственного кегля, цвет accent
           WidgetSpan(alignment: PlaceholderAlignment.top, child: Padding(padding: EdgeInsets.only(right: fontSize * 0.5 * 0.35), child: Text('$number', style: TextStyle(fontSize: fontSize * 0.5, fontWeight: FontWeight.w700, color: pal.accent, height: 1)))),

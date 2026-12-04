@@ -136,9 +136,11 @@ struct PaneView: View {
                         .buttonBorderShape(.circle)
                         .controlSize(.large)
                         .padding(.horizontal, 20)
-                        .padding(.bottom, 4)
+                        // над мини-проигрывателем — с зазором, кнопка его не касается
+                        .padding(.bottom, audio.active ? 16 : 4)
                         .offset(y: hiddenNow && !panes.isLowerPane(paneID) ? shift : 0)
                         .animation(.easeInOut(duration: 0.2), value: hiddenNow)
+                        .animation(.spring(response: 0.5, dampingFraction: 0.86), value: audio.active)
                         }
                         }
                     }

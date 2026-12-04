@@ -58,17 +58,65 @@ struct InterlinearVerse: View {
     /// нескольких окнах глава строится целиком. Ключ — сам текст стиха
     private static var wordCache: [String: [Word]] = [:]
 
-    private func words() -> [Word] {
-        if let w = Self.wordCache[verse.text] { return w }
-        let out = parseWords()
-        if Self.wordCache.count > 1500 { Self.wordCache = [:] }
-        Self.wordCache[verse.text] = out
+    private func words() -> [Word] { Self.words(verse.text) }
+
+    private static func words(_ text: String) -> [Word] {
+        if let w = wordCache[text] { return w }
+        let out = parseWords(text)
+        if wordCache.count > 1500 { wordCache = [:] }
+        wordCache[text] = out
         return out
     }
 
-    private func parseWords() -> [Word] {
+    /// Вульгата: сверху латинское слово, под ним значение (у греческого слова без номера — обычный порядок)
+    private static func origFirst(_ w: Word) -> Bool {
+        w.strong == nil && w.orig.map { $0.range(of: "[\\u0370-\\u03FF\\u1F00-\\u1FFF]", options: .regularExpression) == nil } == true
+    }
+
+    /// Высота стиха при размере f и ширине width — та же раскладка столбиков, что в body, но без отрисовки
+    /// (проигрыватель подбирает размер, при котором весь стих виден). Номер Стронга не считается
+    static func height(_ text: String, num: Int, size f: CGFloat, width: CGFloat, family: String, weight: Double,
+                       lineHeight: Double = 1.45, showGloss: Bool = true, showOrig: Bool = true) -> CGFloat {
+        let gloss = ReadingFonts.uiFont(family, size: f, weight: weight)
+        let small = ReadingFonts.uiFont(family, size: f * 0.78, weight: weight)
+        func serif(_ s: CGFloat) -> UIFont {
+            let base = UIFont.systemFont(ofSize: s)
+            return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: s) } ?? base
+        }
+        let bigSerif = serif(f), smallSerif = serif(f * 0.78)
+        func w(_ s: String, _ font: UIFont) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: font]).width) }
+        var items: [CGSize] = []
+        let numFont = UIFont.systemFont(ofSize: f * 0.62, weight: .semibold)
+        items.append(CGSize(width: w("\(num)", numFont) + 2, height: ceil(numFont.lineHeight)))
+        for word in words(text) where showOrig || !["·", ""].contains(word.gloss.trimmingCharacters(in: .whitespaces)) {
+            let first = origFirst(word)
+            var rows: [(String, UIFont)] = []
+            if first, showOrig, let o = word.orig { rows.append((o, bigSerif)) }
+            if showGloss { rows.append((word.gloss == "·" ? " " : word.gloss, first ? small : gloss)) }
+            if !first, showOrig, let o = word.orig { rows.append((o, smallSerif)) }
+            guard !rows.isEmpty else { continue }
+            let cw = rows.map { w($0.0, $0.1) }.max() ?? 0
+            let ch: CGFloat = rows.reduce(CGFloat(0)) { $0 + ceil($1.1.lineHeight) } + CGFloat(rows.count - 1)
+            items.append(CGSize(width: cw + 4, height: ch))
+        }
+        let hs: CGFloat = 6, vs = max(2, f * CGFloat(lineHeight - 1) * 1.1)
+        var total: CGFloat = 0, lineW: CGFloat = 0, lineH: CGFloat = 0, lines = 0
+        for s in items {
+            let add = (lineW == 0 ? 0 : hs) + s.width
+            if lineW > 0, lineW + add > width {
+                total += lineH; lines += 1
+                lineW = s.width; lineH = s.height
+            } else {
+                lineW += add; lineH = max(lineH, s.height)
+            }
+        }
+        total += lineH; lines += 1
+        return total + vs * CGFloat(lines - 1)
+    }
+
+    private static func parseWords(_ text: String) -> [Word] {
         var out: [Word] = []
-        for (ti, t) in Markup.parse(verse.text).enumerated() {
+        for (ti, t) in Markup.parse(text).enumerated() {
             if !t.strongs.isEmpty {
                 out.append(Word(id: out.count, ti: ti, k: -1, gloss: t.text, orig: t.orig, strong: Self.strongNumber(t.strongs[0]), italic: t.italic))
             } else if let o = t.orig {
@@ -77,7 +125,7 @@ struct InterlinearVerse: View {
             } else {
                 let ns = t.text as NSString
                 var k = 0
-                for m in Self.wordRe.matches(in: t.text, range: NSRange(location: 0, length: ns.length)) {
+                for m in wordRe.matches(in: t.text, range: NSRange(location: 0, length: ns.length)) {
                     out.append(Word(id: out.count, ti: ti, k: k, gloss: ns.substring(with: m.range), orig: nil, strong: nil, italic: t.italic))
                     k += 1
                 }

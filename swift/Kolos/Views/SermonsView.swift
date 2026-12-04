@@ -505,12 +505,19 @@ struct SermonEditor: View {
                     NavigationLink {
                         PulpitView(id: id)
                     } label: {
+                        // круглая стеклянная кнопка своего вида: стиль .glassProminent в центре панели система
+                        // рисовала без круга — был виден только значок
                         Image(systemName: "book.fill")
                             .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.tint)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                            .glassEffect(.regular.interactive(), in: Circle())
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Кафедра: читать проповедь крупным текстом")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     // отменить и повторить — сразу на панели (неактивная кнопка бледнее); «Поделиться» — в меню «⋯»
                     Button { step(back: true) } label: { Image(systemName: "arrow.uturn.backward") }
