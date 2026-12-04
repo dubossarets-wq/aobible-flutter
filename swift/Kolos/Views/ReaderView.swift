@@ -1064,7 +1064,7 @@ struct ChapterText: View {
                 .animation(.snappy(duration: 0.3), value: menuAnchor)
                 .background(ScrollFinder(sync: panes.scrollSync, paneID: pane.id, gestures: gestures))
                 .padding(.horizontal, textMargin)
-                .padding(.vertical, 12)
+                .padding(.vertical, ReaderStyle.textTop)
             }
             .contentMargins(.top, headerTop + ilInset, for: .scrollContent)
             // отступ под панелью подстрочника меняется сразу, без пружины: анимация пересчитывала бы раскладку всей главы
@@ -1505,7 +1505,7 @@ struct ChapterText: View {
 
     /// Блок сплошного текста главы c
     private func blockRow(_ c: Int, _ blk: VerseBlock, _ d: ChapterCache, views: VerseViews?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: ReaderStyle.rowSpacing) {
             if let h = blk.heading, showHeadings { headingText(h) }
             VerseTextView(
                 text: continuousNS(c, blk, d.xcounts, d.icounts),
@@ -1527,8 +1527,8 @@ struct ChapterText: View {
     private func verseRow(_ c: Int, _ v: Verse, _ d: ChapterCache, views: VerseViews?) -> some View {
         let cur = c == chapter
         let selecting = cur && (!selected.isEmpty || partVerse != nil)
-        return VStack(alignment: .leading, spacing: 6) {
-            if showHeadings, let h = d.heads[v.num] { headingText(h).padding(.horizontal, 6) }
+        return VStack(alignment: .leading, spacing: ReaderStyle.rowSpacing) {
+            if showHeadings, let h = d.heads[v.num] { headingText(h).padding(.horizontal, ReaderStyle.rowInsetH) }
             Group {
                 if module.interlinear {
                     // подстрочный перевод: слова столбиками «перевод / оригинал / Стронг»
@@ -1568,8 +1568,8 @@ struct ChapterText: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
+            .padding(.horizontal, ReaderStyle.rowInsetH)
+            .padding(.vertical, ReaderStyle.rowInsetV)
             .background(background(c, v.num), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .animation(.easeInOut(duration: 0.2), value: cur && flashVerse == v.num)
             .overlay(alignment: .topTrailing) {
@@ -2118,10 +2118,7 @@ struct ChapterText: View {
     }
 
     private func headingText(_ h: String) -> some View {
-        Text(h)
-            .font(ReadingFonts.font(fontFamily, size: fontSize * headingSize, weight: max(fontWeight, 600)))
-            .foregroundStyle(HeadingStyle.color(headingColor, pal))
-            .padding(.top, 8)
+        ReaderStyle.heading(h, family: fontFamily, size: fontSize, weight: fontWeight, scale: headingSize, color: HeadingStyle.color(headingColor, pal))
     }
 
     private struct VerseBlock: Identifiable {
@@ -2154,14 +2151,7 @@ struct ChapterText: View {
     }
 
     private func paragraph() -> NSParagraphStyle {
-        let ps = NSMutableParagraphStyle()
-        ps.lineSpacing = fontSize * (lineHeight - 1)
-        // иврит, арабский и др. — справа налево
-        if Bidi.isRTLLang(module.language) {
-            ps.baseWritingDirection = .rightToLeft
-            ps.alignment = .natural
-        }
-        return ps
+        ReaderStyle.paragraph(fontSize, lineHeight, rtl: Bidi.isRTLLang(module.language))
     }
 
     private func continuousNS(_ c: Int, _ blk: VerseBlock, _ xcounts: [Int: Int], _ icounts: [Int: Int]) -> NSAttributedString {
@@ -2194,8 +2184,8 @@ struct ChapterText: View {
             out.append(NSAttributedString(string: s, attributes: a))
         }
         if showNumbers && number {
-            var a: [K: Any] = [.font: UIFont.systemFont(ofSize: fontSize * 0.62, weight: .semibold), .foregroundColor: UIColor(pal.verseNum)]
-            if verseNumPos == "sup" { a[.baselineOffset] = fontSize * 0.32 }
+            var a: [K: Any] = [.font: ReaderStyle.numberFont(fontSize), .foregroundColor: UIColor(pal.verseNum)]
+            if verseNumPos == "sup" { a[.baselineOffset] = ReaderStyle.supOffset(fontSize) }
             if numberLink { a[.aobURL] = URL(string: "aobverse:\(v.num)")! }
             add("\(v.num) ", a)
         }
@@ -2283,7 +2273,7 @@ struct ChapterText: View {
         }
         if xrefs > 0 {
             // число параллельных мест после стиха: нажатие открывает их список
-            add(" ⇅\(xrefs)", [.font: UIFont.systemFont(ofSize: fontSize * 0.62, weight: .medium), .foregroundColor: UIColor(pal.accent), .aobURL: URL(string: "aobxref:\(v.num)")!])
+            add(ReaderStyle.xrefText(xrefs), [.font: ReaderStyle.markFont(fontSize), .foregroundColor: UIColor(pal.accent), .aobURL: URL(string: "aobxref:\(v.num)")!])
         }
         if illus > 0 {
             // иллюстрации к стиху: значок «фото» и число, цвета акцента — как у параллельных мест; нажатие открывает их
@@ -2381,32 +2371,19 @@ struct ChapterText: View {
         if commentView == "tag" {
             // метки после стиха: серое название каждого комментария; нажатие открывает всплывающее окно с его текстом
             for it in items {
-                out.append(NSAttributedString(string: "  ", attributes: [.font: uiFont(fontSize * 0.7), .aobVerse: v.num]))
-                out.append(NSAttributedString(string: it.module.tagName, attributes: [
-                    .font: UIFont.systemFont(ofSize: fontSize * 0.7, weight: .semibold),
-                    .foregroundColor: UIColor(pal.muted),
-                    .aobURL: URL(string: "aobcomm:\(v.num),\(it.module.id)")!, .aobVerse: v.num,
-                ]))
+                let tag = ReaderStyle.commentTag(it.module.tagName, size: fontSize, gapFont: uiFont(fontSize * 0.7), muted: UIColor(pal.muted))
+                tag.addAttribute(.aobVerse, value: v.num, range: NSRange(location: 0, length: tag.length))
+                tag.addAttribute(.aobURL, value: URL(string: "aobcomm:\(v.num),\(it.module.id)")!, range: NSRange(location: 2, length: tag.length - 2))
+                out.append(tag)
             }
             return
         }
-        let size = CGFloat(commentaryFontSize) * 0.86
         for it in items {
             let key = "\(v.num),\(it.module.id)"
             let open = expandedComm.contains("\(ch)|\(key)")
-            let limit = 170
-            let shown = open || it.text.count <= limit ? it.text : String(it.text.prefix(limit)) + "…"
-            let ps = NSMutableParagraphStyle()
-            ps.lineSpacing = size * (lineHeight - 1)
-            ps.firstLineHeadIndent = 12
-            ps.headIndent = 12
-            ps.paragraphSpacingBefore = 3
-            if Bidi.isRTLLang(module.language) { ps.baseWritingDirection = .rightToLeft }
-            let url = URL(string: "aobcommx:\(key)")!
-            let part = NSMutableAttributedString()
-            part.append(NSAttributedString(string: "\n" + it.module.tagName + "  ", attributes: [.font: UIFont.systemFont(ofSize: size * 0.8, weight: .bold), .foregroundColor: accent]))
-            part.append(NSAttributedString(string: shown, attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: UIColor(pal.text).withAlphaComponent(0.78)]))
-            part.addAttributes([.aobURL: url, .aobVerse: v.num, .paragraphStyle: ps], range: NSRange(location: 0, length: part.length))
+            let part = ReaderStyle.commentBelow(it.module.tagName, it.text, open: open, commentarySize: commentaryFontSize, lineHeight: lineHeight,
+                                                accent: accent, ink: UIColor(pal.text), rtl: Bidi.isRTLLang(module.language))
+            part.addAttributes([.aobURL: URL(string: "aobcommx:\(key)")!, .aobVerse: v.num], range: NSRange(location: 0, length: part.length))
             out.append(part)
         }
     }
@@ -3466,5 +3443,65 @@ enum HeadingStyle {
         case "muted": return pal.text.opacity(0.5)
         default: return pal.accent
         }
+    }
+}
+
+/// Как выглядит текст стиха — общее для читалки и образца в «Оформлении»: образец собирается из тех же частей,
+/// поэтому выглядит один в один (шрифты номера, меток и комментариев, отступы строки стиха, заголовок раздела)
+enum ReaderStyle {
+    /// отступы строки стиха внутри полей (под плашку выделения) и зазор заголовка раздела над стихом
+    static let rowInsetH: CGFloat = 6
+    static let rowInsetV: CGFloat = 3
+    static let rowSpacing: CGFloat = 6
+    /// отступ текста сверху и снизу внутри прокрутки
+    static let textTop: CGFloat = 12
+
+    static func numberFont(_ size: Double) -> UIFont { UIFont.systemFont(ofSize: size * 0.62, weight: .semibold) }
+    static func supOffset(_ size: Double) -> CGFloat { size * 0.32 }
+    /// шрифт значков после стиха: параллельные места, иллюстрации, толкования
+    static func markFont(_ size: Double) -> UIFont { UIFont.systemFont(ofSize: size * 0.62, weight: .medium) }
+    static func xrefText(_ n: Int) -> String { " ⇅\(n)" }
+
+    static func paragraph(_ size: Double, _ lineHeight: Double, rtl: Bool) -> NSParagraphStyle {
+        let ps = NSMutableParagraphStyle()
+        ps.lineSpacing = size * (lineHeight - 1)
+        // иврит, арабский и др. — справа налево
+        if rtl {
+            ps.baseWritingDirection = .rightToLeft
+            ps.alignment = .natural
+        }
+        return ps
+    }
+
+    static func heading(_ h: String, family: String, size: Double, weight: Double, scale: Double, color: Color) -> some View {
+        Text(h)
+            .font(ReadingFonts.font(family, size: size * scale, weight: max(weight, 600)))
+            .foregroundStyle(color)
+            .padding(.top, 8)
+    }
+
+    /// Метка комментария после стиха: два пробела и серое название (первые два знака — промежуток)
+    static func commentTag(_ name: String, size: Double, gapFont: UIFont, muted: UIColor) -> NSMutableAttributedString {
+        let out = NSMutableAttributedString(string: "  ", attributes: [.font: gapFont])
+        out.append(NSAttributedString(string: name, attributes: [.font: UIFont.systemFont(ofSize: size * 0.7, weight: .semibold), .foregroundColor: muted]))
+        return out
+    }
+
+    /// Комментарий текстом под стихом: название цветом акцента и текст (свёрнутый — до 170 знаков)
+    static func commentBelow(_ name: String, _ text: String, open: Bool, commentarySize: Double, lineHeight: Double, accent: UIColor, ink: UIColor, rtl: Bool) -> NSMutableAttributedString {
+        let size = CGFloat(commentarySize) * 0.86
+        let limit = 170
+        let shown = open || text.count <= limit ? text : String(text.prefix(limit)) + "…"
+        let ps = NSMutableParagraphStyle()
+        ps.lineSpacing = size * (lineHeight - 1)
+        ps.firstLineHeadIndent = 12
+        ps.headIndent = 12
+        ps.paragraphSpacingBefore = 3
+        if rtl { ps.baseWritingDirection = .rightToLeft }
+        let part = NSMutableAttributedString()
+        part.append(NSAttributedString(string: "\n" + name + "  ", attributes: [.font: UIFont.systemFont(ofSize: size * 0.8, weight: .bold), .foregroundColor: accent]))
+        part.append(NSAttributedString(string: shown, attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: ink.withAlphaComponent(0.78)]))
+        part.addAttribute(.paragraphStyle, value: ps, range: NSRange(location: 0, length: part.length))
+        return part
     }
 }

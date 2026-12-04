@@ -18,6 +18,7 @@ struct AppearanceView: View {
     @AppStorage("headingSize") private var headingSize = HeadingStyle.defaultSize
     @AppStorage("continuousVerses") private var continuous = false
     @AppStorage("continuousComments") private var continuousComments = true
+    @AppStorage("showXrefs") private var showXrefs = true
     @AppStorage("textMargin") private var textMargin = 14.0
     @AppStorage("hideOnScroll") private var hideOnScroll = true
     @AppStorage("readingStyle") private var readingStyle = "scroll"
@@ -110,6 +111,7 @@ struct AppearanceView: View {
                     }
                     .pinnable("verseNumPos")
                 }
+                Toggle("Параллельные места после стиха", isOn: $showXrefs).pinnable("showXrefs")
                 Toggle("Заголовки разделов", isOn: $showHeadings).pinnable("showHeadings")
                 if showHeadings {
                     Picker("Цвет заголовков", selection: $headingColor) {
@@ -288,72 +290,118 @@ struct AppearanceView: View {
         "\(Int((v * 100).rounded())) %"
     }
 
+    /// Два коротких стиха (по две строки) — после них параллельные места и комментарии, как в читалке
     private static let sampleVerses: [(Int, String)] = [
         (1, "Господь — Пастырь мой; я ни в чём не буду нуждаться:"),
         (2, "Он покоит меня на злачных пажитях и водит меня к водам тихим,"),
-        (3, "подкрепляет душу мою, направляет меня на стези правды ради имени Своего."),
+    ]
+    private static let sampleXrefs = [1: 18, 2: 25]
+    private static let sampleNotes = [
+        1: "Образ пастыря — один из самых любимых у Давида: в юности он сам пас овец.",
+        2: "«Воды тихие» — покой и подкрепление, которые даёт Господь.",
     ]
 
-    /// Образец — как страница чтения: название книги, глава, заголовок раздела и стихи (тема, шрифт, интервалы, поля,
-    /// номера, сплошной текст, фон). Высота — по тексту, не больше 230; что не вошло — плавно уходит вниз
+    /// Комментарии в образце: названия включённых для текста (не больше двух), без них — «Лопухин»
+    private func sampleCommentNames() -> [String] {
+        let on = inlineIds()
+        let names = store.commentaries.filter { on.contains($0.id) }.prefix(2).map { $0.tagName }
+        return names.isEmpty ? ["Лопухин"] : Array(names)
+    }
+
+    /// Образец собран из тех же частей, что текст читалки (ReaderStyle, VerseTextView, те же отступы), — выглядит один
+    /// в один: шрифт, размер, интервалы, поля, номера, заголовок раздела, параллельные места, комментарии (меткой или
+    /// под стихом), сплошной текст, фон. Высота — по тексту, не больше 330; что не вошло — плавно уходит вниз
     private func sampleCard(_ pal: ThemePalette) -> some View {
-        VStack(alignment: .leading, spacing: fontSize * verseSpacing) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Псалтирь")
-                    .font(ReadingFonts.font(fontFamily, size: fontSize * 0.75, weight: 600))
-                    .foregroundStyle(pal.muted)
-                Text("Псалом 22")
-                    .font(ReadingFonts.font(fontFamily, size: fontSize * 1.35, weight: 800))
-                    .foregroundStyle(pal.text)
-            }
-            if showHeadings {
-                Text("Господь — Пастырь мой")
-                    .font(ReadingFonts.font(fontFamily, size: fontSize * headingSize, weight: max(fontWeight, 600)))
-                    .foregroundStyle(HeadingStyle.color(headingColor, pal))
-            }
+        let names = sampleCommentNames()
+        return VStack(alignment: .leading, spacing: fontSize * verseSpacing) {
             if continuous {
-                verseText(Self.sampleVerses, pal)
+                VStack(alignment: .leading, spacing: ReaderStyle.rowSpacing) {
+                    if showHeadings { sampleHeading(pal) }
+                    sampleText(continuousNS(pal, names), verse: 1)
+                }
             } else {
-                ForEach(Self.sampleVerses, id: \.0) { v in verseText([v], pal) }
+                ForEach(Self.sampleVerses, id: \.0) { v in
+                    VStack(alignment: .leading, spacing: ReaderStyle.rowSpacing) {
+                        if v.0 == 1 && showHeadings { sampleHeading(pal).padding(.horizontal, ReaderStyle.rowInsetH) }
+                        sampleText(verseNS(v.0, v.1, pal, names: names), verse: v.0)
+                            .padding(.horizontal, ReaderStyle.rowInsetH)
+                            .padding(.vertical, ReaderStyle.rowInsetV)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // поля — как в читалке
         .padding(.horizontal, textMargin)
-        .padding(.top, 8)
-        .padding(.bottom, 14)
-        .frame(maxHeight: 230, alignment: .top)
+        .padding(.vertical, ReaderStyle.textTop)
+        .frame(maxHeight: 330, alignment: .top)
         .clipped()
         // последняя строка тает, как в «Книгах»
         .mask {
             VStack(spacing: 0) {
                 Color.black
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 40)
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 32)
             }
         }
+        .allowsHitTesting(false)
     }
 
-    private func verseText(_ verses: [(Int, String)], _ pal: ThemePalette) -> some View {
-        Text(sampleText(verses, pal))
-            .font(ReadingFonts.font(fontFamily, size: fontSize, weight: fontWeight))
-            .lineSpacing(fontSize * (lineHeight - 1))
-            .foregroundStyle(pal.text)
-            .fixedSize(horizontal: false, vertical: true)
+    private func sampleHeading(_ pal: ThemePalette) -> some View {
+        ReaderStyle.heading("Господь — Пастырь мой", family: fontFamily, size: fontSize, weight: fontWeight, scale: headingSize, color: HeadingStyle.color(headingColor, pal))
     }
 
-    private func sampleText(_ verses: [(Int, String)], _ pal: ThemePalette) -> AttributedString {
-        var s = AttributedString("")
-        for (n, text) in verses {
-            if showNumbers {
-                var num = AttributedString("\(n) ")
-                num.font = .system(size: fontSize * 0.62, weight: .semibold)
-                if verseNumPos == "sup" { num.baselineOffset = fontSize * 0.32 }
-                num.foregroundColor = pal.verseNum
-                s += num
-            }
-            s += AttributedString(text + (continuous ? " " : ""))
+    private func sampleText(_ text: NSAttributedString, verse: Int) -> some View {
+        VerseTextView(text: text, verse: verse, onTap: { _, _ in }, onDouble: { _ in }, onLong: { _ in })
+            .padding(-VerseTextView.bleed)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Стих как в читалке (attributedNS): номер, слова, параллельные места, комментарии
+    private func verseNS(_ n: Int, _ text: String, _ pal: ThemePalette, names: [String], comments: Bool = true) -> NSMutableAttributedString {
+        let out = NSMutableAttributedString()
+        if showNumbers {
+            var a: [NSAttributedString.Key: Any] = [.font: ReaderStyle.numberFont(fontSize), .foregroundColor: UIColor(pal.verseNum)]
+            if verseNumPos == "sup" { a[.baselineOffset] = ReaderStyle.supOffset(fontSize) }
+            out.append(NSAttributedString(string: "\(n) ", attributes: a))
         }
-        return s
+        out.append(NSAttributedString(string: text, attributes: [.font: ReadingFonts.uiFont(fontFamily, size: fontSize, weight: fontWeight), .foregroundColor: UIColor(pal.text)]))
+        if showXrefs, let x = Self.sampleXrefs[n] {
+            out.append(NSAttributedString(string: ReaderStyle.xrefText(x), attributes: [.font: ReaderStyle.markFont(fontSize), .foregroundColor: UIColor(pal.accent)]))
+        }
+        if continuous && continuousComments {
+            // сплошной текст: толкования — значком «книга» с числом
+            let small = ReaderStyle.markFont(fontSize)
+            out.append(NSAttributedString(string: " ", attributes: [.font: small]))
+            let cfg = UIImage.SymbolConfiguration(pointSize: fontSize * 0.6, weight: .semibold)
+            if let img = UIImage(systemName: "text.book.closed", withConfiguration: cfg)?.withTintColor(UIColor(pal.accent), renderingMode: .alwaysOriginal) {
+                let att = NSTextAttachment(image: img)
+                att.bounds = CGRect(x: 0, y: (small.capHeight - img.size.height) / 2, width: img.size.width, height: img.size.height)
+                out.append(NSAttributedString(attachment: att))
+            }
+            out.append(NSAttributedString(string: "\u{2009}\(names.count)", attributes: [.font: small, .foregroundColor: UIColor(pal.accent)]))
+        }
+        let main = out.length
+        out.addAttribute(.paragraphStyle, value: ReaderStyle.paragraph(fontSize, lineHeight, rtl: false), range: NSRange(location: 0, length: main))
+        if comments && !continuous {
+            if commentView == "tag" {
+                let gap = ReadingFonts.uiFont(fontFamily, size: fontSize * 0.7, weight: fontWeight)
+                for name in names { out.append(ReaderStyle.commentTag(name, size: fontSize, gapFont: gap, muted: UIColor(pal.muted))) }
+            } else if let name = names.first {
+                out.append(ReaderStyle.commentBelow(name, Self.sampleNotes[n] ?? "", open: false, commentarySize: commentaryFontSize, lineHeight: lineHeight,
+                                                    accent: UIColor(pal.accent), ink: UIColor(pal.text), rtl: false))
+            }
+        }
+        return out
+    }
+
+    /// Сплошной текст: стихи подряд через пробел (как continuousNS в читалке)
+    private func continuousNS(_ pal: ThemePalette, _ names: [String]) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        for (n, text) in Self.sampleVerses {
+            out.append(verseNS(n, text, pal, names: names, comments: false))
+            out.append(NSAttributedString(string: " ", attributes: [.font: ReadingFonts.uiFont(fontFamily, size: fontSize, weight: fontWeight), .paragraphStyle: ReaderStyle.paragraph(fontSize, lineHeight, rtl: false)]))
+        }
+        return out
     }
 }
 
