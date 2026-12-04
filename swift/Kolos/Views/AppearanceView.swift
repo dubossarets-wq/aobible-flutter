@@ -178,21 +178,20 @@ struct AppearanceView: View {
                 Text("Любую настройку можно вынести в «Ещё»: проведите по ней пальцем вправо или зажмите.")
             }
         }
-        // образец следует за экраном: меняете параметры внизу — видно вверху
+        // образец следует за экраном: меняете параметры внизу — видно вверху. Как «Настройка темы» в «Книгах»: вся верхняя
+        // часть (и под заголовком экрана) — страница читалки с её фоном, без отдельной карточки; снизу — тонкая черта
         .safeAreaInset(edge: .top, spacing: 0) {
             sampleCard(pal)
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
-                // сплошная подложка: настройки уходят под образец, а не просвечивают между ним и заголовком экрана
-                .background {
-                    Color(.systemGroupedBackground)
-                        .ignoresSafeArea(edges: .top)
-                        .shadow(color: .black.opacity(0.06), radius: 6, y: 4)
+                .background { ReaderBackdrop(pal: pal) }
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.primary.opacity(0.18)).frame(height: 1 / UIScreen.main.scale)
                 }
         }
         .navigationTitle("Оформление")
         .navigationBarTitleDisplayMode(.inline)
+        // заголовок и кнопки — на фоне читалки: светлая тема — тёмные, тёмная — светлые
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(pal.dark ? .dark : .light, for: .navigationBar)
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
@@ -296,7 +295,7 @@ struct AppearanceView: View {
     ]
 
     /// Образец — как страница чтения: название книги, глава, заголовок раздела и стихи (тема, шрифт, интервалы, поля,
-    /// номера, сплошной текст, фон). Высота — по тексту, не больше 210; что не вошло — плавно уходит вниз
+    /// номера, сплошной текст, фон). Высота — по тексту, не больше 230; что не вошло — плавно уходит вниз
     private func sampleCard(_ pal: ThemePalette) -> some View {
         VStack(alignment: .leading, spacing: fontSize * verseSpacing) {
             VStack(alignment: .leading, spacing: 0) {
@@ -319,21 +318,19 @@ struct AppearanceView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // поля — как в читалке
         .padding(.horizontal, textMargin)
-        .padding(.top, 14)
-        .padding(.bottom, 16)
-        .frame(maxHeight: 210, alignment: .top)
+        .padding(.top, 8)
+        .padding(.bottom, 14)
+        .frame(maxHeight: 230, alignment: .top)
         .clipped()
+        // последняя строка тает, как в «Книгах»
         .mask {
             VStack(spacing: 0) {
                 Color.black
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 40)
             }
         }
-        .background { ReaderBackdrop(pal: pal).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)) }
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.secondary.opacity(0.25), lineWidth: 1))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
     }
 
     private func verseText(_ verses: [(Int, String)], _ pal: ThemePalette) -> some View {
