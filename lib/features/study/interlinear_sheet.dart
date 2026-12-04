@@ -167,18 +167,31 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
         _ => t('Винокуров'),
       };
 
-  /// Соседний перевод в переключателе (d = 1 — справа, -1 — слева)
-  String? _neighbor(int d) {
-    final i = _order.indexOf(_cur) + d;
-    return i >= 0 && i < _order.length ? _order[i] : null;
+  /// Соседний стих по оригинальному тексту (с переходом через главу); на краю книги — нет
+  VerseRef? _verseAt(int d) {
+    final id = _lxx ? lxxModule : _vulg ? vulgModule : originalFor(_target.book);
+    if (id == null || !StudyData.isInstalled(id)) return null;
+    var chapter = _target.chapter, verse = _target.verse + d;
+    if (verse < 1) {
+      if (chapter == 1) return null;
+      chapter -= 1;
+      final n = StudyData.verseCount(id, _target.book, chapter);
+      verse = n == 0 ? 1 : n;
+    } else if (verse > StudyData.verseCount(id, _target.book, chapter)) {
+      if (chapter >= StudyData.chapterCount(id, _target.book)) return null;
+      chapter += 1;
+      verse = 1;
+    }
+    return VerseRef(_target.book, chapter, verse);
   }
 
-  /// Перевод переключается перетаскиванием пальца по словам: слова идут за пальцем; отпустили далеко (или резко смахнули) —
-  /// перевод сменится с той же анимацией, что и по плашкам, иначе слова вернутся на место. У крайнего перевода — упругий предел
+  /// Стих листается пальцем: слова идут за пальцем; отпустили далеко (или резко смахнули) — стих сменится с той же
+  /// анимацией, что и по стрелкам, иначе слова вернутся на место. У начала и конца книги — упругий предел.
+  /// Пока палец ведёт вбок, прокрутка вверх и вниз стоит: горизонтальное движение забирает этот распознаватель целиком
   void _dragUpdate(DragUpdateDetails d) {
     final dx = d.delta.dx;
     final towards = _drag.value + dx;
-    final has = _neighbor(towards < 0 ? 1 : -1) != null;
+    final has = _verseAt(towards < 0 ? 1 : -1) != null;
     _drag.value += has ? dx : dx * 0.3;
   }
 
@@ -191,28 +204,15 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
     } else if (x > width * 0.28 || v > 700) {
       want = -1;
     }
-    final next = want == 0 ? null : _neighbor(want);
-    if (next != null) _pick(next);
+    if (want != 0) _step(want);
     _drag.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
   }
 
-  /// Соседний стих по оригинальному тексту (с переходом через главу)
   void _step(int d) {
-    final id = _lxx ? lxxModule : _vulg ? vulgModule : originalFor(_target.book);
-    if (id == null || !StudyData.isInstalled(id)) return;
-    var chapter = _target.chapter, verse = _target.verse + d;
-    if (verse < 1) {
-      if (chapter == 1) return;
-      chapter -= 1;
-      final n = StudyData.verseCount(id, _target.book, chapter);
-      verse = n == 0 ? 1 : n;
-    } else if (verse > StudyData.verseCount(id, _target.book, chapter)) {
-      if (chapter >= StudyData.chapterCount(id, _target.book)) return;
-      chapter += 1;
-      verse = 1;
-    }
+    final next = _verseAt(d);
+    if (next == null) return;
     _dir = d > 0 ? 1 : -1;
-    _target = VerseRef(_target.book, chapter, verse);
+    _target = next;
     _load();
   }
 
@@ -389,7 +389,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
   Widget _wordsView(Palette pal, Widget content, Key key) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      // слова идут за пальцем: влево — следующий перевод, вправо — предыдущий (стих листают стрелки сверху)
+      // слова идут за пальцем: влево — следующий стих, вправо — предыдущий (перевод выбирают в меню сверху)
       onHorizontalDragUpdate: _dragUpdate,
       onHorizontalDragEnd: (d) => _dragEnd(d, MediaQuery.sizeOf(context).width),
       onHorizontalDragCancel: () => _drag.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic),

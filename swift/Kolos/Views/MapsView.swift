@@ -357,6 +357,12 @@ struct InterlinearSheet: View {
         }
     }
 
+    /// Стих, чьи слова рисует страница: показанный или соседний, выезжающий из-под пальца
+    private struct VerseAt: Equatable {
+        let c: Int
+        let v: Int
+    }
+
     private struct VulgWord {
         let form: String
         let lemma: String
@@ -380,8 +386,7 @@ struct InterlinearSheet: View {
     @State private var toast: String?
     /// Подобранные значения слов Септуагинты для показанного стиха (считаются один раз, а не при каждой перерисовке)
     private final class LxxMemo {
-        var key = ""
-        var words: [LxxWord] = []
+        var words: [String: [LxxWord]] = [:]
     }
     @State private var lxxMemo = LxxMemo()
     /// Растёт, когда подстрочник Винокурова доставлен: слова Септуагинты пересчитываются
@@ -395,11 +400,14 @@ struct InterlinearSheet: View {
     @State private var counts: [Int: Int] = [:]
     /// Окно всегда открывается на Винокурове; выбранное в этом окне — пока оно открыто
     @State private var picked: Source?
-    /// Перевод тянут пальцем: на сколько сдвинуты слова, ширина области слов, горизонтальное ли это движение
+    /// Стих тянут пальцем в сторону: на сколько сдвинуты слова, ширина области слов
     @State private var dragX: CGFloat = 0
     @State private var paneWidth: CGFloat = 0
-    @State private var dragHorizontal: Bool?
-    /// Сколько раз перевод сменили перетаскиванием — для отклика (плашки сверху дают свой, системный)
+    /// Куда долистываем после того, как палец отпустили (пока слова доезжают)
+    @State private var pending: VerseAt?
+    /// Появление карточки стиха после перелистывания пальцем
+    @State private var quoteFade: Double = 1
+    /// Сколько раз стих перелистнули пальцем — для отклика
     @State private var pagedCount = 0
     /// Окна слова и статьи — те же, что в тексте Библии (со формой слова «В этом стихе»)
     @StateObject private var req = StudyRequests()
@@ -443,27 +451,35 @@ struct InterlinearSheet: View {
         store.module(moduleId)?.books.first { $0.id == book }?.chapters ?? c
     }
 
-    private var canPrev: Bool { c > 1 || v > 1 }
-    private var canNext: Bool { c < chapterCount || v < (counts[c] ?? v) }
+    private var at: VerseAt { VerseAt(c: c, v: v) }
 
-    /// Соседний стих (через границу главы тоже)
-    private func step(_ d: Int) {
-        var nc = c
-        var nv = v + d
-        if nv < 1 {
-            guard c > 1 else { return }
-            nc = c - 1
-            nv = max(1, counts[nc] ?? 1)
-        } else if nv > (counts[c] ?? v) {
-            guard c < chapterCount else { return }
-            nc = c + 1
-            nv = 1
+    /// Карточка стиха гаснет вслед за пальцем
+    private var quoteOpacity: Double {
+        let gone: CGFloat = min(1, abs(dragX) / max(paneWidth, 1))
+        return quoteFade * Double(1 - gone)
+    }
+
+    /// Соседний стих (d = 1 — следующий, -1 — предыдущий), через границу главы тоже; на краю книги — нет
+    private func neighbor(_ d: Int) -> VerseAt? {
+        if d < 0 {
+            if v > 1 { return VerseAt(c: c, v: v - 1) }
+            return c > 1 ? VerseAt(c: c - 1, v: max(1, counts[c - 1] ?? 1)) : nil
         }
+        if v < (counts[c] ?? v) { return VerseAt(c: c, v: v + 1) }
+        return c < chapterCount ? VerseAt(c: c + 1, v: 1) : nil
+    }
+
+    private var canPrev: Bool { neighbor(-1) != nil }
+    private var canNext: Bool { neighbor(1) != nil }
+
+    /// Стрелки сверху: слова въезжают с той стороны, куда листаем
+    private func step(_ d: Int) {
+        guard let n = neighbor(d) else { return }
         dir = d > 0 ? .trailing : .leading
         DispatchQueue.main.async {
             withAnimation(.snappy(duration: 0.3)) {
-                c = nc
-                v = nv
+                c = n.c
+                v = n.v
             }
         }
     }
@@ -489,33 +505,36 @@ struct InterlinearSheet: View {
                     quoteCard
                         .id("\(c):\(v)")
                         .transition(.push(from: dir))
+                        // пока стих тянут в сторону, прежний текст гаснет; новый проявляется после перелистывания
+                        .opacity(quoteOpacity)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
                 .clipped()
-                // слова уезжают целиком вместе с прокруткой, на их место въезжают другие (в сторону смахивания); если перевод
-                // тянут пальцем — слова идут за пальцем, а рядом выезжает соседний перевод
+                // слова уезжают целиком вместе с прокруткой, на их место въезжают другие (в сторону смахивания); если стих
+                // тянут пальцем — слова идут за пальцем, а рядом выезжает соседний стих
                 ZStack {
-                    page(source)
+                    page(source, at: at)
                         .id("\(c):\(v):\(source.rawValue)")
                         .transition(.push(from: dir))
                         .offset(x: dragX)
                     if dragX != 0, let n = neighbor(dragX < 0 ? 1 : -1), paneWidth > 0 {
-                        page(n)
+                        page(source, at: n)
                             .offset(x: dragX + (dragX < 0 ? paneWidth : -paneWidth))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
-                .contentShape(Rectangle())
-                .simultaneousGesture(translationDrag)
                 // слова прокручиваются до самого низа окна (под полосой «домой»), а не обрезаются по краю безопасной
                 // зоны; отступ снизу у содержимого — та же полоса, чтобы последние слова можно было докрутить
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
                 .clipped()
                 .ignoresSafeArea(.container, edges: .bottom)
             }
+            .contentShape(Rectangle())
+            // вбок — другой стих; пока палец ведёт вбок, прокрутка вверх и вниз стоит
+            .gesture(VerseSwipe(moved: swipeMoved, ended: swipeEnded))
             // функции над стихом — плавающей панелью у самого низа экрана: отступ снизу такой же, как по бокам (16). Слой
             // растянут на весь экран, включая полосу «домой», — иначе 16 отсчитывались бы от её верха (получалось около 50)
             .overlay {
@@ -696,14 +715,14 @@ struct InterlinearSheet: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
-    /// Страница со словами одного перевода (прокручивается отдельно)
-    private func page(_ s: Source) -> some View {
+    /// Страница со словами одного стиха (прокручивается отдельно)
+    private func page(_ s: Source, at: VerseAt) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                content(for: s)
+                content(for: s, at: at)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !(s == source && (loading || failed)) && store.module(s.module) != nil {
-                    Text(hint(for: s)).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    Text(hint(for: s, at: at)).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }
             }
             .padding(.horizontal, 16)
@@ -713,49 +732,47 @@ struct InterlinearSheet: View {
         }
     }
 
-    /// Соседний перевод в переключателе (d = 1 — справа, -1 — слева)
-    private func neighbor(_ d: Int) -> Source? {
-        guard let i = sources.firstIndex(of: source), sources.indices.contains(i + d) else { return nil }
-        return sources[i + d]
+    /// Стих листается пальцем: слова идут за пальцем, рядом виден соседний стих; отпустили далеко (или резко смахнули) —
+    /// стих сменится, иначе слова вернутся на место. У начала и конца книги — упругий предел
+    private func swipeMoved(_ dx: CGFloat) {
+        // начали тянуть, пока доезжает прошлое перелистывание, — сначала заканчиваем его
+        if let p = pending { turn(to: p) }
+        dragX = neighbor(dx < 0 ? 1 : -1) != nil ? dx : dx * 0.25
     }
 
-    /// Перевод переключается перетаскиванием пальца по словам: слова идут за пальцем, рядом виден соседний перевод;
-    /// отпустили далеко (или резко смахнули) — перевод сменится, иначе слова вернутся на место. У крайнего перевода — упругий предел
-    private var translationDrag: some Gesture {
-        DragGesture(minimumDistance: 10)
-            .onChanged { g in
-                if dragHorizontal == nil {
-                    guard abs(g.translation.width) > 8 || abs(g.translation.height) > 8 else { return }
-                    dragHorizontal = abs(g.translation.width) > abs(g.translation.height) * 1.2
-                }
-                guard dragHorizontal == true else { return }
-                let dx = g.translation.width
-                dragX = neighbor(dx < 0 ? 1 : -1) != nil ? dx : dx * 0.25
-            }
-            .onEnded { g in
-                defer { dragHorizontal = nil }
-                guard dragHorizontal == true else { return }
-                let dx = g.translation.width
-                let w = max(paneWidth, 1)
-                let fling = g.predictedEndTranslation.width
-                let want = dx < -w * 0.28 || fling < -w * 0.6 ? 1 : (dx > w * 0.28 || fling > w * 0.6 ? -1 : 0)
-                guard want != 0, let t = neighbor(want), (dx < 0) == (want > 0) else {
-                    withAnimation(.snappy(duration: 0.3)) { dragX = 0 }
-                    return
-                }
-                // доезжаем до соседнего перевода, затем без анимации подменяем страницу на ту же самую — стыка не видно
-                withAnimation(.snappy(duration: 0.26)) {
-                    dragX = want > 0 ? -w : w
-                } completion: {
-                    var tr = Transaction()
-                    tr.disablesAnimations = true
-                    withTransaction(tr) {
-                        picked = t
-                        pagedCount += 1
-                        dragX = 0
-                    }
-                }
-            }
+    private func swipeEnded(_ dx: CGFloat, _ velocity: CGFloat) {
+        let w = max(paneWidth, 1)
+        // где слова оказались бы по инерции
+        let fling = dx + velocity * 0.15
+        let want = dx < -w * 0.28 || fling < -w * 0.6 ? 1 : (dx > w * 0.28 || fling > w * 0.6 ? -1 : 0)
+        guard want != 0, (dx < 0) == (want > 0), let t = neighbor(want) else {
+            withAnimation(.snappy(duration: 0.3)) { dragX = 0 }
+            return
+        }
+        pending = t
+        dir = want > 0 ? .trailing : .leading
+        // доезжаем до соседнего стиха, затем без анимации подменяем страницу на ту же самую — стыка не видно
+        withAnimation(.snappy(duration: 0.26)) {
+            dragX = want > 0 ? -w : w
+        } completion: {
+            if pending == t { turn(to: t) }
+        }
+    }
+
+    private func turn(to t: VerseAt) {
+        var tr = Transaction()
+        tr.disablesAnimations = true
+        withTransaction(tr) {
+            pending = nil
+            quoteFade = 0
+            c = t.c
+            v = t.v
+            dragX = 0
+        }
+        pagedCount += 1
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.2)) { quoteFade = 1 }
+        }
     }
 
     private var switcher: some View {
@@ -837,7 +854,7 @@ struct InterlinearSheet: View {
         }
     }
 
-    @ViewBuilder private func content(for source: Source) -> some View {
+    @ViewBuilder private func content(for source: Source, at: VerseAt) -> some View {
         if source == self.source && loading {
             HStack(spacing: 10) {
                 ProgressView()
@@ -854,18 +871,18 @@ struct InterlinearSheet: View {
                 ProgressView()
                 Text("Загрузка…").foregroundStyle(.secondary)
             }
-        } else if let raw = store.verseRaw(module: source.module, book: book, chapter: c, verse: v) {
+        } else if let raw = store.verseRaw(module: source.module, book: book, chapter: at.c, verse: at.v) {
             // еврейский подстрочник — справа налево: первое слово стиха у правого края
             FlowLayout(spacing: 10, rtl: source == .syn && Books.info(book)?.t != "NT") {
                 if source == .vulg {
                     let vw = vulgWords(raw)
-                    ForEach(Array(vw.enumerated()), id: \.offset) { i, w in vulgColumn(w, i, vw) }
+                    ForEach(Array(vw.enumerated()), id: \.offset) { i, w in vulgColumn(w, i, vw, at: at) }
                 } else if source == .lxx {
-                    let lw = lxxList(raw)
-                    ForEach(Array(lw.enumerated()), id: \.offset) { i, w in lxxColumn(w, i, lw) }
+                    let lw = lxxList(raw, at: at)
+                    ForEach(Array(lw.enumerated()), id: \.offset) { i, w in lxxColumn(w, i, lw, at: at) }
                 } else {
                     let toks = Markup.parse(raw)
-                    ForEach(Array(toks.enumerated()), id: \.offset) { i, t in column(t, i, toks) }
+                    ForEach(Array(toks.enumerated()), id: \.offset) { i, t in column(t, i, toks, at: at) }
                 }
             }
         } else {
@@ -874,11 +891,11 @@ struct InterlinearSheet: View {
     }
 
     /// Коротко, что это за перевод
-    private func hint(for source: Source) -> LocalizedStringKey {
+    private func hint(for source: Source, at: VerseAt) -> LocalizedStringKey {
         switch source {
         case .vin: return "Подстрочный перевод Нового Завета А. Винокурова."
         case .syn: return "Синодальный перевод; под словами — оригинал, чтение и номер Стронга."
-        case .lxx: return Align.vinVerse(store: store, book: book, chapter: c, verse: v) != nil
+        case .lxx: return Align.vinVerse(store: store, book: book, chapter: at.c, verse: at.v) != nil
             ? "Септуагинта (изд. А. Ральфса) и подстрочный перевод А. Винокурова. Под словом: чтение, перевод и номер Стронга. Нажмите на слово — откроется словарь."
             : "Септуагинта — греческий Ветхий Завет (изд. Г. Б. Свита). Под словом: чтение, значение и номер Стронга. Нажмите на слово — откроется словарь."
         case .vulg: return "Латинская Вульгата; под словами — значение и начальная форма."
@@ -893,13 +910,17 @@ struct InterlinearSheet: View {
         }
     }
 
-    /// Значения слов Септуагинты для показанного стиха — заранее, пока открыта другая вкладка (подбор идёт по словарям)
+    /// Значения слов Септуагинты — заранее: для показанного стиха, пока открыта другая вкладка; на самой вкладке —
+    /// для соседних, чтобы они выезжали из-под пальца без задержки (подбор идёт по словарям)
     private func prefetchLxx() async {
-        guard sources.contains(.lxx), source != .lxx else { return }
+        guard sources.contains(.lxx) else { return }
         try? await Task.sleep(nanoseconds: 350_000_000) // сначала даём окну показаться и успокоиться после листания
-        guard !Task.isCancelled, store.module(Source.lxx.module) != nil,
-              let raw = store.verseRaw(module: Source.lxx.module, book: book, chapter: c, verse: v) else { return }
-        _ = lxxList(raw)
+        guard !Task.isCancelled, store.module(Source.lxx.module) != nil else { return }
+        let verses = source == .lxx ? [neighbor(1), neighbor(-1)].compactMap { $0 } : [at]
+        for x in verses {
+            guard let raw = store.verseRaw(module: Source.lxx.module, book: book, chapter: x.c, verse: x.v) else { continue }
+            _ = lxxList(raw, at: x)
+        }
     }
 
     /// Ставит модуль подстрочника, если его ещё нет (Вульгата не входит в стартовый набор)
@@ -971,6 +992,7 @@ struct InterlinearSheet: View {
     // MARK: - Меню слова (зажать слово)
 
     private struct WordInfo {
+        let at: VerseAt
         let src: String
         let index: Int
         let word: String
@@ -982,12 +1004,12 @@ struct InterlinearSheet: View {
         var strongKeys: [String] = []
     }
 
-    private func markId(_ i: WordInfo) -> String { WordMark.id(book, c, v, i.src, i.index) }
+    private func markId(_ i: WordInfo) -> String { WordMark.id(book, i.at.c, i.at.v, i.src, i.index) }
 
     private func mark(_ i: WordInfo) -> WordMark? { marks.wordMark(markId(i)) }
 
     private func setMark(_ i: WordInfo, _ style: String?) {
-        var m = marks.wordMark(markId(i)) ?? WordMark(id: markId(i), book: book, chapter: c, verse: v, src: i.src, index: i.index,
+        var m = marks.wordMark(markId(i)) ?? WordMark(id: markId(i), book: book, chapter: i.at.c, verse: i.at.v, src: i.src, index: i.index,
                                                        word: i.word, gloss: i.gloss, style: hlColors[0].id, texts: i.texts)
         // слова для подсветки в тексте — каждый раз заново: у выделенных раньше не было номера Стронга
         m.texts = i.texts
@@ -1026,41 +1048,41 @@ struct InterlinearSheet: View {
                 }
             } label: { Label("Выделить", systemImage: "highlighter") }
             Button {
-                marks.addWordNote(WordNote(book: book, chapter: c, verse: v, word: i.word, gloss: i.gloss, strongs: i.strongs, src: i.src, mod: moduleId))
+                marks.addWordNote(WordNote(book: book, chapter: i.at.c, verse: i.at.v, word: i.word, gloss: i.gloss, strongs: i.strongs, src: i.src, mod: moduleId))
                 flash(String(localized: "Слово добавлено в заметки — раздел «Слова»"))
             } label: { Label("В заметки", systemImage: "note.text.badge.plus") }
         }
     }
 
-    private func lxxList(_ raw: String) -> [LxxWord] {
-        let key = "\(book):\(c):\(v):\(store.module("vin-interlinear")?.path ?? ""):\(vinReady)"
-        if lxxMemo.key == key { return lxxMemo.words }
-        let w = Align.lxxWords(store: store, raw: raw, book: book, chapter: c, verse: v)
-        lxxMemo.key = key
-        lxxMemo.words = w
+    private func lxxList(_ raw: String, at: VerseAt) -> [LxxWord] {
+        let key = "\(book):\(at.c):\(at.v):\(store.module("vin-interlinear")?.path ?? ""):\(vinReady)"
+        if let w = lxxMemo.words[key] { return w }
+        let w = Align.lxxWords(store: store, raw: raw, book: book, chapter: at.c, verse: at.v)
+        if lxxMemo.words.count >= 6 { lxxMemo.words.removeAll() }
+        lxxMemo.words[key] = w
         return w
     }
 
     /// Септуагинта: греческое слово, чтение, значение по словарю (бледное) и номер Стронга; нажатие — статья словаря
-    private func lxxColumn(_ w: LxxWord, _ index: Int, _ all: [LxxWord]) -> some View {
+    private func lxxColumn(_ w: LxxWord, _ index: Int, _ all: [LxxWord], at: VerseAt) -> some View {
         var occ: [String: Int] = [:]
         for p in all[..<index] { _ = WordKey.keys(p.text, occ: &occ) }
         // в тексте чтения подсвечиваются греческое слово (текст Септуагинты) и то слово синодального стиха,
         // которое стоит за ним («Бог» под θεὸς) — номера Стронга у Септуагинты греческие, а в RST+ Ветхого Завета еврейские
-        let info = WordInfo(src: Source.lxx.rawValue, index: index, word: w.text, gloss: w.gloss, strongs: w.strongs.joined(separator: " "),
+        let info = WordInfo(at: at, src: Source.lxx.rawValue, index: index, word: w.text, gloss: w.gloss, strongs: w.strongs.joined(separator: " "),
                             texts: WordKey.keys(w.text, occ: &occ) + (w.synKey.map { [$0] } ?? []),
                             strongKeys: WordKey.strongKeys(all.map(\.strongs))[index])
         return wordMenu(cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: !w.fromVin, mark: mark(info)), info)
             .onTapGesture {
                 guard let n = w.strongs.first else { return }
                 req.openedAt = Date()
-                req.open(.word(WordRequest(text: w.text, strongs: w.strongs, morph: [], book: book, chapter: c, verse: v,
+                req.open(.word(WordRequest(text: w.text, strongs: w.strongs, morph: [], book: book, chapter: at.c, verse: at.v,
                                             origWord: OrigInfo(orig: w.text, morph: nil, num: Align.strongNum(n)))))
             }
     }
 
     /// Вульгата — в том же виде, что Винокуров: слово, значение по словарю, начальная форма
-    private func vulgColumn(_ w: VulgWord, _ index: Int, _ all: [VulgWord]) -> some View {
+    private func vulgColumn(_ w: VulgWord, _ index: Int, _ all: [VulgWord], at: VerseAt) -> some View {
         var occ: [String: Int] = [:]
         var occG: [String: Int] = [:]
         for p in all[..<index] {
@@ -1070,13 +1092,13 @@ struct InterlinearSheet: View {
         let foot = w.lemma.isEmpty ? w.form.lowercased() : w.lemma
         // латинское слово (в тексте Вульгаты) и его значение — оно подобрано по словам синодального стиха,
         // так в русском тексте подсвечивается то же слово («Бог» под Deus)
-        let info = WordInfo(src: Source.vulg.rawValue, index: index, word: w.form, gloss: w.gloss, strongs: "",
+        let info = WordInfo(at: at, src: Source.vulg.rawValue, index: index, word: w.form, gloss: w.gloss, strongs: "",
                             texts: WordKey.keys(w.form, occ: &occ) + WordKey.keys(w.gloss, occ: &occG))
         return wordMenu(cell(w.form, nil, w.gloss, foot, mark: mark(info)), info)
     }
 
     @ViewBuilder
-    private func column(_ t: Token, _ index: Int, _ toks: [Token]) -> some View {
+    private func column(_ t: Token, _ index: Int, _ toks: [Token], at: VerseAt) -> some View {
         let words = t.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let tagged = t.orig != nil || !t.strongs.isEmpty
         // знаки препинания между словами — не слова; «·» у Винокурова — слово оригинала без перевода
@@ -1096,7 +1118,7 @@ struct InterlinearSheet: View {
                 }
                 let own = WordKey.keys(t.text, occ: &occ)
                 let orig = t.orig.map { WordKey.keys($0, occ: &occO) } ?? []
-                return WordInfo(src: source.rawValue, index: index, word: t.orig ?? shown, gloss: t.orig == nil ? "" : shown, strongs: strongs,
+                return WordInfo(at: at, src: source.rawValue, index: index, word: t.orig ?? shown, gloss: t.orig == nil ? "" : shown, strongs: strongs,
                                 texts: own + orig, strongKeys: WordKey.strongKeys(toks.map(\.strongs))[index])
             }()
             wordMenu(cell(t.orig ?? "", t.orig.map { Translit.of($0) } ?? "", shown, strongs, mark: mark(info)), info)
@@ -1108,12 +1130,55 @@ struct InterlinearSheet: View {
                     if let o = t.orig, let n = t.strongs.first {
                         let key = Align.strongNum(n)
                         let occ = toks[..<index].filter { $0.strongs.first.map(Align.strongNum) == key }.count
-                        ow = OrigInfo(orig: o, morph: t.morph.first ?? Align.origMorph(store: store, book: book, chapter: c, verse: v, num: n, occurrence: occ), num: key)
+                        ow = OrigInfo(orig: o, morph: t.morph.first ?? Align.origMorph(store: store, book: book, chapter: at.c, verse: at.v, num: n, occurrence: occ), num: key)
                     }
                     let title = words.isEmpty || words == "·" ? (t.orig ?? words) : words
                     req.openedAt = Date()
-                    req.open(.word(WordRequest(text: title, strongs: t.strongs, morph: t.morph, book: book, chapter: c, verse: v, origWord: ow)))
+                    req.open(.word(WordRequest(text: title, strongs: t.strongs, morph: t.morph, book: book, chapter: at.c, verse: at.v, origWord: ow)))
                 }
+        }
+    }
+}
+
+/// Движение вбок — системный распознаватель UIKit: начинается, только если палец пошёл в сторону, а не вверх или вниз,
+/// и тогда прокрутка и потягивание окна вниз его не перебивают (при вертикальном движении он сразу уступает им)
+private struct VerseSwipe: UIGestureRecognizerRepresentable {
+    let moved: (CGFloat) -> Void
+    /// сдвиг и скорость по горизонтали в момент, когда палец отпустили
+    let ended: (CGFloat, CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ r: UIGestureRecognizer) -> Bool {
+            guard let pan = r as? UIPanGestureRecognizer else { return true }
+            let s = pan.velocity(in: pan.view)
+            return abs(s.x) > abs(s.y) * 1.2
+        }
+
+        func gestureRecognizer(_ r: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let r = UIPanGestureRecognizer()
+        r.maximumNumberOfTouches = 1
+        r.delegate = context.coordinator
+        return r
+    }
+
+    func handleUIGestureRecognizerAction(_ r: UIPanGestureRecognizer, context: Context) {
+        let dx = r.translation(in: r.view).x
+        switch r.state {
+        case .changed:
+            moved(dx)
+        case .ended:
+            ended(dx, r.velocity(in: r.view).x)
+        case .cancelled, .failed:
+            ended(0, 0)
+        default:
+            break
         }
     }
 }
