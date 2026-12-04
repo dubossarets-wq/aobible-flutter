@@ -185,9 +185,10 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
     return VerseRef(_target.book, chapter, verse);
   }
 
-  /// Стих листается пальцем: слова идут за пальцем; отпустили далеко (или резко смахнули) — стих сменится с той же
-  /// анимацией, что и по стрелкам, иначе слова вернутся на место. У начала и конца книги — упругий предел.
-  /// Пока палец ведёт вбок, прокрутка вверх и вниз стоит: горизонтальное движение забирает этот распознаватель целиком
+  /// Стих листается пальцем: страница (стих вместе со словами) идёт за пальцем; увели дальше пятой части ширины или
+  /// легонько смахнули — стих сменится с той же анимацией, что и по стрелкам, иначе всё вернётся на место. Смахнули
+  /// обратно — остаёмся. У начала и конца книги — упругий предел. Пока палец ведёт вбок, прокрутка вверх и вниз стоит:
+  /// горизонтальное движение забирает этот распознаватель целиком
   void _dragUpdate(DragUpdateDetails d) {
     final dx = d.delta.dx;
     final towards = _drag.value + dx;
@@ -198,13 +199,9 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
   void _dragEnd(DragEndDetails d, double width) {
     final v = d.primaryVelocity ?? 0;
     final x = _drag.value;
-    var want = 0;
-    if (x < -width * 0.28 || v < -700) {
-      want = 1;
-    } else if (x > width * 0.28 || v > 700) {
-      want = -1;
-    }
-    if (want != 0) _step(want);
+    final quick = v.abs() > 250;
+    final go = quick ? (v < 0) == (x < 0) : x.abs() > width * 0.2;
+    if (go && x.abs() > 12) _step(x < 0 ? 1 : -1);
     _drag.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
   }
 
@@ -387,6 +384,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
   }
 
   Widget _wordsView(Palette pal, Widget content, Key key) {
+    final verseKey = ValueKey('${_ref.chapter}:${_ref.verse}');
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       // слова идут за пальцем: влево — следующий стих, вправо — предыдущий (перевод выбирают в меню сверху)
@@ -394,7 +392,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
       onHorizontalDragEnd: (d) => _dragEnd(d, MediaQuery.sizeOf(context).width),
       onHorizontalDragCancel: () => _drag.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // закреплено сверху: переключатель переводов и стих; прокручиваются только слова
+        // закреплён только переключатель переводов; стих и слова под ним — одна страница, листается целиком
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: _SourcePicker(
@@ -403,24 +401,19 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
             options: [for (final v in _order) (v, _sourceName(v))],
           ),
         ),
-        if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _QuoteCard(verse: _ref.verse, text: _ru)),
         Expanded(
-          // слова уезжают целиком, на их место въезжают другие — в сторону смахивания
+          // страница уезжает целиком, на её место въезжает другая — в сторону смахивания
           child: ClipRect(
             child: AnimatedBuilder(
               animation: _drag,
               builder: (_, child) => Transform.translate(offset: Offset(_drag.value, 0), child: child),
-              child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeOutCubic,
-              layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
-              transitionBuilder: (child, anim) {
-                final incoming = child.key == key;
-                final from = Offset(incoming ? _dir.toDouble() : -_dir.toDouble(), 0);
-                return SlideTransition(position: Tween(begin: from, end: Offset.zero).animate(anim), child: child);
-              },
-              child: content,
+              child: _slide(
+                verseKey,
+                Column(key: verseKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_ru.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _QuoteCard(verse: _ref.verse, text: _ru)),
+                  // другой перевод: стих стоит на месте, въезжают только слова
+                  Expanded(child: ClipRect(child: _slide(key, content))),
+                ]),
               ),
             ),
           ),
@@ -428,6 +421,20 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
       ]),
     );
   }
+
+  /// Смена показанного: новое въезжает с той стороны, куда листают, прежнее уезжает
+  Widget _slide(Key key, Widget child) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 280),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeOutCubic,
+        layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
+        transitionBuilder: (child, anim) {
+          final incoming = child.key == key;
+          final from = Offset(incoming ? _dir.toDouble() : -_dir.toDouble(), 0);
+          return SlideTransition(position: Tween(begin: from, end: Offset.zero).animate(anim), child: child);
+        },
+        child: child,
+      );
 }
 
 /// Стих с номером на карточке: компактная, длинный стих прокручивается внутри (не отнимает место у слов)

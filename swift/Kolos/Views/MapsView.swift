@@ -400,13 +400,6 @@ struct InterlinearSheet: View {
     @State private var counts: [Int: Int] = [:]
     /// Окно всегда открывается на Винокурове; выбранное в этом окне — пока оно открыто
     @State private var picked: Source?
-    /// Стих тянут пальцем в сторону: на сколько сдвинуты слова, ширина области слов
-    @State private var dragX: CGFloat = 0
-    @State private var paneWidth: CGFloat = 0
-    /// Куда долистываем после того, как палец отпустили (пока слова доезжают)
-    @State private var pending: VerseAt?
-    /// Появление карточки стиха после перелистывания пальцем
-    @State private var quoteFade: Double = 1
     /// Сколько раз стих перелистнули пальцем — для отклика
     @State private var pagedCount = 0
     /// Окна слова и статьи — те же, что в тексте Библии (со формой слова «В этом стихе»)
@@ -453,12 +446,6 @@ struct InterlinearSheet: View {
 
     private var at: VerseAt { VerseAt(c: c, v: v) }
 
-    /// Карточка стиха гаснет вслед за пальцем
-    private var quoteOpacity: Double {
-        let gone: CGFloat = min(1, abs(dragX) / max(paneWidth, 1))
-        return quoteFade * Double(1 - gone)
-    }
-
     /// Соседний стих (d = 1 — следующий, -1 — предыдущий), через границу главы тоже; на краю книги — нет
     private func neighbor(_ d: Int) -> VerseAt? {
         if d < 0 {
@@ -499,42 +486,20 @@ struct InterlinearSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // сверху закреплено: переключатель переводов и стих — прокручиваются только слова под ними
-                VStack(spacing: 10) {
-                    switcher
-                    quoteCard
-                        .id("\(c):\(v)")
-                        .transition(.push(from: dir))
-                        // пока стих тянут в сторону, прежний текст гаснет; новый проявляется после перелистывания
-                        .opacity(quoteOpacity)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-                .clipped()
-                // слова уезжают целиком вместе с прокруткой, на их место въезжают другие (в сторону смахивания); если стих
-                // тянут пальцем — слова идут за пальцем, а рядом выезжает соседний стих
-                ZStack {
-                    page(source, at: at)
-                        .id("\(c):\(v):\(source.rawValue)")
-                        .transition(.push(from: dir))
-                        .offset(x: dragX)
-                    if dragX != 0, let n = neighbor(dragX < 0 ? 1 : -1), paneWidth > 0 {
-                        page(source, at: n)
-                            .offset(x: dragX + (dragX < 0 ? paneWidth : -paneWidth))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                // сверху закреплён переключатель переводов; стих и слова под ним — одна страница, листается целиком
+                switcher
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                // страница уезжает целиком, на её место въезжает другая (в сторону смахивания); если стих тянут пальцем —
+                // страница идёт за пальцем, а рядом выезжает соседний стих
+                pager
                 // слова прокручиваются до самого низа окна (под полосой «домой»), а не обрезаются по краю безопасной
                 // зоны; отступ снизу у содержимого — та же полоса, чтобы последние слова можно было докрутить
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
                 .clipped()
                 .ignoresSafeArea(.container, edges: .bottom)
             }
-            .contentShape(Rectangle())
-            // вбок — другой стих; пока палец ведёт вбок, прокрутка вверх и вниз стоит
-            .gesture(VerseSwipe(moved: swipeMoved, ended: swipeEnded))
             // функции над стихом — плавающей панелью у самого низа экрана: отступ снизу такой же, как по бокам (16). Слой
             // растянут на весь экран, включая полосу «домой», — иначе 16 отсчитывались бы от её верха (получалось около 50)
             .overlay {
@@ -732,47 +697,39 @@ struct InterlinearSheet: View {
         }
     }
 
-    /// Стих листается пальцем: слова идут за пальцем, рядом виден соседний стих; отпустили далеко (или резко смахнули) —
-    /// стих сменится, иначе слова вернутся на место. У начала и конца книги — упругий предел
-    private func swipeMoved(_ dx: CGFloat) {
-        // начали тянуть, пока доезжает прошлое перелистывание, — сначала заканчиваем его
-        if let p = pending { turn(to: p) }
-        dragX = neighbor(dx < 0 ? 1 : -1) != nil ? dx : dx * 0.25
+    private var pager: some View {
+        VersePager(id: "\(c):\(v)", edge: dir, current: versePage(at),
+                   sideKey: { (d: Int) -> String? in
+                       guard let n = neighbor(d) else { return nil }
+                       return "\(n.c):\(n.v):\(source.rawValue)"
+                   },
+                   side: { (d: Int) in versePage(neighbor(d) ?? at) },
+                   turn: { (d: Int) in turnByFinger(d) })
     }
 
-    private func swipeEnded(_ dx: CGFloat, _ velocity: CGFloat) {
-        let w = max(paneWidth, 1)
-        // где слова оказались бы по инерции
-        let fling = dx + velocity * 0.15
-        let want = dx < -w * 0.28 || fling < -w * 0.6 ? 1 : (dx > w * 0.28 || fling > w * 0.6 ? -1 : 0)
-        guard want != 0, (dx < 0) == (want > 0), let t = neighbor(want) else {
-            withAnimation(.snappy(duration: 0.3)) { dragX = 0 }
-            return
-        }
-        pending = t
-        dir = want > 0 ? .trailing : .leading
-        // доезжаем до соседнего стиха, затем без анимации подменяем страницу на ту же самую — стыка не видно
-        withAnimation(.snappy(duration: 0.26)) {
-            dragX = want > 0 ? -w : w
-        } completion: {
-            if pending == t { turn(to: t) }
+    /// Страница стиха: карточка со стихом и слова под ней
+    private func versePage(_ at: VerseAt) -> some View {
+        VStack(spacing: 0) {
+            quoteCard(at)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            // другой перевод: карточка стоит на месте, въезжают только слова
+            ZStack {
+                page(source, at: at)
+                    .id(source.rawValue)
+                    .transition(.push(from: dir))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         }
     }
 
-    private func turn(to t: VerseAt) {
-        var tr = Transaction()
-        tr.disablesAnimations = true
-        withTransaction(tr) {
-            pending = nil
-            quoteFade = 0
-            c = t.c
-            v = t.v
-            dragX = 0
-        }
+    /// Страницу перелистнули пальцем (она уже доехала): показываем тот же стих без анимации
+    private func turnByFinger(_ d: Int) {
+        guard let n = neighbor(d) else { return }
+        c = n.c
+        v = n.v
         pagedCount += 1
-        DispatchQueue.main.async {
-            withAnimation(.easeOut(duration: 0.2)) { quoteFade = 1 }
-        }
     }
 
     private var switcher: some View {
@@ -797,14 +754,11 @@ struct InterlinearSheet: View {
     /// поднимаются над панелью и не перекрываются ею
     private static let barSpace: CGFloat = 50 + 16 + 14
 
-    /// Высота текста стиха — чтобы длинный стих прокручивался внутри карточки, а короткий не оставлял пустоты
-    @State private var quoteHeight: CGFloat = 0
-
     /// Текст стиха; слова, выделенные в подстрочнике, — цветом или жирным
     /// raw — стих с разметкой: у слов RST+ номера Стронга, по ним находится слово, выделенное на любой вкладке
-    private func markedQuote(_ raw: String) -> Text {
-        let marked = marks.wordTextMarks(book, c, v)
-        let smarked = marks.wordStrongMarks(book, c, v)
+    private func markedQuote(_ raw: String, at: VerseAt) -> Text {
+        let marked = marks.wordTextMarks(book, at.c, at.v)
+        let smarked = marks.wordStrongMarks(book, at.c, at.v)
         let toks = Markup.parse(raw)
         var a = AttributedString(toks.map(\.text).joined())
         a.font = .system(size: 17, design: .serif)
@@ -836,21 +790,26 @@ struct InterlinearSheet: View {
         return Text(a)
     }
 
-    /// Стих с номером на карточке: компактная (длинный стих прокручивается внутри, не отнимая место у слов)
-    @ViewBuilder private var quoteCard: some View {
-        let q = store.verseRaw(module: moduleId, book: book, chapter: c, verse: v) ?? ""
+    /// Стих с номером на карточке: компактная (длинный стих прокручивается внутри, не отнимая место у слов). Высоту
+    /// задаёт невидимая копия текста (не больше 132) — карточка нужного размера сразу, без измерения после показа
+    @ViewBuilder private func quoteCard(_ at: VerseAt) -> some View {
+        let q = store.verseRaw(module: moduleId, book: book, chapter: at.c, verse: at.v) ?? ""
         if !Markup.plain(q).isEmpty {
-            ScrollView(showsIndicators: false) {
-                (Text("\(v) ").font(.system(size: 12, weight: .bold)).foregroundColor(.accentColor).baselineOffset(5)
-                    + markedQuote(q))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { quoteHeight = $0 }
-            }
-            .frame(height: quoteHeight > 0 ? min(quoteHeight, 132) : nil)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            let text = (Text("\(at.v) ").font(.system(size: 12, weight: .bold)).foregroundColor(.accentColor).baselineOffset(5)
+                + markedQuote(q, at: at))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            text
+                .hidden()
+                .frame(maxHeight: 132, alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
+                .overlay {
+                    ScrollView(showsIndicators: false) { text }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -1054,6 +1013,13 @@ struct InterlinearSheet: View {
         }
     }
 
+    /// Окно слова уже открыто: нажатие на это или другое слово только закрывает его, а не открывает следующее (как в читалке)
+    private func closeWordSheet() -> Bool {
+        guard req.sheet != nil else { return false }
+        req.sheet = nil
+        return true
+    }
+
     private func lxxList(_ raw: String, at: VerseAt) -> [LxxWord] {
         let key = "\(book):\(at.c):\(at.v):\(store.module("vin-interlinear")?.path ?? ""):\(vinReady)"
         if let w = lxxMemo.words[key] { return w }
@@ -1074,6 +1040,7 @@ struct InterlinearSheet: View {
                             strongKeys: WordKey.strongKeys(all.map(\.strongs))[index])
         return wordMenu(cell(w.text, Translit.of(w.text), w.gloss, w.strongs.joined(separator: " "), guess: !w.fromVin, mark: mark(info)), info)
             .onTapGesture {
+                if closeWordSheet() { return }
                 guard let n = w.strongs.first else { return }
                 req.openedAt = Date()
                 req.open(.word(WordRequest(text: w.text, strongs: w.strongs, morph: [], book: book, chapter: at.c, verse: at.v,
@@ -1123,6 +1090,7 @@ struct InterlinearSheet: View {
             }()
             wordMenu(cell(t.orig ?? "", t.orig.map { Translit.of($0) } ?? "", shown, strongs, mark: mark(info)), info)
                 .onTapGesture {
+                    if closeWordSheet() { return }
                     guard !t.strongs.isEmpty else { return }
                     // слово оригинала и его разбор — в статье Стронга видно, какой именно формой слово стоит в этом стихе
                     // (статья — по начальной форме: «βοάω», а в стихе «ἐβόησεν»)
@@ -1140,8 +1108,106 @@ struct InterlinearSheet: View {
     }
 }
 
-/// Движение вбок — системный распознаватель UIKit: начинается, только если палец пошёл в сторону, а не вверх или вниз,
-/// и тогда прокрутка и потягивание окна вниз его не перебивают (при вертикальном движении он сразу уступает им)
+/// Листание стиха пальцем. Пока палец ведёт, двигаются только готовые страницы: сдвиг хранится здесь, и окно
+/// не пересобирает слова на каждом кадре
+private struct VersePager<Page: View, Side: View>: View {
+    /// стих на экране и сторона, откуда въезжает следующий (для стрелок сверху)
+    let id: String
+    let edge: Edge
+    let current: Page
+    /// d = 1 — следующий стих, -1 — предыдущий; ключа нет — край книги
+    let sideKey: (Int) -> String?
+    let side: (Int) -> Side
+    let turn: (Int) -> Void
+
+    @State private var dragX: CGFloat = 0
+    @State private var width: CGFloat = 0
+    /// какой сосед виден рядом
+    @State private var peek = 0
+    /// куда долистываем после того, как палец отпустили (пока страница доезжает), и номер этого перелистывания
+    @State private var pending = 0
+    @State private var turnNo = 0
+
+    var body: some View {
+        ZStack {
+            current
+                .id(id)
+                .transition(.push(from: edge))
+                .offset(x: dragX)
+            if peek != 0, width > 0, let key = sideKey(peek) {
+                let d = peek
+                DeferredPage(key: key) { side(d) }
+                    .equatable()
+                    .offset(x: dragX + CGFloat(d) * width)
+                    .transition(.identity)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .contentShape(Rectangle())
+        // вбок — другой стих; пока палец ведёт вбок, прокрутка вверх и вниз стоит
+        .gesture(VerseSwipe(moved: moved, ended: ended))
+    }
+
+    private func moved(_ dx: CGFloat) {
+        // начали тянуть, пока доезжает прошлое перелистывание, — сначала заканчиваем его
+        if pending != 0 { finish() }
+        peek = dx < 0 ? 1 : -1
+        // у начала и конца книги — упругий предел
+        dragX = sideKey(peek) != nil ? dx : dx * 0.25
+    }
+
+    /// Перелистываем, если увели дальше пятой части ширины или легонько смахнули; смахнули обратно — остаёмся
+    private func ended(_ dx: CGFloat, _ velocity: CGFloat) {
+        let d = dx < 0 ? 1 : -1
+        let quick = abs(velocity) > 250
+        let sameWay = (velocity < 0) == (dx < 0)
+        let go = abs(dx) > 12 && (quick ? sameWay : abs(dx) > width * 0.2)
+        guard go, sideKey(d) != nil else {
+            withAnimation(.snappy(duration: 0.3)) {
+                dragX = 0
+            } completion: {
+                if dragX == 0 { peek = 0 }
+            }
+            return
+        }
+        pending = d
+        turnNo += 1
+        let no = turnNo
+        // доезжаем до соседнего стиха, затем без анимации подменяем страницу на ту же самую — стыка не видно
+        withAnimation(.snappy(duration: 0.26)) {
+            dragX = CGFloat(-d) * width
+        } completion: {
+            if no == turnNo && pending != 0 { finish() }
+        }
+    }
+
+    private func finish() {
+        let d = pending
+        var tr = Transaction()
+        tr.disablesAnimations = true
+        withTransaction(tr) {
+            pending = 0
+            peek = 0
+            dragX = 0
+            turn(d)
+        }
+    }
+}
+
+/// Соседняя страница собирается один раз, а не на каждом кадре движения
+private struct DeferredPage<Content: View>: View, Equatable {
+    let key: String
+    let build: () -> Content
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+
+    var body: some View { build() }
+}
+
+/// Движение вбок — системный распознаватель UIKit: начинается, только если палец пошёл больше в сторону, чем вверх
+/// или вниз, и тогда прокрутка и потягивание окна вниз его не перебивают (при вертикальном движении он сразу уступает им)
 private struct VerseSwipe: UIGestureRecognizerRepresentable {
     let moved: (CGFloat) -> Void
     /// сдвиг и скорость по горизонтали в момент, когда палец отпустили
@@ -1151,7 +1217,12 @@ private struct VerseSwipe: UIGestureRecognizerRepresentable {
         func gestureRecognizerShouldBegin(_ r: UIGestureRecognizer) -> Bool {
             guard let pan = r as? UIPanGestureRecognizer else { return true }
             let s = pan.velocity(in: pan.view)
-            return abs(s.x) > abs(s.y) * 1.2
+            // очень медленное движение — скорости ещё нет, судим по сдвигу
+            if s == .zero {
+                let t = pan.translation(in: pan.view)
+                return abs(t.x) > abs(t.y)
+            }
+            return abs(s.x) > abs(s.y) * 0.85
         }
 
         func gestureRecognizer(_ r: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
