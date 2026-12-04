@@ -60,7 +60,7 @@ struct AudioBar: View {
             .padding(.horizontal, 18)
             .contentShape(Rectangle())
             .onTapGesture { expanded = true }
-            .sheet(isPresented: $expanded) { AudioFullView() }
+            .fullScreenCover(isPresented: $expanded) { AudioFullView() }
         }
     }
 }
@@ -113,36 +113,276 @@ private struct RoutePicker: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
-/// Тонкий ползунок без кружка, как в Apple Music: при касании утолщается
+/// Тонкий ползунок без кружка, как в Apple Music: пока палец на нём — толще, чуть шире и ярче, но место в строке тот же
+/// (ничего вокруг не сдвигается). Палец ведёт от текущего значения: касание не перескакивает в точку под пальцем.
+/// Пока палец ведёт, значение живёт здесь — перерисовывается только сам ползунок
 private struct SlimBar: View {
-    @Binding var value: Double
-    var onEnd: (() -> Void)? = nil
-    @State private var dragging = false
+    let value: Double
+    var onChange: (Double) -> Void = { _ in }
+    var onHold: (Bool) -> Void = { _ in }
+    var onEnd: (Double) -> Void = { _ in }
+    @State private var drag: Double?
+    @State private var start: Double = 0
 
     var body: some View {
         GeometryReader { g in
-            let h: CGFloat = dragging ? 10 : 6
+            let held = drag != nil
+            let v = min(1, max(0, drag ?? value))
+            let grow: CGFloat = held ? 6 : 0
+            let w = g.size.width + grow * 2
+            let h: CGFloat = held ? 14 : 6
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.22))
-                Capsule().fill(.white.opacity(0.88)).frame(width: max(h, g.size.width * min(1, max(0, value))))
+                Capsule().fill(.white.opacity(held ? 0.28 : 0.22))
+                Capsule().fill(.white.opacity(held ? 1 : 0.88)).frame(width: max(h, w * v))
             }
-            .frame(height: h)
-            .frame(maxHeight: .infinity, alignment: .center)
+            .frame(width: w, height: h)
+            .position(x: g.size.width / 2, y: g.size.height / 2)
+            .animation(.spring(response: 0.28, dampingFraction: 0.82), value: held)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { v in
-                        dragging = true
-                        value = min(1, max(0, v.location.x / max(1, g.size.width)))
+                    .onChanged { d in
+                        if drag == nil {
+                            start = value
+                            onHold(true)
+                        }
+                        let nv = min(1, max(0, start + d.translation.width / max(1, g.size.width)))
+                        drag = nv
+                        onChange(nv)
                     }
                     .onEnded { _ in
-                        dragging = false
-                        onEnd?()
+                        let nv = drag ?? value
+                        drag = nil
+                        onHold(false)
+                        onEnd(nv)
                     }
             )
-            .animation(.easeOut(duration: 0.15), value: dragging)
         }
         .frame(height: 26)
+    }
+}
+
+/// Перемотка: ползунок и время по бокам. Пока палец на ползунке, время — ярче; запись перематывается, когда палец отпустили
+private struct PlayerProgress: View {
+    @EnvironmentObject private var audio: AudioEngine
+    let label: String
+    let onSeek: () -> Void
+    @State private var scrub: Double?
+    @State private var held = false
+
+    private func clock(_ s: Double) -> String {
+        let v = Int(max(0, s))
+        return String(format: "%d:%02d", v / 60, v % 60)
+    }
+
+    var body: some View {
+        AudioClockReader(clock: audio.clock) {
+            let total = max(1, audio.chapterDur)
+            let pos = scrub ?? audio.chapterPos
+            VStack(spacing: 2) {
+                SlimBar(value: pos / total,
+                        onChange: { scrub = $0 * total },
+                        onHold: { held = $0 },
+                        onEnd: { v in
+                            audio.seek(to: v * total)
+                            onSeek()
+                            // пока запись не дошла до нового места, держим ползунок там, куда его отпустили
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if !held { scrub = nil } }
+                        })
+                HStack {
+                    Text(clock(pos))
+                    Spacer()
+                    Text(label)
+                    Spacer()
+                    Text("−" + clock(max(0, audio.chapterDur - pos)))
+                }
+                .font(.caption2.weight(.medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(held ? 0.95 : 0.55))
+                .animation(.easeOut(duration: 0.2), value: held)
+            }
+        }
+    }
+}
+
+/// Громкость: значки по бокам стоят точно напротив ползунка. Отдельный вид — при движении перерисовывается только он
+private struct VolumeRow: View {
+    @ObservedObject var volume: SystemVolume
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "speaker.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(width: 18)
+            SlimBar(value: volume.value, onChange: { volume.set($0) })
+            Image(systemName: "speaker.wave.3.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(width: 22)
+        }
+        .frame(height: 26)
+    }
+}
+
+/// Слова песни, как в Apple Music: звучащий стих — у верха, крупно и ярко; остальные на 10 % меньше, тусклее и размыты
+/// (дальние — сильнее). Сменился стих — он сначала светлеет на месте, потом строки уезжают вверх стопкой, одна за
+/// другой. Человек листает сам — размытие снимается со всех и стихи сами не уезжают, пока он не нажмёт на стих.
+/// Длинный стих набирается мельче — целиком помещается в окно
+private struct LyricsView: View {
+    let verses: [Verse]
+    let active: Int
+    /// глава и перевод: сменились — всё перемеряем и встаём на звучащий стих
+    let key: String
+    /// растёт, когда человек сам выбрал место (кнопки, перемотка, глава): снова следим за звучащим стихом
+    let follow: Int
+    let onTap: (Int) -> Void
+
+    private final class Box {
+        var heights: [Int: CGFloat] = [:]
+        var fonts: [String: CGFloat] = [:]
+        var offset: CGFloat = 0
+    }
+
+    @State private var pos = ScrollPosition(idType: Int.self)
+    @State private var browsing = false
+    /// стопка: на сколько строки ещё не доехали и с какой строки начинается задержка
+    @State private var lag: CGFloat = 0
+    @State private var lagFrom = 0
+    @State private var size: CGSize = .zero
+    @State private var box = Box()
+
+    /// звучащий стих стоит на этой высоте от верха окна — над ним виден хвост прошлого
+    private static let topGap: CGFloat = 62
+    private static let spacing: CGFloat = 4
+    /// поля вокруг текста внутри строки — размытию есть куда растечься, края не обрезаются
+    private static let padH: CGFloat = 28
+    private static let padV: CGFloat = 10
+    private static let shrink: CGFloat = 0.9
+    private static let fullSize: CGFloat = 31
+
+    var body: some View {
+        let ai = verses.firstIndex { $0.num == active } ?? 0
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: Self.spacing) {
+                ForEach(Array(verses.enumerated()), id: \.element.id) { i, v in
+                    line(v, i: i, on: v.num == active, dist: abs(i - ai))
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.top, Self.topGap)
+            .padding(.bottom, max(300, size.height))
+        }
+        .scrollPosition($pos)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in box.offset = y }
+        // палец повёл список — размытие снимается, стихи сами не уезжают
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting && !browsing { browsing = true }
+        }
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
+                                     .init(color: .black, location: 0.84), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+        .onChange(of: active) { old, new in
+            guard !browsing else { return }
+            move(from: old, to: new)
+        }
+        .onChange(of: follow) { _, _ in
+            browsing = false
+            glide(to: active)
+        }
+        .task(id: "\(key)|\(Int(size.width))|\(Int(size.height))") {
+            browsing = false
+            // строки сначала измеряются, потом встаём на звучащий стих
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            jump(to: active)
+        }
+    }
+
+    private func line(_ v: Verse, i: Int, on: Bool, dist: Int) -> some View {
+        let text = Markup.plain(v.text)
+        let f = fontSize("\(v.num)\u{2009}" + text)
+        return (Text("\(v.num)")
+            .font(.system(size: (f * 0.55).rounded(), weight: .semibold))
+            .foregroundStyle(.white.opacity(0.6))
+            .baselineOffset((f * 0.39).rounded())
+            + Text("\u{2009}" + text).font(.system(size: f, weight: .bold)))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .scaleEffect(on ? 1 : Self.shrink, anchor: .topLeading)
+            .padding(.horizontal, Self.padH)
+            .padding(.vertical, Self.padV)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { box.heights[v.num] = $0 }
+            .opacity(on ? 1 : 0.38)
+            .blur(radius: browsing || on ? 0 : min(6, 2.4 + Double(max(0, dist - 1)) * 0.9))
+            .animation(.smooth(duration: 0.4), value: on)
+            .animation(.easeOut(duration: 0.25), value: browsing)
+            .offset(y: lag)
+            .animation(.spring(response: 0.62, dampingFraction: 0.86).delay(i > lagFrom ? min(0.36, Double(i - lagFrom) * 0.05) : 0), value: lag)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                let was = browsing
+                browsing = false
+                if v.num == active {
+                    if was { glide(to: v.num) }
+                } else {
+                    onTap(v.num)
+                }
+            }
+            .id(v.num)
+    }
+
+    /// Самый крупный размер (до 31), при котором стих целиком помещается под верхней строкой окна
+    private func fontSize(_ text: String) -> CGFloat {
+        let w = size.width - 2 * Self.padH
+        let avail = size.height - Self.topGap - 40
+        guard w > 60, avail > 60 else { return Self.fullSize }
+        let k = "\(Int(w))|\(Int(avail))|\(text)"
+        if let f = box.fonts[k] { return f }
+        var f = Self.fullSize
+        while f > 15 {
+            let a = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: f, weight: .bold)])
+            let h = a.boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude),
+                                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height
+            if h * 1.06 <= avail { break }
+            f -= 2
+        }
+        box.fonts[k] = f
+        return f
+    }
+
+    /// Куда прокрутить, чтобы текст стиха встал на свою высоту (по измеренным строкам; не все измерены — нет)
+    private func target(_ n: Int) -> CGFloat? {
+        var y = Self.padV
+        for v in verses {
+            if v.num == n { return y }
+            guard let h = box.heights[v.num] else { return nil }
+            y += h + Self.spacing
+        }
+        return nil
+    }
+
+    private func jump(to n: Int) {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            lag = 0
+            if let y = target(n) { pos.scrollTo(y: y) } else { pos.scrollTo(id: n, anchor: .top) }
+        }
+    }
+
+    private func glide(to n: Int) {
+        withAnimation(.smooth(duration: 0.5)) {
+            if let y = target(n) { pos.scrollTo(y: y) } else { pos.scrollTo(id: n, anchor: .top) }
+        }
+    }
+
+    /// Соседний стих: список встаёт на место сразу, а строки остаются там, где были, и догоняют одна за другой
+    private func move(from old: Int, to new: Int) {
+        guard let y = target(new) else { return glide(to: new) }
+        let d = y - box.offset
+        guard abs(d) > 0.5 else { return }
+        guard abs(d) < max(200, size.height * 1.2) else { return glide(to: new) }
+        lagFrom = min(verses.firstIndex { $0.num == old } ?? 0, verses.firstIndex { $0.num == new } ?? 0)
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            pos.scrollTo(y: y)
+            lag = d
+        }
+        DispatchQueue.main.async { lag = 0 }
     }
 }
 
@@ -156,8 +396,11 @@ struct AudioFullView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openVerse) private var openVerse
     @StateObject private var volume = SystemVolume()
-    @State private var scrub: Double?
     @State private var lyrics = true
+    /// растёт, когда человек сам выбрал место: слова снова следят за звучащим стихом
+    @State private var follow = 0
+    /// окно тянут вниз за полоску или шапку
+    @State private var pull: CGFloat = 0
     @State private var packs: [AudioPack] = []
     @State private var showChapters = false
     /// Открытый выбор перевода текста или озвучки
@@ -195,23 +438,33 @@ struct AudioFullView: View {
 
     var body: some View {
         ZStack {
+            // углы скругляются, пока окно тянут вниз (фон — на весь экран, со строкой состояния)
             LinearGradient(colors: [Color(hex: 0x14395C), Color(hex: 0x0E2238), Color(hex: 0x0A121C)], startPoint: .topTrailing, endPoint: .bottomLeading)
+                .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 44 : 0, style: .continuous))
                 .ignoresSafeArea()
             if let c = audio.current {
                 VStack(spacing: 0) {
-                    Capsule().fill(.white.opacity(0.35)).frame(width: 40, height: 5).padding(.top, 8).padding(.bottom, 22)
-                    header(c)
+                    // полоска и шапка: потянуть вниз — проигрыватель сворачивается
+                    VStack(spacing: 0) {
+                        Capsule().fill(.white.opacity(0.35)).frame(width: 40, height: 5).padding(.top, 6).padding(.bottom, 20)
+                        header(c)
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(pullDown)
                     if lyrics {
-                        lyricsView(c).padding(.top, 10)
+                        LyricsView(verses: store.verses(module: textId, book: c.book, chapter: c.chapter), active: c.verse,
+                                   key: "\(textId)|\(c.book)|\(c.chapter)", follow: follow) { audio.seekVerse($0) }
+                            .padding(.horizontal, -28)
+                            .padding(.top, 4)
                     } else {
                         Spacer(minLength: 0)
                         artwork(c)
                         Spacer(minLength: 0)
                     }
                     pickersRow.padding(.top, 10)
-                    progress.padding(.top, 14)
+                    PlayerProgress(label: store.module(textId)?.shortName ?? "") { follow += 1 }.padding(.top, 14)
                     controls.padding(.top, 26)
-                    volumeRow.padding(.top, 30)
+                    VolumeRow(volume: volume).padding(.top, 30)
                     bottomRow(c).padding(.top, 26)
                 }
                 .padding(.horizontal, 28)
@@ -221,13 +474,14 @@ struct AudioFullView: View {
             }
         }
         .foregroundStyle(.white)
+        // потянули вниз — окно едет за пальцем, под ним видно приложение
+        .offset(y: pull)
         .preferredColorScheme(.dark)
         // свой цвет акцента — белый: значки в меню совпадают с подписями, а не синие
         .tint(.white)
         .background(VolumeHost(volume: volume).frame(width: 1, height: 1))
         .sheet(item: $picker) { kind in pickerSheet(kind) }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
+        .presentationBackground(.clear)
         .task {
             guard let c = audio.current else { return }
             packs = await audio.allPacks(store).filter { $0.has(c.book, c.chapter) }
@@ -278,50 +532,17 @@ struct AudioFullView: View {
             .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
     }
 
-    /// Слова песни: стихи главы; звучащий — крупно и ярко, остальные тусклее. Размыты те, что далеко от середины окна:
-    /// листаете — стихи у середины становятся чёткими (яркость при этом не меняется)
-    private func lyricsView(_ c: Place) -> some View {
-        let verses = store.verses(module: textId, book: c.book, chapter: c.chapter)
-        return ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(verses) { v in
-                        let on = v.num == c.verse
-                        // номер стиха — маленьким приподнятым числом перед текстом, как в чтении
-                        (Text("\(v.num)")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.6))
-                            .baselineOffset(12)
-                         + Text("\u{2009}" + Markup.plain(v.text)).font(.system(size: 31, weight: .bold)))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            // запас вокруг текста внутри самого блока: края размытия не обрезаются границей блока
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .visualEffect { content, geo in
-                                let h = geo.bounds(of: .scrollView)?.height ?? 600
-                                let d = min(1, abs(geo.frame(in: .scrollView).midY - h / 2) / max(1, h / 2))
-                                // у середины окна — чётко, дальше — быстро (в пределах пятой части высоты) размывается
-                                let sharp = on ? 1 : max(0, min(1, 1 - (d - 0.12) / 0.2))
-                                return content.opacity(on ? 1 : 0.4).blur(radius: 3 * (1 - sharp))
-                            }
-                            .animation(.easeInOut(duration: 0.3), value: on)
-                            .contentShape(Rectangle())
-                            .onTapGesture { audio.seekVerse(v.num) }
-                            .id(v.num)
-                    }
+    /// Свернуть: тянут вниз за полоску или шапку; отпустили ниже или резко смахнули — окно закрывается
+    private var pullDown: some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { g in pull = max(0, g.translation.height) }
+            .onEnded { g in
+                if g.translation.height > 110 || g.predictedEndTranslation.height > 300 {
+                    dismiss()
+                } else {
+                    withAnimation(.snappy(duration: 0.3)) { pull = 0 }
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 112)
             }
-            // прокрутка шире поля на 18 пт с каждой стороны и не обрезает содержимое — размытый край виден целиком
-            .scrollClipDisabled()
-            .padding(.horizontal, -18)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.14), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            .onChange(of: c.verse) { _, v in
-                withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(v, anchor: .center) }
-            }
-            .onAppear { proxy.scrollTo(c.verse, anchor: .center) }
-        }
     }
 
     /// Перевод текста и озвучка — одной строкой на всю ширину, две кнопки; выбор — в листе, где названия видны целиком
@@ -402,53 +623,17 @@ struct AudioFullView: View {
         .buttonStyle(.plain)
     }
 
-    private var progress: some View {
-        AudioClockReader(clock: audio.clock) { progressBody }
-    }
-
-    private var progressBody: some View {
-        let total = max(1, audio.chapterDur)
-        let pos = scrub ?? audio.chapterPos
-        return VStack(spacing: 2) {
-            SlimBar(value: Binding(get: { pos / total }, set: { scrub = $0 * total })) {
-                if let s = scrub {
-                    audio.seek(to: s)
-                    scrub = nil
-                }
-            }
-            HStack {
-                Text(clock(pos))
-                Spacer()
-                Text(store.module(textId)?.shortName ?? "")
-                Spacer()
-                Text("−" + clock(max(0, audio.chapterDur - pos)))
-            }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.white.opacity(0.55))
-        }
-    }
-
     /// Три кнопки на равных расстояниях друг от друга
     private var controls: some View {
         HStack(spacing: 0) {
-            Button { audio.previousVerse() } label: { Image(systemName: "backward.fill").font(.system(size: 34)) }
+            Button { audio.previousVerse(); follow += 1 } label: { Image(systemName: "backward.fill").font(.system(size: 34)) }
                 .frame(maxWidth: .infinity)
             Button { audio.toggle() } label: { Image(systemName: audio.playing ? "pause.fill" : "play.fill").font(.system(size: 48)).frame(width: 60) }
                 .frame(maxWidth: .infinity)
-            Button { audio.nextVerse() } label: { Image(systemName: "forward.fill").font(.system(size: 34)) }
+            Button { audio.nextVerse(); follow += 1 } label: { Image(systemName: "forward.fill").font(.system(size: 34)) }
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
-    }
-
-    /// Громкость: значки по бокам стоят точно напротив ползунка
-    private var volumeRow: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "speaker.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(width: 18)
-            SlimBar(value: Binding(get: { volume.value }, set: { volume.set($0) }))
-            Image(systemName: "speaker.wave.3.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).frame(width: 22)
-        }
-        .frame(height: 26)
     }
 
     private func roundIcon(_ icon: String, active: Bool = false) -> some View {
@@ -515,6 +700,7 @@ struct AudioFullView: View {
                     Button {
                         showChapters = false
                         audio.playChapter(n)
+                        follow += 1
                     } label: {
                         Text("\(n)")
                             .font(.body.weight(.semibold))
