@@ -1,6 +1,7 @@
 // Раскрытый проигрыватель на весь экран (AudioPlayer.jsx): сверху ручка и название главы; в центре — стихи главы
-// крупно, «караоке»: звучащий стих чёткий, соседние полупрозрачные и размытые. Текст сам держит звучащий стих
-// посередине; человек листает пальцем — размытие снимается, через 3,5 с без касаний текст возвращается к стиху.
+// крупно, как слова песни в Apple Music: звучащий стих — у верха, чёткий; остальные на 10 % меньше, бледнее и размыты.
+// Сменился стих — строки уезжают вверх стопкой, одна за другой. Человек листает пальцем — размытие снимается и текст
+// сам не едет, пока он не нажмёт на стих (или кнопки, перемотку). Длинный стих набирается мельче — целиком на экране.
 // Нажатие на стих — запись идёт с начала этого стиха. Ниже — перемотка, ⏮ ▶/⏸ ⏭, громкость, скорость, таймер сна,
 // скачивание книги, закрытие. Закрывается свайпом вниз за шапку или стрелкой вниз.
 import 'dart:async';
@@ -44,7 +45,11 @@ void openAudioPlayer(BuildContext context) {
       .whenComplete(() => _open = false);
 }
 
-const _backAfter = Duration(milliseconds: 3500); // через сколько после ручной прокрутки текст возвращается к стиху
+/// Звучащий стих стоит на этой высоте от верха области слов — над ним виден хвост прошлого
+const _topGap = 62.0;
+
+/// Стопка: сколько длится движение одной строки и насколько каждая следующая отстаёт
+const _lagMs = 550, _lagStep = 50, _lagMaxDelay = 360;
 
 class AudioPlayerPage extends ConsumerStatefulWidget {
   const AudioPlayerPage({super.key});
@@ -52,16 +57,23 @@ class AudioPlayerPage extends ConsumerStatefulWidget {
   ConsumerState<AudioPlayerPage> createState() => _AudioPlayerPageState();
 }
 
-class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
+class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTickerProviderStateMixin {
   final _sc = ItemScrollController();
+  final _positions = ItemPositionsListener.create();
+  late final AnimationController _cascade = AnimationController(vsync: this, duration: const Duration(milliseconds: _lagMs + _lagMaxDelay));
+  /// стопка: на сколько строки ещё не доехали и с какой строки начинается задержка
+  double _lag = 0;
+  int _lagFrom = 0;
+  double _viewH = 0;
+  double _align = 0.12;
+  final Map<String, double> _fonts = {};
+  AudioState? _prev;
   final _e = AudioEngine.I;
   List<(int, String)> _verses = const [];
   String _versesKey = '';
   String _names = '';
   String _namesKey = '';
   bool _manual = false;
-  Timer? _backTimer;
-  double? _seek;
   int _lastActive = -2;
   bool _placed = false;
   double _drag = 0;
@@ -75,7 +87,7 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
   @override
   void dispose() {
     _e.state.removeListener(_onState);
-    _backTimer?.cancel();
+    _cascade.dispose();
     super.dispose();
   }
 
@@ -86,8 +98,26 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
       if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
       return;
     }
+    // двигают только громкость — перерисовывается один ползунок, а не весь экран
+    final p = _prev;
+    _prev = a;
+    if (p != null && _onlyVolume(p, a)) return;
     if (mounted) setState(() {});
   }
+
+  bool _onlyVolume(AudioState p, AudioState a) =>
+      p.volume != a.volume &&
+      p.active == a.active &&
+      p.playing == a.playing &&
+      p.loading == a.loading &&
+      p.pane == a.pane &&
+      p.moduleId == a.moduleId &&
+      p.ref == a.ref &&
+      p.source == a.source &&
+      p.rate == a.rate &&
+      p.sleep == a.sleep &&
+      p.error == a.error &&
+      p.follow == a.follow;
 
   void _loadVerses(AudioState a) {
     final r = a.ref!;
@@ -117,26 +147,66 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
   void _toActive(int index, {bool smooth = true}) {
     if (!_sc.isAttached || index < 0) return;
     if (smooth && _placed) {
-      _sc.scrollTo(index: index, alignment: 0.4, duration: const Duration(milliseconds: 450), curve: Curves.easeInOutCubic);
+      _sc.scrollTo(index: index, alignment: _align, duration: const Duration(milliseconds: 500), curve: Curves.easeInOutCubic);
     } else {
-      _sc.jumpTo(index: index, alignment: 0.4);
+      _sc.jumpTo(index: index, alignment: _align);
     }
     _placed = true;
   }
 
-  void _userScroll() {
-    if (!_manual) setState(() => _manual = true);
-    _backTimer?.cancel();
-    _backTimer = Timer(_backAfter, () {
-      if (!mounted) return;
-      setState(() => _manual = false);
-      _toActive(_lastActive);
-    });
+  /// Соседний стих: список встаёт на место сразу, а строки остаются, где были, и догоняют одна за другой
+  void _follow(int from, int to) {
+    if (!_sc.isAttached || to < 0) return;
+    final pos = _positions.itemPositions.value.where((x) => x.index == to);
+    if (!_placed || pos.isEmpty || _viewH <= 0) return _toActive(to);
+    final d = (pos.first.itemLeadingEdge - _align) * _viewH;
+    if (d.abs() < 0.5) return;
+    if (d.abs() > _viewH * 1.2) return _toActive(to);
+    _sc.jumpTo(index: to, alignment: _align);
+    _lag = d;
+    _lagFrom = from < 0 ? to : math.min(from, to);
+    _cascade.forward(from: 0);
   }
 
+  /// Сдвиг строки i в стопке: каждая следующая трогается чуть позже
+  double _lagOf(int i) {
+    if (_lag == 0 || !_cascade.isAnimating && _cascade.value >= 1) return 0;
+    final delay = i > _lagFrom ? math.min(_lagMaxDelay, (i - _lagFrom) * _lagStep) : 0;
+    final t = ((_cascade.value * (_lagMs + _lagMaxDelay) - delay) / _lagMs).clamp(0.0, 1.0);
+    return _lag * (1 - Curves.easeOutCubic.transform(t));
+  }
+
+  /// Палец повёл текст — размытие снимается, текст сам не едет, пока не нажмут на стих
+  void _userScroll() {
+    if (!_manual) setState(() => _manual = true);
+  }
+
+  /// Человек сам выбрал место (стих, кнопки, перемотка) — снова следим за звучащим стихом
   void _endManual() {
-    _backTimer?.cancel();
-    if (_manual) setState(() => _manual = false);
+    if (!_manual) return;
+    setState(() => _manual = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _toActive(_lastActive) : null);
+  }
+
+  /// Самый крупный кегль (до обычного), при котором стих целиком помещается под верхней строкой
+  double _fit(String text, double fs, double w, double avail) {
+    if (w < 60 || avail < 60) return fs;
+    final k = '${w.round()}|${avail.round()}|${fs.round()}|$text';
+    final hit = _fonts[k];
+    if (hit != null) return hit;
+    var f = fs;
+    while (f > 15) {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: TextStyle(fontSize: f, fontWeight: FontWeight.w700, height: 1.3)),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: w);
+      final h = tp.height;
+      tp.dispose();
+      if (h * 1.04 <= avail) break;
+      f -= 2;
+    }
+    if (_fonts.length > 600) _fonts.clear();
+    return _fonts[k] = f;
   }
 
   @override
@@ -149,8 +219,9 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
     final r = a.ref!;
     final active = _verses.indexWhere((v) => v.$1 == r.verse);
     if (active != _lastActive) {
+      final old = _lastActive;
       _lastActive = active;
-      if (!_manual) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _toActive(active) : null);
+      if (!_manual) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _follow(old, active) : null);
     }
     final title = '${Books.instance.meta(r.book).name} ${r.chapter}';
     final bg = pal.bg;
@@ -210,39 +281,47 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
 
   Widget _lyrics(Palette pal, int active, VerseRef r) {
     final w = MediaQuery.sizeOf(context).width;
-    final fs = (w * 0.056).clamp(20.8, 29.6);
+    final fs = (w * 0.056).clamp(20.8, 29.6).toDouble();
     return LayoutBuilder(builder: (context, box) {
+      _viewH = box.maxHeight;
+      _align = (_topGap / math.max(1, box.maxHeight)).clamp(0.04, 0.3);
+      // текст строки: поля списка 18 и строки 10 с каждой стороны
+      final textW = math.min(640.0, box.maxWidth - 56);
+      final avail = box.maxHeight - _topGap - 40;
       return ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: (rect) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent], stops: [0, 0.15, 0.85, 1]).createShader(rect),
+        shaderCallback: (rect) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent], stops: [0, 0.1, 0.84, 1]).createShader(rect),
         child: NotificationListener<UserScrollNotification>(
           onNotification: (n) {
-            if (n.direction != ScrollDirection.idle) {
-              _userScroll();
-            } else if (_manual) {
-              _userScroll(); // отпустили — отсчёт заново
-            }
+            if (n.direction != ScrollDirection.idle) _userScroll();
             return false;
           },
           child: ScrollablePositionedList.builder(
             itemScrollController: _sc,
+            itemPositionsListener: _positions,
             initialScrollIndex: active < 0 ? 0 : active,
-            initialAlignment: 0.4,
-            padding: EdgeInsets.symmetric(vertical: box.maxHeight * 0.45, horizontal: 18),
+            initialAlignment: _align,
+            padding: EdgeInsets.only(top: _topGap, bottom: box.maxHeight, left: 18, right: 18),
             itemCount: _verses.length,
             itemBuilder: (_, i) {
               final d = active < 0 ? 4 : (i - active).abs().clamp(0, 4);
-              return _VerseLine(
+              final line = _VerseLine(
                 number: _verses[i].$1,
                 text: _verses[i].$2,
                 d: d,
                 manual: _manual,
-                fontSize: fs.toDouble(),
+                fontSize: _fit('${_verses[i].$1} ${_verses[i].$2}', fs, textW, avail),
                 pal: pal,
                 onTap: () {
-                  _endManual();
+                  if (i == active) return _endManual();
+                  setState(() => _manual = false);
                   _e.playVerse(VerseRef(r.book, r.chapter, _verses[i].$1));
                 },
+              );
+              return AnimatedBuilder(
+                animation: _cascade,
+                child: line,
+                builder: (_, child) => Transform.translate(offset: Offset(0, _lagOf(i)), child: child),
               );
             },
           ),
@@ -267,65 +346,35 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
             if (a.error != null) Text(a.error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.4, color: _danger)),
             DownloadNote(pal: pal, center: true, border: false, gap: gap),
             // Перемотка
-            ValueListenableBuilder<TimeSnap>(
-              valueListenable: _e.time,
-              builder: (_, tm, _) {
-                final len = tm.len;
-                final pos = (_seek ?? tm.pos).clamp(0, len > 0 ? len : 1).toDouble();
-                return Column(children: [
-                  SizedBox(
-                    height: 24,
-                    child: SliderTheme(
-                      data: _sliderTheme(pal),
-                      child: Semantics(
-                        label: t('Место в записи'),
-                        value: t('{cur} из {total}', {'cur': clock(pos), 'total': clock(len)}),
-                        child: Slider(
-                          min: 0,
-                          max: len > 0 ? len : 1,
-                          value: pos,
-                          onChanged: len > 0 ? (v) => setState(() => _seek = v) : null,
-                          onChangeEnd: (v) {
-                            setState(() => _seek = null);
-                            _e.seekChapter(v);
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                  // .ap-times: отступ сверху 2, 12,5 px
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      Text(clock(pos), style: TextStyle(fontSize: 12.5, color: pal.muted, fontFeatures: const [ui.FontFeature.tabularFigures()])),
-                      Text('−${clock((len - pos).clamp(0, double.infinity))}', style: TextStyle(fontSize: 12.5, color: pal.muted, fontFeatures: const [ui.FontFeature.tabularFigures()])),
-                    ]),
-                  ),
-                ]);
-              },
-            ),
+            _Progress(pal: pal, onEnd: _endManual),
             // .ap-transport: промежуток 28; .ap-btn 60×60 (значок 30), .ap-play 78×78 (значок 34)
             Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 28, children: [
-              _big(Icons.skip_previous_rounded, 38, () => _e.stepVerse(-1), pal, t('Предыдущий стих')),
+              _big(Icons.skip_previous_rounded, 38, () {
+                _endManual();
+                _e.stepVerse(-1);
+              }, pal, t('Предыдущий стих')),
               Container(
                 decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: pal.accent.withValues(alpha: 0.38), blurRadius: 26, offset: const Offset(0, 8))]),
                 child: audioPlayButton(a, pal, 78, iconSize: 34),
               ),
-              _big(Icons.skip_next_rounded, 38, () => _e.stepVerse(1), pal, t('Следующий стих')),
+              _big(Icons.skip_next_rounded, 38, () {
+                _endManual();
+                _e.stepVerse(1);
+              }, pal, t('Следующий стих')),
             ]),
             // Громкость (.ap-volume: промежуток 10, значки 18)
             Row(spacing: 10, children: [
               AIcon(ico(LucideIcons.volume1), size: 18, color: pal.muted),
               Expanded(
-                child: SizedBox(
-                  height: 24,
-                  child: SliderTheme(
-                    data: _sliderTheme(pal),
-                    child: Semantics(
-                      label: t('Громкость'),
-                      value: '${(a.volume * 100).round()}%',
-                      child: Slider(min: 0, max: 1, value: a.volume, onChanged: (v) => _e.setVolume(v)),
-                    ),
+                // свой слушатель: двигают громкость — перерисовывается только ползунок
+                child: ValueListenableBuilder<AudioState>(
+                  valueListenable: _e.state,
+                  builder: (_, s, _) => _SlimBar(
+                    value: s.volume,
+                    pal: pal,
+                    label: t('Громкость'),
+                    valueText: '${(s.volume * 100).round()}%',
+                    onChanged: (v) => _e.setVolume(v),
                   ),
                 ),
               ),
@@ -364,18 +413,6 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> {
       ),
     );
   }
-
-  // Ползунки: дорожка 5 px, бегунок 17 px (радиус 8,5), без круга-нажатия
-  SliderThemeData _sliderTheme(Palette pal) => SliderThemeData(
-        trackHeight: 5,
-        activeTrackColor: pal.accent,
-        inactiveTrackColor: pal.text.withValues(alpha: 0.16),
-        thumbColor: pal.accent,
-        overlayColor: pal.accent.withValues(alpha: 0.12),
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8.5),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 8.5),
-        trackShape: const RoundedRectSliderTrackShape(),
-      );
 
   Widget _big(IconData i, double size, VoidCallback f, Palette pal, String label) => Semantics(
         button: true,
@@ -455,9 +492,10 @@ class _VerseLine extends StatelessWidget {
     const op = [1.0, 0.5, 0.32, 0.22, 0.15];
     final opacity = manual ? (d == 0 ? 1.0 : 0.62) : op[d];
     // text-shadow: 0 0 4/6/8/9 px при прозрачном тексте — это размытие с σ = радиус / 2
-    final sigma = manual || d == 0 ? 0.0 : [0.0, 2.0, 3.0, 4.0, 4.5][d];
+    final sigma = manual || d == 0 ? 0.0 : [0.0, 2.0, 3.0, 3.6, 4.0][d];
+    // поля вокруг текста — размытию есть куда растечься, края не срезаются
     Widget child = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       child: Text.rich(
         TextSpan(children: [
           // .ap-vn: .5em, отступ справа .35em от собственного кегля, цвет accent
@@ -468,7 +506,7 @@ class _VerseLine extends StatelessWidget {
       ),
     );
     if (sigma > 0) child = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal), child: child);
-    final ms = Duration(milliseconds: manual ? 200 : 500);
+    final ms = Duration(milliseconds: manual ? 220 : 450);
     return Semantics(
       button: true,
       selected: d == 0,
@@ -478,15 +516,164 @@ class _VerseLine extends StatelessWidget {
         child: AnimatedOpacity(
           duration: ms,
           opacity: opacity,
-          // transform: scale(.95) с началом слева по центру, пока стих не звучит
+          // не звучит — на 10 % меньше (от левого верхнего угла: текст не прыгает), зазвучал — вырастает до полного
           child: AnimatedScale(
             duration: ms,
-            scale: manual || d == 0 ? 1 : 0.95,
-            alignment: Alignment.centerLeft,
+            curve: Curves.easeOutCubic,
+            scale: d == 0 ? 1 : 0.9,
+            alignment: Alignment.topLeft,
             child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: child)),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Перемотка: ползунок и время по бокам; пока палец на ползунке, время ярче. Запись перематывается, когда палец отпустили
+class _Progress extends StatefulWidget {
+  const _Progress({required this.pal, required this.onEnd});
+  final Palette pal;
+  final VoidCallback onEnd;
+  @override
+  State<_Progress> createState() => _ProgressState();
+}
+
+class _ProgressState extends State<_Progress> {
+  final _e = AudioEngine.I;
+  double? _seek;
+  bool _held = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = widget.pal;
+    return ValueListenableBuilder<TimeSnap>(
+      valueListenable: _e.time,
+      builder: (_, tm, _) {
+        final len = tm.len;
+        final pos = (_seek ?? tm.pos).clamp(0, len > 0 ? len : 1).toDouble();
+        final style = TextStyle(fontSize: 12.5, color: _held ? pal.text : pal.muted, fontFeatures: const [ui.FontFeature.tabularFigures()]);
+        return Column(children: [
+          _SlimBar(
+            value: len > 0 ? pos / len : 0,
+            pal: pal,
+            label: t('Место в записи'),
+            valueText: t('{cur} из {total}', {'cur': clock(pos), 'total': clock(len)}),
+            onHold: (h) => setState(() => _held = h),
+            onChanged: len > 0 ? (v) => setState(() => _seek = v * len) : null,
+            onEnd: (v) {
+              _e.seekChapter(v * len);
+              widget.onEnd();
+              // пока запись не дошла до нового места, ползунок стоит там, куда его отпустили
+              Future.delayed(const Duration(milliseconds: 500), () {
+                if (mounted && !_held) setState(() => _seek = null);
+              });
+            },
+          ),
+          // .ap-times: отступ сверху 2, 12,5 px
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 200),
+              style: style,
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text(clock(pos)),
+                Text('−${clock((len - pos).clamp(0, double.infinity))}'),
+              ]),
+            ),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+/// Тонкий ползунок без бегунка, как в Apple Music: пока палец на нём — толще, чуть шире и ярче, а место в строке то же
+/// (ничего вокруг не сдвигается). Палец ведёт от текущего значения: касание не перескакивает в точку под пальцем
+class _SlimBar extends StatefulWidget {
+  const _SlimBar({required this.value, required this.pal, this.onChanged, this.onEnd, this.onHold, this.label, this.valueText});
+  final double value;
+  final Palette pal;
+  final ValueChanged<double>? onChanged;
+  final ValueChanged<double>? onEnd;
+  final ValueChanged<bool>? onHold;
+  final String? label, valueText;
+  @override
+  State<_SlimBar> createState() => _SlimBarState();
+}
+
+class _SlimBarState extends State<_SlimBar> {
+  double? _drag;
+  double _start = 0, _dx = 0;
+
+  void _end() {
+    final v = _drag;
+    if (v == null) return;
+    setState(() => _drag = null);
+    widget.onHold?.call(false);
+    widget.onEnd?.call(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.onChanged != null;
+    final pal = widget.pal;
+    return Semantics(
+      slider: true,
+      label: widget.label,
+      value: widget.valueText,
+      child: LayoutBuilder(builder: (context, box) {
+        final w = math.max(1.0, box.maxWidth);
+        final v = (_drag ?? widget.value).clamp(0.0, 1.0);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: on
+              ? (_) {
+                  setState(() {
+                    _start = widget.value.clamp(0.0, 1.0);
+                    _dx = 0;
+                    _drag = _start;
+                  });
+                  widget.onHold?.call(true);
+                }
+              : null,
+          onHorizontalDragUpdate: on
+              ? (d) {
+                  _dx += d.delta.dx;
+                  final nv = (_start + _dx / w).clamp(0.0, 1.0);
+                  setState(() => _drag = nv);
+                  widget.onChanged!(nv);
+                }
+              : null,
+          onHorizontalDragEnd: on ? (_) => _end() : null,
+          onHorizontalDragCancel: on ? _end : null,
+          child: SizedBox(
+            height: 26,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: _drag != null ? 1.0 : 0.0),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              builder: (_, k, _) {
+                final grow = 6 * k, h = 6 + 8 * k;
+                return Stack(clipBehavior: Clip.none, children: [
+                  Positioned(
+                    left: -grow,
+                    right: -grow,
+                    top: (26 - h) / 2,
+                    height: h,
+                    child: LayoutBuilder(
+                      builder: (_, b) => Stack(children: [
+                        Container(decoration: BoxDecoration(color: pal.text.withValues(alpha: 0.16 + 0.08 * k), borderRadius: BorderRadius.circular(h))),
+                        Container(width: math.max(h, b.maxWidth * v), decoration: BoxDecoration(color: pal.accent, borderRadius: BorderRadius.circular(h))),
+                      ]),
+                    ),
+                  ),
+                ]);
+              },
+            ),
+          ),
+        );
+      }),
     );
   }
 }

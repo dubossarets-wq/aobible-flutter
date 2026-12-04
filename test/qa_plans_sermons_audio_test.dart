@@ -754,18 +754,22 @@ void main() {
       await tester.tap(find.text('1×'));
       await spin(tester, 200);
       expect(AudioEngine.I.s.rate, 1.25);
-      // громкость и перемотка
-      await tester.drag(find.byType(Slider).last, const Offset(-60, 0));
+      // громкость и перемотка — свои тонкие ползунки
+      final bars = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_SlimBar');
+      expect(bars, findsNWidgets(2));
+      await tester.drag(bars.last, const Offset(-60, 0));
       await spin(tester, 200);
       expect(AudioEngine.I.s.volume, lessThan(1));
-      await tester.drag(find.byType(Slider).first, const Offset(40, 0));
+      await tester.drag(bars.first, const Offset(40, 0));
       await spin(tester, 200);
       // звучащий стих сменился — текст идёт за ним
       AudioEngine.I.state.value = AudioEngine.I.s.copyWith(ref: const VerseRef('Gen', 1, 4));
       await spin(tester, 700);
-      // ручная прокрутка и возврат через 3,5 с
+      // ручная прокрутка: текст сам не возвращается; нажали на стих — снова идёт за чтецом
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -120));
       await spin(tester, 4000);
+      await tester.tap(find.textContaining('Слово Gen 1:').hitTestable().first, warnIfMissed: false);
+      await spin(tester, 700);
       // таймер сна: лента минут
       await tester.tap(find.byIcon(LucideIcons.moon));
       await spin(tester, 600);
