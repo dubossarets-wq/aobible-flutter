@@ -1399,7 +1399,7 @@ struct PulpitView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
-                    Slider(value: $size, in: 18...60, step: 2).frame(width: 200)
+                    EdgeSlider(value: $size, range: 18...60, step: 2).frame(width: 200)
                 }
             }
             .onAppear { UIApplication.shared.isIdleTimerDisabled = true }

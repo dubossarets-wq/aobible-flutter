@@ -1260,61 +1260,75 @@ struct FlowLayout: Layout {
     /// Справа налево (иврит): первое слово — у правого края, строки прижаты вправо
     var rtl = false
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxW = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowH: CGFloat = 0
-        var w: CGFloat = 0
-        for s in subviews {
-            let sz = s.sizeThatFits(.unspecified)
-            if x + sz.width > maxW && x > 0 {
-                y += rowH + spacing
-                x = 0
-                rowH = 0
-            }
-            x += sz.width + spacing
-            rowH = max(rowH, sz.height)
-            // ширина — без промежутка после последнего слова строки: иначе плотная строка выходила за край на spacing,
-            // и блок целиком съезжал влево (отступы по бокам менялись от перевода к переводу)
-            w = max(w, x - spacing)
-        }
-        // справа налево — на всю ширину: строки прижаты к правому краю контейнера, а перенос считается по той же ширине, что и
-        // при размещении (иначе высота выходила меньше, и последний ряд наезжал на подпись под словами)
-        return CGSize(width: rtl && maxW.isFinite ? maxW : min(w, maxW), height: y + rowH)
+    /// Строки раскладки: размеры слов и ширина каждой строки (без промежутка после последнего слова)
+    struct Row {
+        var items: [(index: Int, size: CGSize)] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        if rtl {
-            var rx = bounds.maxX
-            var ry = bounds.minY
-            var rowH: CGFloat = 0
-            for s in subviews {
-                let sz = s.sizeThatFits(.unspecified)
-                if rx - sz.width < bounds.minX && rx < bounds.maxX {
-                    ry += rowH + spacing
-                    rx = bounds.maxX
-                    rowH = 0
-                }
-                s.place(at: CGPoint(x: rx - sz.width, y: ry), proposal: ProposedViewSize(sz))
-                rx -= sz.width + spacing
-                rowH = max(rowH, sz.height)
-            }
-            return
-        }
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowH: CGFloat = 0
-        for s in subviews {
+    /// Строки считаются в одном месте и для высоты, и для размещения. Раньше размещение переносило слова заново по
+    /// ширине, которую ему отвели, — а она бывает на долю точки уже посчитанной (округление до пикселя). Тогда
+    /// последнее слово плотной строки уходило в лишний ряд, которого нет в высоте, и наезжало на подпись под словами
+    struct Cache {
+        var limit: CGFloat = -1
+        var rows: [Row] = []
+    }
+
+    /// допуск на округление: строка, которая вошла при подсчёте высоты, входит и при размещении
+    private static let slack: CGFloat = 1
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+    private func rows(_ subviews: Subviews, _ limit: CGFloat, _ cache: inout Cache) -> [Row] {
+        if cache.limit == limit { return cache.rows }
+        var out: [Row] = [Row()]
+        for (i, s) in subviews.enumerated() {
             let sz = s.sizeThatFits(.unspecified)
-            if x + sz.width > bounds.maxX && x > bounds.minX {
-                y += rowH + spacing
-                x = bounds.minX
-                rowH = 0
+            let last = out[out.count - 1]
+            if !last.items.isEmpty && last.width + spacing + sz.width > limit + Self.slack {
+                out.append(Row())
             }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sz))
-            x += sz.width + spacing
-            rowH = max(rowH, sz.height)
+            var r = out[out.count - 1]
+            r.width += (r.items.isEmpty ? 0 : spacing) + sz.width
+            r.height = max(r.height, sz.height)
+            r.items.append((i, sz))
+            out[out.count - 1] = r
+        }
+        cache.limit = limit
+        cache.rows = out
+        return out
+    }
+
+    private func height(_ rs: [Row]) -> CGFloat {
+        rs.reduce(CGFloat(0)) { $0 + $1.height } + spacing * CGFloat(max(0, rs.count - 1))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        let rs = rows(subviews, maxW, &cache)
+        // ширина — по самой длинной строке: иначе блок целиком съезжал влево (отступы менялись от перевода к переводу);
+        // справа налево — на всю ширину: строки прижаты к правому краю контейнера
+        let w = rs.map(\.width).max() ?? 0
+        return CGSize(width: rtl && maxW.isFinite ? maxW : min(w, maxW), height: height(rs))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        // те же строки, что при подсчёте высоты: переносы — по ширине, предложенной блоку (по ней считалась высота),
+        // а не по отведённой (она бывает уже — по самой длинной строке, с округлением)
+        let offered = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        let limit = max(bounds.width, offered)
+        var y = bounds.minY
+        for r in rows(subviews, limit, &cache) {
+            var x = rtl ? bounds.maxX : bounds.minX
+            for it in r.items {
+                let px = rtl ? x - it.size.width : x
+                subviews[it.index].place(at: CGPoint(x: px, y: y), proposal: ProposedViewSize(it.size))
+                x += rtl ? -(it.size.width + spacing) : it.size.width + spacing
+            }
+            y += r.height + spacing
         }
     }
 }

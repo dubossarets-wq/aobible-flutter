@@ -27,6 +27,7 @@ import 'audio_download.dart';
 import 'audio_engine.dart';
 import 'audio_logic.dart';
 import '../shell/library_sheet.dart' show langChips, langName, langRank;
+import '../shell/sheet.dart' show EdgeBuzz;
 import '../../ui/ios_style.dart';
 
 bool _open = false;
@@ -915,6 +916,8 @@ class _SlimBarState extends State<_SlimBar> {
   double? _drag;
   double _start = 0, _dx = 0, _stretch = 0;
   bool _held = false;
+  // дошёл до края — толчок, как у ползунков iOS
+  EdgeBuzz _buzz = EdgeBuzz();
 
   void _hold(bool h) {
     if (_held == h) return;
@@ -961,6 +964,7 @@ class _SlimBarState extends State<_SlimBar> {
                     _start = widget.value.clamp(0.0, 1.0);
                     _dx = 0;
                     _drag = _start;
+                    _buzz = EdgeBuzz(_start);
                   });
                   _hold(true);
                 }
@@ -972,6 +976,7 @@ class _SlimBarState extends State<_SlimBar> {
                   final over = raw > 1 ? (raw - 1) * w : (raw < 0 ? raw * w : 0.0);
                   final st = _rubber(over);
                   final nv = raw.clamp(0.0, 1.0);
+                  _buzz.update(nv);
                   setState(() {
                     _drag = nv;
                     _stretch = st;

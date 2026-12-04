@@ -201,7 +201,7 @@ struct VerseImageSheet: View {
                     CapsuleSwitcher(options: ArtFormat.allCases.map { (value: $0, title: String(localized: String.LocalizationValue($0.title))) }, selection: $format)
                     HStack {
                         Text("Размер текста")
-                        Slider(value: $scale, in: 0.5...2.5)
+                        EdgeSlider(value: $scale, range: 0.5...2.5)
                         Button {
                             withAnimation(.easeOut(duration: 0.2)) { scale = 1; offset = .zero }
                             dragBase = .zero

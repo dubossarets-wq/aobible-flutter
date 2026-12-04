@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:cupertino_native_better/cupertino_native_better.dart' show CNSlider;
 import 'package:flutter/cupertino.dart' show CupertinoButton, CupertinoIcons, CupertinoSlider;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n.dart';
@@ -319,6 +320,24 @@ class SegRow<T> extends ConsumerWidget {
   }
 }
 
+/// Отдача на краях ползунка, как у ползунков iOS: значение дошло до края — короткий чёткий толчок
+/// (у края уже стояло — не толкает; ушло от края и вернулось — толкает снова)
+class EdgeBuzz {
+  EdgeBuzz([double? v, double min = 0, double max = 1]) : _side = v == null ? 0 : side(v, min, max);
+  int _side;
+
+  static int side(double v, double min, double max) {
+    final eps = (max - min) * 0.0005;
+    return v <= min + eps ? -1 : (v >= max - eps ? 1 : 0);
+  }
+
+  void update(double v, [double min = 0, double max = 1]) {
+    final s = side(v, min, max);
+    if (s != 0 && s != _side) HapticFeedback.mediumImpact();
+    _side = s;
+  }
+}
+
 /// Ползунок с кнопками «меньше / больше» по краям и понятным значением словами (.ap-range).
 /// Пока ползунок тянут, значение двигается сразу, а в настройки уходит не чаще раза в 180 мс и при отпускании:
 /// каждое изменение перекладывает весь текст под окном.
@@ -344,6 +363,7 @@ class RangeRow extends ConsumerStatefulWidget implements IosGroupBlock, IosHeade
 
 class _RangeRowState extends ConsumerState<RangeRow> {
   late double _v = widget.value;
+  late final EdgeBuzz _buzz = EdgeBuzz(widget.value, widget.min, widget.max);
   Timer? _timer;
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -363,6 +383,7 @@ class _RangeRowState extends ConsumerState<RangeRow> {
 
   void _change(double x, {bool now = false}) {
     final v = double.parse(_fix(x).toStringAsFixed(3));
+    _buzz.update(v, widget.min, widget.max);
     setState(() => _v = v);
     _timer?.cancel();
     final wait = now ? Duration.zero : Duration(milliseconds: (180 - DateTime.now().difference(_last).inMilliseconds).clamp(0, 180));
@@ -495,6 +516,14 @@ class _RangeRowState extends ConsumerState<RangeRow> {
         if (w.buttons) ...[
           const SizedBox(width: 8),
           step(LucideIcons.plus, t('{label}: больше', {'label': w.label}), w.step, _v < w.max),
+        ],
+        // в карточке iOS подпись — заголовком над ней, а значение — справа от ползунка, как в «Книгах»
+        if (inCard) ...[
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44),
+            child: Text(w.word(_v), textAlign: TextAlign.right, style: TextStyle(fontSize: 17, color: pal.muted, fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
         ],
       ]),
     ]);

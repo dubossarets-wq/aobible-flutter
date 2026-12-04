@@ -559,7 +559,7 @@ struct CustomPlanView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    Slider(value: Binding(get: { Double(binding.wrappedValue) }, set: { binding.wrappedValue = Int($0) }), in: 7...730, step: 1)
+                    EdgeSlider(value: Binding(get: { Double(binding.wrappedValue) }, set: { binding.wrappedValue = Int($0) }), range: 7...730, step: 1)
                     if let line = loadLine(books: books, days: binding.wrappedValue) {
                         HStack(spacing: 8) {
                             Image(systemName: line.heavy ? "exclamationmark.triangle.fill" : "clock")

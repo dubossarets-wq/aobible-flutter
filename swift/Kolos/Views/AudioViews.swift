@@ -134,6 +134,8 @@ private struct SlimBar: View {
     @State private var start: Double = 0
     @State private var held = false
     @State private var stretch: CGFloat = 0
+    /// у какого края значение (-1, 0, 1): дошёл до края — толчок, как у системных ползунков
+    @State private var edge = 0
 
     /// Резинка: чем дальше палец за краем, тем меньше полоса за ним успевает (не больше ~28 пт)
     static func rubber(_ x: CGFloat) -> CGFloat {
@@ -160,6 +162,8 @@ private struct SlimBar: View {
                     .onChanged { d in
                         if drag == nil {
                             start = value
+                            edge = EdgeHaptic.side(value, 0...1)
+                            EdgeHaptic.prepare()
                             withAnimation(Self.press) { held = true }
                             onHold(true)
                         }
@@ -171,6 +175,9 @@ private struct SlimBar: View {
                             onStretch(st)
                         }
                         let nv = min(1, max(0, raw))
+                        let e = EdgeHaptic.side(nv, 0...1)
+                        if e != 0 && e != edge { EdgeHaptic.tap() }
+                        edge = e
                         drag = nv
                         onChange(nv)
                     }

@@ -1105,9 +1105,12 @@ class _PickColor extends ConsumerStatefulWidget {
 
 class _PickColorState extends ConsumerState<_PickColor> {
   late HSVColor hsv = HSVColor.fromColor(widget.initial);
+  // отдача на краях: у каждого ползунка (по его верхнему краю) — своя
+  final _buzz = <double, EdgeBuzz>{};
 
   Widget _slider(double value, double max, ValueChanged<double> onChanged, Color active) {
     final pal = paletteOf(ref);
+    final bz = _buzz.putIfAbsent(max, () => EdgeBuzz(value, 0, max));
     return SliderTheme(
       data: SliderThemeData(
         trackHeight: 5,
@@ -1117,7 +1120,10 @@ class _PickColorState extends ConsumerState<_PickColor> {
         overlayColor: active.withValues(alpha: 0.12),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
       ),
-      child: SizedBox(height: 44, child: Slider(value: value, max: max, onChanged: onChanged)),
+      child: SizedBox(height: 44, child: Slider(value: value, max: max, onChanged: (v) {
+        bz.update(v, 0, max);
+        onChanged(v);
+      })),
     );
   }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UIKit
 
 /// Оформление: тема, шрифт, размер, интервалы, номера стихов, заголовки, сплошной текст, свой фон.
 /// Образец закреплён сверху: любое изменение видно сразу
@@ -41,7 +42,7 @@ struct AppearanceView: View {
         let pal = AppThemes.palette(current)
         Form {
             QuickSettingsLink()
-            Section("Тема") {
+            Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 12)], spacing: 14) {
                     ForEach(AppThemes.all) { t in
                         Button { theme = t.id } label: {
@@ -60,21 +61,46 @@ struct AppearanceView: View {
                     }
                 }
                 .padding(.vertical, 6)
+            } header: {
+                header("Тема")
             }
-            Section("Шрифт") {
-                Picker("Шрифт", selection: $fontFamily) {
+            // как «Настройка темы» в «Книгах»: шрифт и жирность строками со значками, ниже ползунки
+            Section {
+                Picker(selection: $fontFamily) {
                     ForEach(ReadingFonts.all) { f in
-                        Text(LocalizedStringKey(f.label)).tag(f.id)
+                        Text(LocalizedStringKey(f.label))
+                            .font(ReadingFonts.font(f.id, size: 17, weight: 400))
+                            .tag(f.id)
+                    }
+                } label: {
+                    Label {
+                        Text("Шрифт")
+                    } icon: {
+                        Text("Aa").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
                     }
                 }
+                .pickerStyle(.navigationLink)
                 .pinnable("fontFamily")
-                row("Размер: \(Int(fontSize))", value: $fontSize, range: 13...40, step: 1, def: 19).pinnable("fontSize")
-                row("Толщина: \(Int(fontWeight))", value: $fontWeight, range: 300...700, step: 100, def: 400).pinnable("fontWeight")
-                row("Межстрочный интервал: \(String(format: "%.2f", lineHeight))", value: $lineHeight, range: 1.1...2.2, step: 0.05, def: 1.45).pinnable("lineHeight")
-                row("Между стихами: \(String(format: "%.2f", verseSpacing))", value: $verseSpacing, range: 0...1.6, step: 0.05, def: 0.55).pinnable("verseSpacing")
-                row("Поля по бокам: \(Int(textMargin))", value: $textMargin, range: 8...48, step: 2, def: 14).pinnable("textMargin")
+                Toggle(isOn: Binding(get: { fontWeight >= 600 }, set: { fontWeight = $0 ? 700 : 400 })) {
+                    Label {
+                        Text("Жирный шрифт")
+                    } icon: {
+                        Text("B").font(.system(size: 20, weight: .bold)).foregroundStyle(.primary)
+                    }
+                }
+            } header: {
+                header("Шрифт")
             }
-            Section("Текст") {
+            Section {
+                row("Размер текста", icon: "textformat.size", value: $fontSize, range: 13...40, step: 1, def: 19, text: "\(Int(fontSize))").pinnable("fontSize")
+                row("Толщина шрифта", icon: "bold", value: $fontWeight, range: 300...700, step: 100, def: 400, text: "\(Int(fontWeight))").pinnable("fontWeight")
+                row("Межстрочный интервал", icon: "arrow.up.and.down.text.horizontal", value: $lineHeight, range: 1.1...2.2, step: 0.05, def: 1.45, text: num(lineHeight, 2)).pinnable("lineHeight")
+                row("Между стихами", icon: "paragraphsign", value: $verseSpacing, range: 0...1.6, step: 0.05, def: 0.55, text: num(verseSpacing, 2)).pinnable("verseSpacing")
+                row("Поля по бокам", icon: "arrow.left.and.right.text.vertical", value: $textMargin, range: 8...48, step: 2, def: 14, text: "\(Int(textMargin))").pinnable("textMargin")
+            } header: {
+                header("Размер и интервалы")
+            }
+            Section {
                 // «Режим чтения» (прокрутка / страницы) — в «Ещё»
                 Toggle("Номера стихов", isOn: $showNumbers).pinnable("showVerseNumbers")
                 if showNumbers {
@@ -90,21 +116,23 @@ struct AppearanceView: View {
                         ForEach(HeadingStyle.colors, id: \.0) { c in Text(LocalizedStringKey(c.1)).tag(c.0) }
                     }
                     .pinnable("headingColor")
-                    row("Размер заголовков: \(Int((headingSize * 100).rounded()))%", value: $headingSize, range: 0.7...1.3, step: 0.05, def: HeadingStyle.defaultSize).pinnable("headingSize")
+                    row("Размер заголовков", icon: "textformat.size.larger", value: $headingSize, range: 0.7...1.3, step: 0.05, def: HeadingStyle.defaultSize, text: pct(headingSize)).pinnable("headingSize")
                 }
                 Toggle("Сплошной текст (без разрывов между стихами)", isOn: $continuous).pinnable("continuousVerses")
                 if continuous {
                     // в сплошном тексте толкования не встают под стихом — только значком после стиха
                     Toggle("Толкования значком после стиха", isOn: $continuousComments).pinnable("continuousComments")
                 }
+            } header: {
+                header("Текст")
             }
             Section {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label(bgImage == 0 ? "Выбрать своё фото" : "Выбрать другое фото", systemImage: "photo.on.rectangle")
                 }
                 if bgImage != 0 {
-                    row("Картинку видно: \(Int(100 - bgVeil))%", value: Binding(get: { 100 - bgVeil }, set: { bgVeil = 100 - $0 }), range: 5...70, step: 1, def: 100 - ReaderBackground.defaultVeil)
-                    row("Размытие: \(blurWord)", value: $bgBlur, range: 0...20, step: 1, def: 0)
+                    row("Картинку видно", icon: "photo", value: Binding(get: { 100 - bgVeil }, set: { bgVeil = 100 - $0 }), range: 5...70, step: 1, def: 100 - ReaderBackground.defaultVeil, text: "\(Int(100 - bgVeil)) %")
+                    row("Размытие", icon: "drop.halffull", value: $bgBlur, range: 0...20, step: 1, def: 0, text: blurWord)
                     Button("Без фона", role: .destructive) {
                         ReaderBackground.remove()
                         bgImage = 0
@@ -113,18 +141,18 @@ struct AppearanceView: View {
                     }
                 }
             } header: {
-                Text("Фон под текстом")
+                header("Фон под текстом")
             } footer: {
                 if bgError { Text("Не удалось открыть эту картинку.").foregroundStyle(.red) }
             }
             if !store.commentaries.isEmpty {
                 Section {
-                    row("Размер текста: \(Int(commentaryFontSize)) px", value: $commentaryFontSize, range: 14...32, step: 1, def: 19).pinnable("commentaryFontSize")
+                    row("Размер текста", icon: "text.bubble", value: $commentaryFontSize, range: 14...32, step: 1, def: 19, text: "\(Int(commentaryFontSize))").pinnable("commentaryFontSize")
                     CapsuleSwitcher(options: [("below", String(localized: "Под стихом")), ("tag", String(localized: "Меткой после стиха"))], selection: $commentView)
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         .pinnable("commentView")
                 } header: {
-                    Text("Комментарии в тексте")
+                    header("Комментарии в тексте")
                 }
                 Section {
                     ForEach(store.commentaries) { m in
@@ -209,18 +237,22 @@ struct AppearanceView: View {
         bgImage = 0; bgVeil = ReaderBackground.defaultVeil; bgBlur = 0
     }
 
-    /// Ползунок с подписью и кнопкой «вернуть значение по умолчанию» (видна, когда значение сдвинуто)
-    private func row(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, def: Double) -> some View {
+    /// Ползунок как в «Книгах»: сверху подпись прописными, ниже значок, ползунок и значение справа. Кнопка «вернуть
+    /// значение по умолчанию» — у подписи, видна, когда значение сдвинуто
+    private func row(_ title: LocalizedStringKey, icon: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, def: Double, text: String) -> some View {
         let changed = abs(value.wrappedValue - def) > step / 2
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(title)
+                    .textCase(.uppercase)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button {
                     value.wrappedValue = def
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .padding(6)
                 }
                 .buttonStyle(.borderless)
@@ -228,8 +260,33 @@ struct AppearanceView: View {
                 .disabled(!changed)
                 .accessibilityLabel("Вернуть значение по умолчанию")
             }
-            Slider(value: value, in: range, step: step)
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 19))
+                    .foregroundStyle(.primary)
+                    .frame(width: 30)
+                    .accessibilityHidden(true)
+                EdgeSlider(value: value, range: range, step: step)
+                Text(text)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 48, alignment: .trailing)
+            }
         }
+        .padding(.vertical, 4)
+    }
+
+    /// Заголовок раздела крупно, как в «Книгах»
+    private func header(_ s: LocalizedStringKey) -> some View {
+        Text(s).font(.title3.bold()).foregroundStyle(.primary).textCase(nil)
+    }
+
+    private func num(_ v: Double, _ digits: Int) -> String {
+        v.formatted(.number.precision(.fractionLength(digits)))
+    }
+
+    private func pct(_ v: Double) -> String {
+        "\(Int((v * 100).rounded())) %"
     }
 
     private static let sampleVerses: [(Int, String)] = [
@@ -300,5 +357,56 @@ struct AppearanceView: View {
             s += AttributedString(text + (continuous ? " " : ""))
         }
         return s
+    }
+}
+
+/// Отдача на краях ползунков, как у системных в «Книгах»: палец довёл значение до края — короткий чёткий толчок
+enum EdgeHaptic {
+    private static let gen = UIImpactFeedbackGenerator(style: .rigid)
+
+    static func prepare() { gen.prepare() }
+
+    static func tap() {
+        gen.impactOccurred(intensity: 0.85)
+        gen.prepare()
+    }
+
+    /// -1 — у левого края, 1 — у правого, 0 — между
+    static func side(_ v: Double, _ range: ClosedRange<Double>) -> Int {
+        let eps = (range.upperBound - range.lowerBound) * 0.0005
+        return v <= range.lowerBound + eps ? -1 : v >= range.upperBound - eps ? 1 : 0
+    }
+}
+
+/// Системный ползунок с отдачей на краях: толчок, когда палец доводит значение до края (только пока ведёт палец —
+/// кнопка «по умолчанию» и другие изменения со стороны не толкают)
+struct EdgeSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var step: Double? = nil
+    @State private var editing = false
+    @State private var edge = 0
+
+    var body: some View {
+        Group {
+            if let step {
+                Slider(value: $value, in: range, step: step, onEditingChanged: onEdit)
+            } else {
+                Slider(value: $value, in: range, onEditingChanged: onEdit)
+            }
+        }
+        .onChange(of: value) { _, v in
+            let e = EdgeHaptic.side(v, range)
+            if editing && e != 0 && e != edge { EdgeHaptic.tap() }
+            edge = e
+        }
+    }
+
+    private func onEdit(_ on: Bool) {
+        editing = on
+        if on {
+            edge = EdgeHaptic.side(value, range)
+            EdgeHaptic.prepare()
+        }
     }
 }
