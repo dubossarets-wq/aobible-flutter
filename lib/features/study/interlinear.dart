@@ -273,12 +273,20 @@ Future<List<IlWord>?> vinInterlinear(VerseRef ref, [Progress? onProgress]) async
   if (!isNt(ref.book)) return null;
   if (!await ensureModule(vinModule, onProgress)) return null;
   final raw = StudyData.verse(vinModule, ref);
-  if (raw == null) return [];
-  return [
-    for (final tk in tokenize(raw))
-      if (tk.isWord) IlWord(text: tk.orig ?? '', gloss: tk.text == '·' ? '' : tk.text, num: tk.strongs.isNotEmpty ? strongNum(tk.strongs.first) : null, strongs: tk.strongs.isEmpty ? null : tk.strongs),
-  ];
+  return raw == null ? [] : _vinWords(raw);
 }
+
+/// Слова подстрочника как у Винокурова: {русское|номер Стронга|разбор|греческое}. Свой разбор, а не tokenize():
+/// у части слов Ветхого Завета номера Стронга нет
+final _vinWord = RegExp(r'\{([^|{}]*)\|([^|{}]*)\|[^|{}]*\|([^{}]*)\}');
+
+List<IlWord> _vinWords(String raw) => [
+      for (final m in _vinWord.allMatches(raw))
+        () {
+          final strongs = m[2]!.split(' ').where((s) => s.isNotEmpty).toList();
+          return IlWord(text: m[3]!, gloss: m[1] == '·' ? '' : m[1]!, num: strongs.isEmpty ? null : strongNum(strongs.first), strongs: strongs.isEmpty ? null : strongs);
+        }(),
+    ];
 
 /// Подстрочник по латинской Вульгате (Климентина): слова в порядке Вульгаты, у каждого — начальная форма
 /// и краткое значение по словарю. Слово в модуле: «форма|лемма|значение»; пробелы в значении записаны «_».
@@ -297,7 +305,7 @@ Future<List<IlWord>> vulgInterlinear(VerseRef ref, [Progress? onProgress]) async
   ];
 }
 
-/// Книги Ветхого Завета, для которых в модуле Винокурова есть подстрочный перевод (слова идут как у Свита)
+/// Книги Ветхого Завета, для которых в модуле Винокурова есть подстрочный перевод
 const vinOtBooks = {'Gen', 'Exod', 'Lev', 'Num', 'Deut', 'Ruth', 'Ezra', 'Tob', 'Jdt', 'Esth', 'Eccl', 'Song', 'Isa', 'Lam', 'EpJer', 'Bar', 'Dan', 'Hos', 'Joel', 'Amos', 'Obad', 'Jonah', 'Mic', 'Nah', 'Hab', 'Zeph', 'Hag', 'Zech', 'Mal'};
 
 /// Подстрочник Винокурова для Ветхого Завета: ставит модуль или обновляет прежний (в нём был только Новый Завет).
@@ -314,16 +322,12 @@ Future<void> ensureVinOt(VerseRef ref, [Progress? onProgress]) async {
   } catch (_) {}
 }
 
-/// Русские слова Винокурова для стиха Септуагинты (по порядку слов); null — перевода этого стиха нет
-List<String>? _vinGlosses(VerseRef ref, int count) {
+/// Стих Ветхого Завета из модуля Винокурова — его слова как есть (греческий текст Ральфса); null — перевода нет
+List<IlWord>? _vinOtVerse(VerseRef ref) {
   if (!vinOtBooks.contains(ref.book) || !StudyData.isInstalled(vinModule)) return null;
   final raw = StudyData.verse(vinModule, ref);
-  if (raw == null) return null;
-  final g = [
-    for (final tk in tokenize(raw))
-      if (tk.isWord) tk.text == '·' ? '' : tk.text,
-  ];
-  return g.length == count && g.any((x) => x.isNotEmpty) ? g : null;
+  final words = raw == null ? const <IlWord>[] : _vinWords(raw);
+  return words.isEmpty ? null : words;
 }
 
 /// Подстрочник Ветхого Завета по Септуагинте (издание Свита): греческие слова в порядке LXX, под каждым — значение
@@ -338,7 +342,11 @@ String _ru(String s) => s.toLowerCase().replaceAll('ё', 'е');
 
 Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async {
   if (isNt(ref.book)) return null;
+  // Свит нужен всегда: по нему идут стрелки «соседний стих» и стихи, которых нет у Винокурова
   if (!await ensureModule(lxxModule, onProgress)) throw Exception(t('Оригинальный текст пока недоступен.'));
+  await ensureVinOt(ref, onProgress);
+  final vin = _vinOtVerse(ref);
+  if (vin != null) return vin;
   final raw = StudyData.verse(lxxModule, ref);
   if (raw == null) return [];
   final words = [
@@ -456,8 +464,5 @@ Future<List<IlWord>?> lxxInterlinear(VerseRef ref, [Progress? onProgress]) async
       glosses[i] = first ?? def.split(RegExp(r'[,;(]')).first.trim();
     }
   }
-  // есть подстрочный перевод Винокурова — под словами его слова, а не значения по словарю
-  await ensureVinOt(ref, onProgress);
-  final vin = _vinGlosses(ref, words.length);
-  return [for (var i = 0; i < words.length; i++) IlWord(text: words[i].text, gloss: vin?[i] ?? glosses[i], num: words[i].num, strongs: words[i].strongs, guess: vin == null)];
+  return [for (var i = 0; i < words.length; i++) IlWord(text: words[i].text, gloss: glosses[i], num: words[i].num, strongs: words[i].strongs, guess: true)];
 }

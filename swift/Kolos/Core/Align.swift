@@ -211,17 +211,28 @@ struct LxxWord {
 extension Align {
     private static func ruKey(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "ё", with: "е") }
 
-    /// Книги Ветхого Завета, для которых в модуле Винокурова есть подстрочный перевод (слова идут как у Свита)
+    /// Книги Ветхого Завета, для которых в модуле Винокурова есть подстрочный перевод
     static let vinOTBooks: Set<String> = ["Gen", "Exod", "Lev", "Num", "Deut", "Ruth", "Ezra", "Tob", "Jdt", "Esth", "Eccl", "Song",
         "Isa", "Lam", "EpJer", "Bar", "Dan", "Hos", "Joel", "Amos", "Obad", "Jonah", "Mic", "Nah", "Hab", "Zeph", "Hag", "Zech", "Mal"]
 
-    /// Русские слова Винокурова для стиха Септуагинты (по порядку слов); nil — перевода этого стиха нет
+    /// Слово подстрочника Винокурова: греческое, русское и номера Стронга (у части слов Ветхого Завета номера нет)
+    typealias VinWord = (orig: String, gloss: String, strongs: [String])
+
+    /// Запись слова в модуле: {русское|номер Стронга|разбор|греческое}
+    private static let vinPattern = try! NSRegularExpression(pattern: #"\{([^|{}]*)\|([^|{}]*)\|[^|{}]*\|([^{}]*)\}"#)
+
+    /// Стих Ветхого Завета из модуля Винокурова — его слова как есть (греческий текст Ральфса); nil — перевода нет
     @MainActor
-    private static func vinGlosses(store: ModuleStore, book: String, chapter: Int, verse: Int, count: Int) -> [String]? {
+    static func vinVerse(store: ModuleStore, book: String, chapter: Int, verse: Int) -> [VinWord]? {
         guard vinOTBooks.contains(book), store.module("vin-interlinear") != nil,
               let raw = store.verseRaw(module: "vin-interlinear", book: book, chapter: chapter, verse: verse) else { return nil }
-        let g = tokenize(raw).filter { $0.isWord }.map { $0.text == "·" ? "" : $0.text }
-        return g.count == count && g.contains(where: { !$0.isEmpty }) ? g : nil
+        let ns = raw as NSString
+        let words: [VinWord] = vinPattern.matches(in: raw, range: NSRange(location: 0, length: ns.length)).map { m -> VinWord in
+            let rus = ns.substring(with: m.range(at: 1))
+            let strongs = ns.substring(with: m.range(at: 2)).split(separator: " ").map(String.init)
+            return (orig: ns.substring(with: m.range(at: 3)), gloss: rus == "·" ? "" : rus, strongs: strongs)
+        }
+        return words.isEmpty ? nil : words
     }
 
     /// Подстрочник Ветхого Завета по Септуагинте (издание Свита): греческие слова в порядке LXX, под каждым — значение
@@ -230,10 +241,28 @@ extension Align {
     /// статьи русского словаря Стронга. Чужие слова стиха (похожие или «по месту») словам с номером не подставляются
     @MainActor
     static func lxxWords(store: ModuleStore, raw: String, book: String, chapter: Int, verse: Int) -> [LxxWord] {
-        var words = tokenize(raw).filter { $0.isWord }.map {
-            LxxWord(text: $0.text, num: $0.strongs.first.map(strongNum), strongs: $0.strongs, gloss: "")
+        // где есть перевод Винокурова, слова — его (Ральфс), а не Свита; подбор по синодальному стиху ниже нужен
+        // и им — для подсветки того же слова в тексте чтения
+        let vin = vinVerse(store: store, book: book, chapter: chapter, verse: verse)
+        var words: [LxxWord]
+        if let vin {
+            words = vin.map { LxxWord(text: $0.orig, num: $0.strongs.first.map(strongNum), strongs: $0.strongs, gloss: "") }
+        } else {
+            words = tokenize(raw).filter { $0.isWord }.map {
+                LxxWord(text: $0.text, num: $0.strongs.first.map(strongNum), strongs: $0.strongs, gloss: "")
+            }
         }
-        guard words.contains(where: { $0.num != nil }) else { return words }
+        /// под словами — перевод Винокурова, а не значения по словарю
+        func withVin(_ list: [LxxWord]) -> [LxxWord] {
+            guard let vin, vin.count == list.count else { return list }
+            var out = list
+            for i in out.indices {
+                out[i].gloss = vin[i].gloss
+                out[i].fromVin = true
+            }
+            return out
+        }
+        guard words.contains(where: { $0.num != nil }) else { return withVin(words) }
         // слова синодального стиха — из первого установленного синодального текста, где этот стих есть
         var synText = ""
         for id in ["rst-plus", "rst", "rst-dc"] where store.module(id) != nil {
@@ -341,13 +370,6 @@ extension Align {
         for i in words.indices {
             if let si = matched[i], si < synKeys.count { words[i].synKey = synKeys[si] }
         }
-        // есть подстрочный перевод Винокурова — под словами его слова, а не значения по словарю
-        if let vin = vinGlosses(store: store, book: book, chapter: chapter, verse: verse, count: words.count) {
-            for i in words.indices {
-                words[i].gloss = vin[i]
-                words[i].fromVin = true
-            }
-        }
-        return words
+        return withVin(words)
     }
 }
