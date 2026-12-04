@@ -254,7 +254,13 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
   /// сверху — плашки языков, чтобы оставить один
   void _openText(AudioState a, Palette pal) {
     final book = a.ref!.book;
-    final all = [for (final m in ModuleStore.instance.bibles) if (m.features['helper'] != true && _hasBook(m.id, book)) m];
+    // как выбор перевода в читалке: основной (★) — первым, подстрочники — внизу; без звучащей книги — бледные, в конце
+    final primary = ref.read(settingsProvider).get<String>('primaryModule');
+    final list = ModuleStore.instance.bibles.where((m) => m.features['helper'] != true).toList();
+    final top = list.indexWhere((m) => m.id == primary);
+    if (top > 0) list.insert(0, list.removeAt(top));
+    final ordered = [...list.where((m) => m.features['interlinear'] != true), ...list.where((m) => m.features['interlinear'] == true)];
+    final all = [...ordered.where((m) => _hasBook(m.id, book)), ...ordered.where((m) => !_hasBook(m.id, book))];
     final langs = {for (final m in all) m.language}.toList()..sort((x, y) => langRank(x).compareTo(langRank(y)));
     final current = _textOf(a);
     String? lang;
@@ -269,6 +275,7 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
           final shown = [for (final l in langs) if (lang == null || l == lang) l];
+          final prim = ref.read(settingsProvider).get<String>('primaryModule'); // звёздочка нажата — сразу видно
           return SizedBox(
             height: MediaQuery.sizeOf(ctx).height * 0.7,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -290,11 +297,12 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
                     ),
                     for (final m in all.where((m) => m.language == l))
                       ListTile(
+                        enabled: _hasBook(m.id, book),
                         onTap: () {
                           Navigator.of(ctx).pop();
                           setState(() => _textPick = m.id);
                         },
-                        title: Text(m.name, style: TextStyle(fontWeight: FontWeight.w700, color: pal.text)),
+                        title: Text(m.name, style: TextStyle(fontWeight: FontWeight.w700, color: _hasBook(m.id, book) ? pal.text : pal.muted)),
                         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           if (m.features['interlinear'] == true || m.meta['online'] != null)
                             Container(
@@ -304,8 +312,17 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
                               child: Text(m.features['interlinear'] == true ? t('Подстрочник') : t('По сети'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pal.accent)),
                             ),
                           if (m.title != m.name) Text(m.title, style: TextStyle(fontSize: 13, color: pal.muted)),
+                          if (!_hasBook(m.id, book)) Text(t('Нет этой книги'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: pal.muted)),
                         ]),
-                        trailing: m.id == current ? Icon(Icons.check_rounded, color: pal.accent) : null,
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (m.id == current) Icon(Icons.check_rounded, color: pal.accent),
+                          // основной перевод — как в выборе перевода в читалке
+                          IconButton(
+                            tooltip: m.id == prim ? t('Основной перевод') : t('Сделать основным'),
+                            onPressed: m.id == prim ? null : () => set(() => ref.read(settingsProvider.notifier).set({'primaryModule': m.id})),
+                            icon: Icon(m.id == prim ? Icons.star_rounded : Icons.star_outline_rounded, color: m.id == prim ? pal.accent : pal.muted),
+                          ),
+                        ]),
                       ),
                   ],
                 ]),
@@ -724,8 +741,15 @@ class _VerseLine extends StatelessWidget {
         style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700, height: 1.3, color: pal.text),
       ),
     );
-    if (sigma > 0) child = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal), child: child);
-    final ms = Duration(milliseconds: manual ? 220 : 450);
+    // размытие меняется плавно вместе с движением строк (раньше у соседних стихов оно перескакивало)
+    child = TweenAnimationBuilder<double>(
+      tween: Tween(end: sigma),
+      duration: Duration(milliseconds: manual ? 220 : 600),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (_, s, c) => s > 0.05 ? ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: s, sigmaY: s, tileMode: TileMode.decal), child: c) : c!,
+    );
+    final ms = Duration(milliseconds: manual ? 220 : 600);
     return Semantics(
       button: true,
       selected: d == 0,

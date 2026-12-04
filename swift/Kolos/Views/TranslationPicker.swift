@@ -9,6 +9,9 @@ struct TranslationPicker: View {
     let current: String
     /// Переводы, открытые сейчас во всех окнах (параллельное чтение) — тоже голубые
     var active: Set<String> = []
+    /// Книга, которая должна быть в переводе (проигрыватель: текст к звучащей книге); у перевода её нет —
+    /// строка бледная, с подписью «Нет этой книги», и не выбирается. nil — подходят все
+    var book: String? = nil
     /// Выбрали перевод (окно закрывает вызывающий)
     let onPick: (String) -> Void
     /// Окно «О модуле» (зажать перевод → «О модуле»)
@@ -25,6 +28,11 @@ struct TranslationPicker: View {
 
     private func shown(_ m: InstalledModule) -> Bool { lang == "all" || m.language == lang }
 
+    private func missing(_ m: InstalledModule) -> Bool {
+        guard let book else { return false }
+        return !m.books.contains { $0.id == book }
+    }
+
     private var favs: [InstalledModule] {
         let all = bibles
         return panes.favorites.compactMap { id in all.first { $0.id == id } }.filter(shown)
@@ -36,6 +44,9 @@ struct TranslationPicker: View {
         let recent = ModuleRecency.all()
         let list = bibles.filter { !f.contains($0.id) && shown($0) }
         return list.enumerated().sorted { a, b in
+            // без нужной книги — в конце списка
+            let ma = missing(a.element), mb = missing(b.element)
+            if ma != mb { return mb }
             let x = recent[a.element.id] ?? 0, y = recent[b.element.id] ?? 0
             return x != y ? x > y : a.offset < b.offset
         }.map(\.element)
@@ -95,6 +106,7 @@ struct TranslationPicker: View {
         let isCurrent = m.id == current
         let isActive = isCurrent || active.contains(m.id)
         let fav = panes.isFavorite(m.id)
+        let off = missing(m)
         return HStack(spacing: 12) {
             Button {
                 onPick(m.id)
@@ -109,11 +121,18 @@ struct TranslationPicker: View {
                         .font(.subheadline)
                         .foregroundStyle(isActive ? Color.accentColor.opacity(0.8) : Color.secondary)
                         .lineLimit(2)
+                    if off {
+                        Text("Нет этой книги")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .opacity(off ? 0.45 : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(off)
             Button {
                 panes.toggleFavorite(m.id)
             } label: {

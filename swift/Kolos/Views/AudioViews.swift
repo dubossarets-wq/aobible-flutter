@@ -222,7 +222,12 @@ private struct VolumeRow: View {
 /// (дальние — сильнее). Сменился стих — он сначала светлеет на месте, потом строки уезжают вверх стопкой, одна за
 /// другой. Человек листает сам — размытие снимается со всех и стихи сами не уезжают, пока он не нажмёт на стих.
 /// Длинный стих набирается мельче — целиком помещается в окно
-private struct LyricsView: View {
+private struct LyricsView: View, Equatable {
+    /// Перерисовка проигрывателя (громкость, кнопки, таймер) не трогает слова: они зависят только от главы и стиха
+    static func == (a: LyricsView, b: LyricsView) -> Bool {
+        a.key == b.key && a.active == b.active && a.follow == b.follow && a.interlinear == b.interlinear && a.verses.count == b.verses.count
+    }
+
     let verses: [Verse]
     let active: Int
     /// глава и перевод: сменились — всё перемеряем и встаём на звучащий стих
@@ -233,9 +238,12 @@ private struct LyricsView: View {
     let follow: Int
     let onTap: (Int) -> Void
 
+    /// Память строк: размеры шрифта и текст без разметки считаются один раз на главу и размер окна
     private final class Box {
         var heights: [Int: CGFloat] = [:]
-        var fonts: [String: CGFloat] = [:]
+        var fonts: [Int: CGFloat] = [:]
+        var plain: [Int: String] = [:]
+        var fontKey = ""
         var offset: CGFloat = 0
     }
 
@@ -255,9 +263,23 @@ private struct LyricsView: View {
     private static let padV: CGFloat = 10
     private static let shrink: CGFloat = 0.9
     private static let fullSize: CGFloat = 31
+    /// Одно плавное движение без отскока на всё: подъём строк, рост звучащего стиха, размытие соседей
+    private static let glideAnim: Animation = .spring(duration: 0.7, bounce: 0)
+    private static let lagStep = 0.045
+    private static let lagMax = 0.32
 
     var body: some View {
         let ai = verses.firstIndex { $0.num == active } ?? 0
+        let fk = "\(key)|\(Int(size.width))|\(Int(size.height))"
+        if box.fontKey != fk {
+            box.fontKey = fk
+            box.fonts = [:]
+            box.plain = [:]
+        }
+        return list(ai)
+    }
+
+    private func list(_ ai: Int) -> some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: Self.spacing) {
                 ForEach(Array(verses.enumerated()), id: \.element.id) { i, v in
@@ -303,8 +325,8 @@ private struct LyricsView: View {
                              showGloss: true, showOrig: true, showStrong: false,
                              onTap: { _, _ in tapped(num) }, onDouble: { _ in }, onLong: { _ in }, selecting: true)
         } else {
-            let text = Markup.plain(v.text)
-            let f: CGFloat = fontSize("\(v.num)\u{2009}" + text)
+            let text = plain(v)
+            let f: CGFloat = fontSize(v.num, "\(v.num)\u{2009}" + text)
             // выражение разбито на части: целиком компилятор не успевает вывести типы
             let numSize: CGFloat = (f * 0.55).rounded()
             let numRise: CGFloat = (f * 0.39).rounded()
@@ -320,9 +342,11 @@ private struct LyricsView: View {
     private func line(_ v: Verse, i: Int, on: Bool, dist: Int) -> some View {
         let scale: CGFloat = on ? 1 : Self.shrink
         let fade: Double = on ? 1 : 0.38
-        let blur: CGFloat = browsing || on ? 0 : CGFloat(min(6, 2.4 + Double(max(0, dist - 1)) * 0.9))
-        let delay: Double = i > lagFrom ? min(0.36, Double(i - lagFrom) * 0.05) : 0
-        let lagAnim: Animation = .spring(response: 0.62, dampingFraction: 0.86).delay(delay)
+        // дальше 5-го соседа размытие одно и то же — у дальних строк при смене стиха ничего не меняется и не считается
+        let near: Int = min(dist, 6)
+        let blur: CGFloat = browsing || on ? 0 : CGFloat(min(6, 2.4 + Double(max(0, near - 1)) * 0.9))
+        let delay: Double = i > lagFrom ? min(Self.lagMax, Double(i - lagFrom) * Self.lagStep) : 0
+        let lagAnim: Animation = Self.glideAnim.delay(delay)
         let num = v.num
         let shaped = verseText(v)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -333,7 +357,8 @@ private struct LyricsView: View {
         let styled = shaped
             .opacity(fade)
             .blur(radius: blur)
-            .animation(.smooth(duration: 0.4), value: on)
+            // и размытие соседей меняется плавно вместе с движением (раньше у них оно перескакивало)
+            .animation(Self.glideAnim.delay(delay), value: near)
             .animation(.easeOut(duration: 0.25), value: browsing)
         return styled
             .offset(y: lag)
@@ -353,14 +378,21 @@ private struct LyricsView: View {
         }
     }
 
+    private func plain(_ v: Verse) -> String {
+        if let t = box.plain[v.num] { return t }
+        let t = Markup.plain(v.text)
+        box.plain[v.num] = t
+        return t
+    }
+
     /// Самый крупный размер (до 31), при котором стих целиком помещается под верхней строкой окна
-    private func fontSize(_ text: String) -> CGFloat {
+    private func fontSize(_ num: Int, _ text: String) -> CGFloat {
+        if let f = box.fonts[num] { return f }
         let w = size.width - 2 * Self.padH
         // снизу окно затухает (последние 16 %) — стих должен кончаться выше
         let avail = size.height * 0.84 - Self.topGap - 8
         guard w > 60, avail > 60 else { return Self.fullSize }
-        let k = "\(Int(w))|\(Int(avail))|\(text)"
-        if let f = box.fonts[k] { return f }
+        let k = num
         var f = Self.fullSize
         while f > 15 {
             let a = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: f, weight: .bold)])
@@ -375,11 +407,11 @@ private struct LyricsView: View {
 
     /// Подстрочник: самый крупный размер (до 26), при котором все столбики стиха помещаются под верхней строкой окна
     private func ilFontSize(_ v: Verse) -> CGFloat {
+        if let f = box.fonts[v.num] { return f }
         let w = size.width - 2 * Self.padH
         let avail = size.height * 0.84 - Self.topGap - 8
         guard w > 60, avail > 60 else { return 22 }
-        let k = "il|\(Int(w))|\(Int(avail))|\(v.num)|\(v.text)"
-        if let f = box.fonts[k] { return f }
+        let k = v.num
         var f: CGFloat = 26
         while f > 11 {
             let h = InterlinearVerse.height(v.text, num: v.num, size: f, width: w, family: "system", weight: 700)
@@ -429,92 +461,8 @@ private struct LyricsView: View {
             pos.scrollTo(y: y)
             lag = d
         }
-        DispatchQueue.main.async { lag = 0 }
-    }
-}
-
-/// Перевод текста в проигрывателе: все переводы, где есть звучащая книга (и подстрочники, и читаемые по сети),
-/// по языкам; сверху — плашки языков, чтобы оставить один
-private struct TextChoices: View {
-    @EnvironmentObject private var store: ModuleStore
-    let book: String?
-    let selected: String
-    let pick: (String) -> Void
-    /// nil — все языки
-    @State private var lang: String?
-    private static let ru = Locale(identifier: "ru")
-
-    private func langName(_ code: String) -> String {
-        let sys = Self.ru.localizedString(forLanguageCode: code)
-        let n = (sys != nil && sys != code) ? sys! : (store.catalogLangNames[code] ?? code)
-        return n.prefix(1).uppercased() + n.dropFirst()
-    }
-
-    private func chip(_ title: String, _ code: String?) -> some View {
-        let on = lang == code
-        return Button { withAnimation(.smooth(duration: 0.3)) { lang = code } } label: {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white.opacity(on ? 1 : 0.7))
-                .padding(.horizontal, 14)
-                .frame(height: 36)
-                .contentShape(Capsule())
-                .glassEffect(.regular.tint(on ? Color.white.opacity(0.22) : nil).interactive(), in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    var body: some View {
-        let all = store.bibles.filter { m in book.map { b in m.books.contains { $0.id == b } } ?? true }
-        var langs: [String] = []
-        for m in all where !langs.contains(m.language) { langs.append(m.language) }
-        let shown = langs.filter { lang == nil || $0 == lang }
-        return Group {
-            if langs.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            chip("Все", nil)
-                            ForEach(langs, id: \.self) { chip(langName($0), $0) }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                    }
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
-            ForEach(shown, id: \.self) { code in
-                Section(langName(code)) {
-                    ForEach(all.filter { $0.language == code }) { m in row(m) }
-                }
-            }
-        }
-    }
-
-    private func row(_ m: InstalledModule) -> some View {
-        Button { pick(m.id) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(m.name).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
-                    if m.interlinear || m.online {
-                        Text(m.interlinear ? "Подстрочник" : "По сети")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(.white.opacity(0.16), in: Capsule())
-                    }
-                    if !m.title.isEmpty, m.title != m.name {
-                        Text(m.title).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                    }
-                }
-                Spacer(minLength: 8)
-                if m.id == selected { Image(systemName: "checkmark").font(.body.weight(.semibold)) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        // строки трогаются со следующего кадра: кадр со сдвигом успевает показаться, и движение не перескакивает
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { lag = 0 }
     }
 }
 
@@ -539,6 +487,21 @@ struct AudioFullView: View {
     @State private var picker: PickerKind?
     /// глава перевода по сети пришла — слова перечитываются
     @State private var loaded = 0
+    /// Текст главы читается из базы один раз, а не при каждой перерисовке проигрывателя
+    @State private var memo = ChapterMemo()
+
+    private final class ChapterMemo {
+        var key = ""
+        var verses: [Verse] = []
+    }
+
+    private func chapterVerses(_ c: Place, _ key: String) -> [Verse] {
+        if memo.key != key {
+            memo.key = key
+            memo.verses = store.verses(module: textId, book: c.book, chapter: c.chapter)
+        }
+        return memo.verses
+    }
 
     private enum PickerKind: Identifiable {
         case text, audio
@@ -586,9 +549,10 @@ struct AudioFullView: View {
                     .contentShape(Rectangle())
                     .gesture(pullDown)
                     if lyrics {
-                        LyricsView(verses: store.verses(module: textId, book: c.book, chapter: c.chapter), active: c.verse,
-                                   key: "\(textId)|\(c.book)|\(c.chapter)|\(loaded)",
+                        let lk = "\(textId)|\(c.book)|\(c.chapter)|\(loaded)"
+                        LyricsView(verses: chapterVerses(c, lk), active: c.verse, key: lk,
                                    interlinear: store.module(textId)?.interlinear == true, follow: follow) { audio.seekVerse($0) }
+                            .equatable()
                             .padding(.horizontal, -28)
                             .padding(.top, 4)
                     } else {
@@ -721,13 +685,16 @@ struct AudioFullView: View {
     /// Лист выбора: название крупно, полное описание под ним (переносится, не обрезается), выбранный — с галочкой
     @ViewBuilder private func pickerSheet(_ kind: PickerKind) -> some View {
         NavigationStack {
-            List {
-                if kind == .text {
-                    TextChoices(book: audio.current?.book, selected: textId) { id in
-                        audio.textModule = id
-                        picker = nil
-                    }
-                } else {
+            Group {
+            if kind == .text {
+                // то же окно, что выбор перевода в читалке: язык, избранные со звёздочкой, остальные; переводы без
+                // звучащей книги видны, но бледные и не выбираются
+                TranslationPicker(current: textId, book: audio.current?.book) { id in
+                    audio.textModule = id
+                    picker = nil
+                }
+            } else {
+                List {
                     ForEach(packs, id: \.id) { p in
                         optionRow(p.title, p.reader ?? "", selected: p.id == audio.pack?.id) {
                             audio.switchPack(p)
@@ -735,6 +702,7 @@ struct AudioFullView: View {
                         }
                     }
                 }
+            }
             }
             .navigationTitle(kind == .text ? "Перевод текста" : "Озвучка")
             .navigationBarTitleDisplayMode(.inline)
@@ -835,36 +803,55 @@ struct AudioFullView: View {
             Button { showChapters = true } label: { roundIcon("list.bullet", active: showChapters) }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
-                .popover(isPresented: $showChapters) { chaptersGrid(c) }
+                // лист снизу, а не всплывающее окно: оно сливалось со стеклом кнопок ряда
+                .sheet(isPresented: $showChapters) { chaptersSheet(c) }
         }
     }
 
-    @ViewBuilder private func chaptersGrid(_ c: Place) -> some View {
+    /// Главы книги: круглые кнопки сеткой, звучащая глава — залита; нажали — озвучка переходит на неё
+    private func chaptersSheet(_ c: Place) -> some View {
         let nums = (audio.pack?.chapters.keys.compactMap { k -> Int? in
             k.hasPrefix(c.book + ".") ? Int(k.dropFirst(c.book.count + 1)) : nil
         } ?? []).sorted()
-        ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                ForEach(nums, id: \.self) { n in
-                    Button {
-                        showChapters = false
-                        audio.playChapter(n)
-                        follow += 1
-                    } label: {
-                        Text("\(n)")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Color.white.opacity(n == c.chapter ? 0.3 : 0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        return NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 54, maximum: 64), spacing: 12)], spacing: 12) {
+                    ForEach(nums, id: \.self) { n in
+                        chapterButton(n, on: n == c.chapter)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
-            .padding(12)
+            .navigationTitle(bookName(c))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Готово") { showChapters = false } }
+            }
         }
-        .frame(width: 280)
-        .frame(maxHeight: 360)
-        .presentationCompactAdaptation(.popover)
+        .preferredColorScheme(.dark)
+        .tint(.white)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func chapterButton(_ n: Int, on: Bool) -> some View {
+        Button {
+            showChapters = false
+            audio.playChapter(n)
+            follow += 1
+        } label: {
+            Text("\(n)")
+                .font(.system(size: 19, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(on ? Color.black : Color.white)
+                .frame(width: 54, height: 54)
+                .background(on ? Color.white : Color.clear, in: Circle())
+                .contentShape(Circle())
+                .glassEffect(.regular.interactive(), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Глава \(n)")
     }
 }
 
