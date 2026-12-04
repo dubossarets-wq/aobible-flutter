@@ -33,6 +33,9 @@ struct AppearanceView: View {
     @State private var photo: PhotosPickerItem?
     @State private var confirmReset = false
     @State private var bgError = false
+    /// высота текста образца: верх ровно по нему (не выше sampleMax — дальше текст тает)
+    @State private var sampleH: CGFloat = 0
+    private static let sampleMax: CGFloat = 330
 
     /// Выбранная тема, которой больше нет в списке (прежние «Мята», «Лаванда», «Закат»), считается светлой
     private var current: String {
@@ -310,7 +313,7 @@ struct AppearanceView: View {
 
     /// Образец собран из тех же частей, что текст читалки (ReaderStyle, VerseTextView, те же отступы), — выглядит один
     /// в один: шрифт, размер, интервалы, поля, номера, заголовок раздела, параллельные места, комментарии (меткой или
-    /// под стихом), сплошной текст, фон. Высота — по тексту, не больше 330; что не вошло — плавно уходит вниз
+    /// под стихом), сплошной текст, фон. Высота — ровно по тексту, не больше sampleMax; что не вошло — плавно уходит вниз
     private func sampleCard(_ pal: ThemePalette) -> some View {
         let names = sampleCommentNames()
         return VStack(alignment: .leading, spacing: fontSize * verseSpacing) {
@@ -334,13 +337,16 @@ struct AppearanceView: View {
         // поля — как в читалке
         .padding(.horizontal, textMargin)
         .padding(.vertical, ReaderStyle.textTop)
-        .frame(maxHeight: 330, alignment: .top)
+        // высота — ровно по тексту (frame(maxHeight:) растягивал верх до предела, и под стихами оставалась пустота)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sampleH = $0 }
+        .frame(height: sampleH > 0 ? min(sampleH, Self.sampleMax) : nil, alignment: .top)
         .clipped()
-        // последняя строка тает, как в «Книгах»
+        // не вошло — последняя строка тает, как в «Книгах»
         .mask {
             VStack(spacing: 0) {
                 Color.black
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 32)
+                LinearGradient(colors: [.black, .black.opacity(sampleH > Self.sampleMax ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 32)
             }
         }
         .allowsHitTesting(false)
