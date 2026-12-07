@@ -298,8 +298,7 @@ struct DictionarySheet: View {
         }
         let txt = (e["text"] as? String) ?? (e["definition"] as? String) ?? ""
         // места в тексте — ссылками, как в толкованиях: целиком и арабскими цифрами («Быт. XXXVIII, 6» → «Быт. 38:6»)
-        Text(CommentaryLinks.attributed(txt, book: req.book, chapter: req.chapter, see: true))
-            .lineSpacing(5)
+        SenseList(blocks: DictFormat.senses(txt)) { CommentaryLinks.attributed($0, book: req.book, chapter: req.chapter, see: true) }
             .foregroundStyle(pal.text)
             .tint(pal.accent)
             .environment(\.openURL, OpenURLAction { url in
@@ -376,7 +375,7 @@ struct StrongEntryView: View {
         VStack(alignment: .leading, spacing: 18) {
             headCard(exact: exact, morph: morph)
             if let d = str("definition") {
-                section("Значение") { linked(d, size: 17) }
+                section("Значение") { linkedSenses(d, size: 17, semicolons: true) }
             }
             if let d = str("derivation") {
                 section("Происхождение") { linked(d, size: 16) }
@@ -388,7 +387,7 @@ struct StrongEntryView: View {
                 section("В Синодальном переводе") { RenderingsView(rows: r) }
             }
             if let t = str("text") {
-                Text(t).lineSpacing(4).foregroundStyle(.primary).iosCard()
+                linkedSenses(t, size: 17).iosCard()
             }
             if let refs, !refs.isEmpty {
                 section(renderings != nil ? "Где встречается" : "Связанные стихи") {
@@ -420,6 +419,22 @@ struct StrongEntryView: View {
             c().iosCard()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Значения по пунктам, номера Стронга внутри нажимаются
+    private func linkedSenses(_ s: String, size: CGFloat, semicolons: Bool = false) -> some View {
+        SenseList(blocks: DictFormat.senses(s, semicolons: semicolons), size: size) { part in
+            var a = StrongLinks.attributed(part)
+            for run in a.runs where run.link != nil {
+                a[run.range].foregroundColor = pal.accent
+            }
+            return a
+        }
+        .foregroundStyle(.primary)
+        .environment(\.openURL, OpenURLAction { url in
+            if let k = StrongLinks.key(from: url) { onOpenStrong(k) }
+            return .handled
+        })
     }
 
     /// Текст с нажимаемыми номерами Стронга («от H24 (אָבִיב)»)
@@ -604,7 +619,7 @@ struct UnderlineTabs: View {
     var body: some View {
         if labels.count <= 4 {
             CapsuleSwitcher(
-                options: labels.enumerated().map { (value: $0.offset, title: $0.element.replacingOccurrences(of: DictName.ru, with: " RU")) },
+                options: labels.enumerated().map { (value: $0.offset, title: DictName.short($0.element).replacingOccurrences(of: DictName.ru, with: " RU")) },
                 selection: Binding(get: { index }, set: { i in onTap(i) })
             )
         } else {
@@ -663,10 +678,13 @@ struct PillTabs: View {
     }
 }
 
-/// Название словаря: пометка языка «(рус.)» в конце — плашкой «RU»
+/// Название словаря: пометка языка «(рус.)» в конце — плашкой «RU»; Дворецкий и Вейсман — коротко, как «Даль»
 struct DictName: View {
     let name: String
     static let ru = " (рус.)"
+    static func short(_ name: String) -> String {
+        ["Словарь Дворецкого": "Дворецкий", "Словарь Вейсмана": "Вейсман"][name] ?? name
+    }
 
     var body: some View {
         if name.hasSuffix(Self.ru) {
@@ -680,7 +698,7 @@ struct DictName: View {
                     .fixedSize()
             }
         } else {
-            Text(name).lineLimit(1)
+            Text(Self.short(name)).lineLimit(1)
         }
     }
 }
@@ -740,7 +758,8 @@ struct LexSection: View {
                 if let rich {
                     DvoretskyArticle(blocks: rich, limit: long && !open ? 3 : nil)
                 } else {
-                    Text(text).lineSpacing(4).lineLimit(long && !open ? 7 : nil).foregroundStyle(.primary)
+                    SenseList(blocks: DictFormat.senses(text), limit: long && !open ? 3 : nil) { AttributedString($0) }
+                        .foregroundStyle(.primary)
                 }
                 if long {
                     MoreLink(label: open ? "Свернуть" : "Развернуть") { open.toggle() }

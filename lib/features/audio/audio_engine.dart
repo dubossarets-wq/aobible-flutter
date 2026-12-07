@@ -255,11 +255,40 @@ class AudioEngine {
   /// «Слушать с этого места»: запись, которую слушали раньше (если подходит к переводу), иначе первая подходящая
   Future<void> listenFrom(ProviderContainer c, int pane, String moduleId, VerseRef ref) async {
     _c = c;
-    final src = await audioSourcesFor(moduleId, ref);
+    var src = await audioSourcesFor(moduleId, ref);
+    // записи к переводу нет: аудиокнига могла не подключиться сама — ставим из каталога по нажатию «Слушать»
+    if (src.recorded.isEmpty && await _connectAudio(pane, moduleId, ref)) {
+      if (!s.active) return; // пока ставили, полосу закрыли
+      src = await audioSourcesFor(moduleId, ref);
+    }
     final pref = _load<String?>('audioSource', null);
     final source = src.recorded.any((m) => m.id == pref) ? pref : src.recorded.firstOrNull?.id;
     if (source != null) return start(c, pane: pane, moduleId: moduleId, ref: ref, source: source);
     _showMessage(pane, moduleId, ref, t('Для этой главы нет аудиозаписи.'));
+  }
+
+  /// Ставит недостающие аудиокниги этого перевода; true — было что ставить
+  Future<bool> _connectAudio(int pane, String moduleId, VerseRef ref) async {
+    try {
+      final store = ModuleStore.instance;
+      final missing = [
+        for (final e in await store.catalog())
+          if (e.type == 'audio' && !e.unavailable && e.json['translation'] != null && fitsTranslation(e.json['translation'] as String?, moduleId) && store.get(e.id) == null) e,
+      ];
+      if (missing.isEmpty) return false;
+      _showMessage(pane, moduleId, ref, t('Подключаю аудиокнигу…'));
+      for (final e in missing) {
+        try {
+          await store.install(e);
+          forgetPack(e.id);
+        } catch (_) {
+          // не вышло — останется сообщение, что записи нет
+        }
+      }
+      return true;
+    } catch (_) {
+      return false; // нет сети
+    }
   }
 
   void _showMessage(int pane, String moduleId, VerseRef ref, String error) {

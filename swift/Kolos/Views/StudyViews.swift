@@ -73,6 +73,148 @@ enum DictFormat {
     }
 }
 
+/// Значение статьи: номер (если есть), уровень подпункта и текст; under — продолжение значения, вровень с его текстом
+struct SenseBlock {
+    var n: String?
+    var level: Int
+    var text: String
+    var under: Bool
+}
+
+extension DictFormat {
+    private static let markers: [(kind: Int, re: NSRegularExpression)] = [
+        "^([IVX]{1,5}\\.)\\s+", "^\\(?(\\d{1,2}[.)])\\s+", "^\\(?([a-zа-е]\\))\\s+", "^[→•-]\\s+",
+    ].enumerated().map { (kind: $0.offset, re: try! NSRegularExpression(pattern: $0.element)) }
+    private static let inline = try! NSRegularExpression(pattern: "(?:^|(?<=\\s))\\(?(\\d{1,2})\\)(?=\\s)")
+    private static let bar = try! NSRegularExpression(pattern: "\\s*(?:\\|\\||\u{2016})\\s*")
+
+    private static func trimmed(_ list: [String]) -> [String] {
+        list.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private static func split(_ s: String, at cuts: [(from: Int, to: Int)]) -> [String] {
+        let ns = s as NSString
+        var out: [String] = []
+        var last = 0
+        for c in cuts {
+            out.append(ns.substring(with: NSRange(location: last, length: c.from - last)))
+            last = c.to
+        }
+        out.append(ns.substring(from: last))
+        return trimmed(out)
+    }
+
+    /// «1) … 2) …» внутри абзаца — каждый пункт отдельно (только если номера идут по порядку с единицы)
+    private static func splitInline(_ s: String) -> [String] {
+        let ns = s as NSString
+        var cuts: [(from: Int, to: Int)] = []
+        var want = 1
+        for m in inline.matches(in: s, range: NSRange(location: 0, length: ns.length)) where Int(ns.substring(with: m.range(at: 1))) == want {
+            cuts.append((m.range.location, m.range.location))
+            want += 1
+        }
+        return cuts.count < 2 ? [s] : split(s, at: cuts)
+    }
+
+    /// Части через «;» вне скобок (значения у Стронга)
+    private static func splitSemicolons(_ s: String) -> [String] {
+        var out: [String] = []
+        var cur = ""
+        var depth = 0
+        let chars = Array(s)
+        for (i, c) in chars.enumerated() {
+            cur.append(c)
+            if c == "(" || c == "[" { depth += 1 }
+            else if (c == ")" || c == "]") && depth > 0 { depth -= 1 }
+            else if c == ";" && depth == 0 && i + 1 < chars.count && chars[i + 1] == " " {
+                out.append(cur)
+                cur = ""
+            }
+        }
+        out.append(cur)
+        return trimmed(out)
+    }
+
+    private static func marker(_ s: String) -> (kind: Int, n: String, text: String)? {
+        let ns = s as NSString
+        for m in markers {
+            guard let r = m.re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { continue }
+            let n = r.numberOfRanges > 1 ? ns.substring(with: r.range(at: 1)) : "•"
+            return (m.kind, n, ns.substring(from: r.range.length))
+        }
+        return nil
+    }
+
+    /// Разбор статьи на значения — чтобы все словари выглядели как Дворецкий (то же в вебе: core/senses.js)
+    static func senses(_ text: String, semicolons: Bool = false) -> [SenseBlock] {
+        var items: [(kind: Int?, n: String?, text: String)] = []
+        for para in text.components(separatedBy: "\n") {
+            let ns = para as NSString
+            let cuts = bar.matches(in: para, range: NSRange(location: 0, length: ns.length)).map { (from: $0.range.location, to: $0.range.location + $0.range.length) }
+            let barred = split(para, at: cuts)
+            for (bi, part) in barred.enumerated() {
+                for piece in splitInline(part) {
+                    if let m = marker(piece) { items.append((m.kind, m.n, m.text)) }
+                    else if barred.count > 1 { items.append((1, "\(bi + 1).", piece)) }
+                    else { items.append((nil, nil, piece)) }
+                }
+            }
+        }
+        if semicolons && items.count == 1 && items[0].kind == nil {
+            let parts = splitSemicolons(items[0].text)
+            if parts.count > 1 { return parts.enumerated().map { SenseBlock(n: "\($0.offset + 1).", level: 0, text: $0.element, under: false) } }
+        }
+        let present = Set(items.compactMap { $0.kind }).sorted()
+        var level = 0
+        var seen = false
+        return items.map { x in
+            if let k = x.kind {
+                level = present.firstIndex(of: k) ?? 0
+                seen = true
+                return SenseBlock(n: x.n, level: level, text: x.text, under: false)
+            }
+            return SenseBlock(n: nil, level: seen ? level : 0, text: x.text, under: seen)
+        }
+    }
+}
+
+/// Значения статьи в виде Дворецкого: номер колонкой, перенос строк — под текстом значения
+struct SenseList: View {
+    @Environment(\.readerPalette) private var pal
+    let blocks: [SenseBlock]
+    var size: CGFloat = 17
+    var limit: Int? = nil
+    /// Текст значения со ссылками
+    let content: (String) -> AttributedString
+
+    private var numberWidth: CGFloat {
+        let longest = blocks.compactMap { $0.n?.count }.max() ?? 0
+        return longest == 0 ? 0 : CGFloat(longest) * 9 + 3
+    }
+
+    var body: some View {
+        let width = numberWidth
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(blocks.prefix(limit ?? blocks.count).enumerated()), id: \.offset) { _, b in
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if width > 0 && (b.n != nil || b.under) {
+                        Text(b.n ?? "")
+                            .font(.system(size: size - 1, weight: .bold))
+                            .foregroundStyle(pal.accent)
+                            .frame(width: width, alignment: .leading)
+                    }
+                    Text(content(b.text))
+                        .font(.system(size: size))
+                        .lineSpacing(size * 0.25)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, CGFloat(b.level) * 14)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Белая карточка на сером фоне — как блоки значений в статье Стронга
 private struct DictCard: ViewModifier {
     func body(content: Content) -> some View {
@@ -112,11 +254,10 @@ struct EntryView: View {
                 Text(StrongLinks.attributed(d))
             }
             if let d = str("definition") {
-                ForEach(Array(DictFormat.thoughts(d).enumerated()), id: \.offset) { _, t in Text(StrongLinks.attributed(t)) }
+                SenseList(blocks: DictFormat.senses(d, semicolons: true)) { StrongLinks.attributed($0) }
             }
             if let t = str("text") {
-                // каждая мысль («||») — на своей строке
-                ForEach(Array(DictFormat.thoughts(t).enumerated()), id: \.offset) { _, x in Text(StrongLinks.attributed(x, refs: refs)) }
+                SenseList(blocks: DictFormat.senses(t)) { StrongLinks.attributed($0, refs: refs) }
             }
             if let k = str("kjv") {
                 Text("KJV: \(k)").foregroundStyle(.secondary)

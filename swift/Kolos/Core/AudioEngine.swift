@@ -282,13 +282,35 @@ final class AudioEngine: ObservableObject {
 
     // MARK: - Запуск
 
-    /// Слушать с этого места: запись, подходящая к переводу moduleId (иначе любая, где есть глава)
-    func listen(store: ModuleStore, moduleId: String, from place: Place) async {
-        self.store = store
+    /// Записи этой главы: подходящие к переводу и остальные
+    private func sources(_ store: ModuleStore, _ moduleId: String, _ place: Place) async -> ([AudioPack], [AudioPack]) {
         var fits: [AudioPack] = []
         var other: [AudioPack] = []
         for p in await allPacks(store) where p.has(place.book, place.chapter) {
             if audioFits(p.translation, moduleId) { fits.append(p) } else { other.append(p) }
+        }
+        return (fits, other)
+    }
+
+    /// Ставит недостающие аудиокниги этого перевода; true — что-то подключили
+    private func connectAudio(_ store: ModuleStore, _ moduleId: String) async -> Bool {
+        if store.catalog.isEmpty { await store.loadCatalog() }
+        let missing = store.catalog.filter { e in
+            guard e.type == "audio", (e.json["unavailable"] as? Bool) != true, store.module(e.id) == nil,
+                  let t = e.json["translation"] as? String else { return false }
+            return audioFits(t, moduleId)
+        }
+        for e in missing { await store.install(e) }
+        return !missing.isEmpty
+    }
+
+    /// Слушать с этого места: запись, подходящая к переводу moduleId (иначе любая, где есть глава)
+    func listen(store: ModuleStore, moduleId: String, from place: Place) async {
+        self.store = store
+        var (fits, other) = await sources(store, moduleId, place)
+        // записи к переводу нет: аудиокнига могла не подключиться сама — ставим из каталога по нажатию «Слушать»
+        if fits.isEmpty, await connectAudio(store, moduleId) {
+            (fits, other) = await sources(store, moduleId, place)
         }
         // «Озвучка следует за переводом» (по умолчанию): запись другого перевода не подставляем
         let follows = UserDefaults.standard.object(forKey: "audioFollowsTranslation") as? Bool ?? true

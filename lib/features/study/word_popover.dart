@@ -244,7 +244,8 @@ class _PopoverState extends ConsumerState<_Popover> {
       rows.add(place(x));
     }
     for (final (i, it) in items.indexed) {
-      final isNum = RegExp(r'^[HG]\d').hasMatch(it.key);
+      // Дворецкий и Вейсман — как Даль: само слово и имя словаря, без номера Стронга
+      final isNum = RegExp(r'^[HG]\d').hasMatch(it.key) && !lexiconIds.contains(it.module.id);
       rows.add(_item(pal, [
         if (isNum)
           // .wp-key.wp-num: плашка с номером Стронга

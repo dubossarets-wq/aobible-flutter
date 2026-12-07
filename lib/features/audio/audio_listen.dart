@@ -58,13 +58,13 @@ Future<void> autoInstallAudio(WidgetRef ref) async {
     }
     final translation = e.json['translation'] as String?;
     if (tried.contains(e.id) || !bibles.any((b) => fitsTranslation(translation, b))) continue;
-    tried.add(e.id);
-    await prefs.setStringList('autoAudioList', tried.toList());
+    // «уже пробовали» — только после установки: приложение закрыли на середине — поставим в следующий раз
     try {
       await store.install(e);
-    } catch (_) {
-      tried.remove(e.id); // не вышло — попробуем в следующий раз
+      tried.add(e.id);
       await prefs.setStringList('autoAudioList', tried.toList());
+    } catch (_) {
+      // не вышло — попробуем в следующий раз
     }
   }
 }

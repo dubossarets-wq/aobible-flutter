@@ -159,7 +159,8 @@ extension WordSheet {
 
     @ViewBuilder private func rowLabel(_ r: Row) -> some View {
         HStack(spacing: 10) {
-            if r.isStrong {
+            // Дворецкий и Вейсман — как Даль: само слово и имя словаря, без номера Стронга
+            if r.isStrong && !Lexicon.lexiconIds.contains(r.module.id) {
                 Text(r.found.key)
                     .font(.subheadline.weight(.bold).monospacedDigit())
                     .padding(.horizontal, 8).padding(.vertical, 2)

@@ -52,11 +52,10 @@ enum Starter {
             let translation = e.json["translation"] as? String
             guard store.module(e.id) == nil, !tried.contains(e.id), store.bibles.contains(where: { audioFits(translation, $0.id) }) else { continue }
             store.starterStatus = "Устанавливаю аудио…"
-            tried.insert(e.id)
-            ud.set(Array(tried), forKey: "autoAudioList")
+            // «уже пробовали» — только после установки: приложение закрыли на середине — поставим в следующий раз
             await store.install(e)
-            if store.module(e.id) == nil {
-                tried.remove(e.id)
+            if store.module(e.id) != nil {
+                tried.insert(e.id)
                 ud.set(Array(tried), forKey: "autoAudioList")
             }
         }

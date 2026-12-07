@@ -15,6 +15,7 @@ import '../hub.dart';
 import 'commentary_links.dart' show CommentaryText, CommentaryVerseSheet;
 import 'concordance_sheet.dart';
 import 'interlinear.dart';
+import 'dict_article.dart';
 import 'lexicon.dart';
 import 'morph.dart';
 import 'sheet.dart';
@@ -230,7 +231,7 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
     if (current != null) {
       if (top == null && results.length > 1) {
         children.add(TabsRow(
-          labels: [for (final r in results) r.module.name.replaceFirst(DictName.ru, ' RU')],
+          labels: [for (final r in results) DictName.short(r.module.name).replaceFirst(DictName.ru, ' RU')],
           index: results.indexWhere((r) => r.module.id == current.module.id),
           onTap: (i) => setState(() {
             _selected = results[i].module.id;
@@ -249,7 +250,8 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
       final f = current.found[_entryIdx.clamp(0, current.found.length - 1)];
       if (lexiconIds.contains(current.module.id)) {
         // толковый словарь (Дворецкий, Вейсман) — своя статья целиком
-        children.add(Text('${f.entry['text'] ?? ''}', style: const TextStyle(height: 1.55)));
+        final rich = f.entry['rich'] as List?;
+        children.add(rich != null ? RichArticle(rich) : SenseList('${f.entry['text'] ?? ''}', builder: (x) => Text(x, style: const TextStyle(height: 1.55))));
         children.add(SourceNote('${current.module.name} · ${current.module.meta['license'] ?? ''}'));
       } else if (StudyData.dictKind(current.module) == 'strongs') {
         children.add(StrongEntry(
@@ -307,7 +309,8 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
       if (f.match == 'root') WarnBox(icon: false, child: Text(t('Найдено по корню «{word}».', {'word': req.text}))),
       if (e['original'] != null) Text(e['original'].toString(), style: const TextStyle(fontSize: 36.8, height: 1.25)),
       // места в тексте — ссылками, как в толкованиях: целиком и арабскими цифрами («Быт. XXXVIII, 6» → «Быт. 38:6»)
-      CommentaryText(text: (e['text'] ?? e['definition'] ?? '').toString(), pane: req.pane, at: req.ref, book: req.ref.book, chapter: req.ref.chapter, onSee: _openWord, style: const TextStyle(height: 1.55)),
+      SenseList((e['text'] ?? e['definition'] ?? '').toString(),
+          builder: (x) => CommentaryText(text: x, pane: req.pane, at: req.ref, book: req.ref.book, chapter: req.ref.chapter, onSee: _openWord, style: const TextStyle(height: 1.55))),
       if (refs.isNotEmpty)
         ChipWrap([
           for (final r in refs)
@@ -472,12 +475,12 @@ class StrongEntry extends ConsumerWidget {
             ),
         ]),
       ),
-      if (entry['definition'] != null) ...[gap, section(t('Значение'), _strongLinks('${entry['definition']}', const TextStyle(height: 1.55, fontSize: 17)))],
+      if (entry['definition'] != null) ...[gap, section(t('Значение'), SenseList('${entry['definition']}', semicolons: true, builder: (x) => _strongLinks(x, const TextStyle(height: 1.55, fontSize: 17))))],
       if (entry['derivation'] != null) ...[gap, section(t('Происхождение'), _strongLinks('${entry['derivation']}', bodyStyle))],
       // толковый словарь (Дворецкий) — разделом в статье Стронга; в симфонии не повторяем
-      for (final (m, e) in lex) ...[gap, LexSection(name: m.name, text: '${e['text']}')],
+      for (final (m, e) in lex) ...[gap, LexSection(name: m.name, text: '${e['text']}', rich: e['rich'] as List?)],
       if (renderings != null && renderings.isNotEmpty) ...[gap, section(t('В Синодальном переводе'), Renderings(renderings))],
-      if (entry['text'] != null) ...[gap, Text('${entry['text']}', style: bodyStyle)],
+      if (entry['text'] != null) ...[gap, SenseList('${entry['text']}', builder: (x) => _strongLinks(x, bodyStyle))],
       if (refs != null && refs.isNotEmpty) ...[
         gap,
         section(
@@ -503,17 +506,18 @@ class StrongEntry extends ConsumerWidget {
   }
 }
 
-/// Название словаря: пометка языка «(рус.)» в конце — плашкой «RU»
+/// Название словаря: пометка языка «(рус.)» в конце — плашкой «RU»; Дворецкий и Вейсман — коротко, как «Даль»
 class DictName extends StatelessWidget {
   const DictName(this.name, {super.key, required this.style});
   static const ru = ' (рус.)';
+  static String short(String name) => const {'Словарь Дворецкого': 'Дворецкий', 'Словарь Вейсмана': 'Вейсман'}[name] ?? name;
   final String name;
   final TextStyle style;
 
   @override
   Widget build(BuildContext context) {
     final isRu = name.endsWith(ru);
-    final text = Text(isRu ? name.substring(0, name.length - ru.length) : name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    final text = Text(isRu ? name.substring(0, name.length - ru.length) : short(name), maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     if (!isRu) return text;
     final color = style.color ?? DefaultTextStyle.of(context).style.color ?? Colors.grey;
     return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -568,9 +572,10 @@ class _MoreLink extends ConsumerWidget {
 
 /// Статья толкового словаря (Дворецкий) — длинная, с цитатами: сначала несколько строк, по нажатию — целиком
 class LexSection extends StatefulWidget {
-  const LexSection({super.key, required this.name, required this.text});
+  const LexSection({super.key, required this.name, required this.text, this.rich});
   final String name;
   final String text;
+  final List? rich;
   @override
   State<LexSection> createState() => _LexSectionState();
 }
@@ -579,10 +584,12 @@ class _LexSectionState extends State<LexSection> {
   bool _open = false;
   @override
   Widget build(BuildContext context) {
-    final long = widget.text.length > 420;
+    final rich = widget.rich;
+    final long = rich != null ? rich.where((b) => (b as Map)['k'] == 's').length > 3 : widget.text.length > 420;
+    final limit = long && !_open ? 3 : null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SecTitle(widget.name),
-      Text(widget.text, maxLines: long && !_open ? 7 : null, overflow: long && !_open ? TextOverflow.ellipsis : null, style: const TextStyle(height: 1.55)),
+      rich != null ? RichArticle(rich, limit: limit) : SenseList(widget.text, limit: limit, builder: (x) => Text(x, style: const TextStyle(height: 1.55))),
       if (long) _MoreLink(_open ? t('Свернуть') : t('Развернуть'), () => setState(() => _open = !_open)),
     ]);
   }
