@@ -36,7 +36,7 @@ struct LookupResult {
 enum Lexicon {
     static let symphonyId = "rst-symphony"
     /// Толковые словари к Стронгу — не отдельной вкладкой, а разделом внутри статьи Стронга
-    static let lexiconIds = ["dvoretsky-gr"]
+    static let lexiconIds = ["dvoretsky-gr", "veisman-gr"]
 
     private static let endings = [
         "ениями", "ениях", "остями", "ствами", "иями", "ями", "ами", "ого", "его", "ому", "ему", "ыми", "ими", "ешь", "ете",

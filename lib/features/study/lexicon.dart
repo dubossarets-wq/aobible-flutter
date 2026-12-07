@@ -219,7 +219,7 @@ List<ModResult> mergeSymphony(List<ModResult> results) {
 bool _ruStrongs(InstalledModule m) => (StudyData.dictKind(m) != 'strongs' || m.language == 'ru') && !lexiconIds.contains(m.id);
 
 /// Толковые словари к Стронгу (Дворецкий) — не отдельной вкладкой, а разделом внутри статьи Стронга (starter.dart lexicons)
-const lexiconIds = ['dvoretsky-gr'];
+const lexiconIds = ['dvoretsky-gr', 'veisman-gr'];
 
 /// Статьи толковых словарей к номеру: [(модуль, статья)]
 List<(InstalledModule, Map<String, dynamic>)> lexiconEntries(String num) => [

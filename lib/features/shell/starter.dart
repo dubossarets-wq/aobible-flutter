@@ -19,7 +19,7 @@ const originals = ['oshb', 'byz-rp2018'];
 const study = ['bible-maps', 'lopukhin', 'noncanon-ru', 'lxx-lemmas', 'vin-interlinear', 'rst-interlinear', 'lxx-swete', 'vulg-interlinear'];
 /// Толковые словари к Стронгу (Дворецкий, modules.js LEXICONS): ставятся сами и молча, показываются внутри статьи
 /// Стронга; пока модуля нет в каталоге — доустановка пробует снова при следующем запуске
-const lexicons = ['dvoretsky-gr'];
+const lexicons = ['dvoretsky-gr', 'veisman-gr'];
 
 // Словарь на языке интерфейса: русский — для русского, украинского и белорусского; на других языках в каталоге
 // только английские словари
