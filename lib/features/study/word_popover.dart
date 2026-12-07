@@ -64,7 +64,7 @@ Future<void> _showPopover(BuildContext context, WidgetRef ref, WordTap tap, Look
     pageBuilder: (dctx, a, s) => _Popover(
       anchor: anchor,
       bottomInset: bottomInset,
-      res: res,
+      res: withLexicons(res),
       before: [for (final x in hubItems) if (x.order < 100) x],
       after: [for (final x in hubItems) if (x.order >= 100) x],
       onChoose: (m, key) {
@@ -256,7 +256,7 @@ class _PopoverState extends ConsumerState<_Popover> {
         else
           Text(it.label.isEmpty ? it.key : it.label, style: tabular.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(width: 10),
-        Expanded(child: Text(it.module.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: base.copyWith(color: pal.text))),
+        Expanded(child: DictName(it.module.name, style: base.copyWith(color: pal.text))),
         const SizedBox(width: 10),
         go,
       ], () => widget.onChoose(it.module, it.key), key: i == 0 ? tourKey('word-pop-item') : null)); // цель инструкции

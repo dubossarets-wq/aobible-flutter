@@ -103,8 +103,9 @@ struct DictionarySheet: View {
     // MARK: - Данные
 
     private func load() {
-        let r = Lexicon.lookupWord(store: store, text: req.text, strongs: req.strongs, morph: req.morph, book: req.book)
+        var r = Lexicon.lookupWord(store: store, text: req.text, strongs: req.strongs, morph: req.morph, book: req.book)
         if let pre = req.preselect {
+            r = Lexicon.withLexicons(store: store, r) // вкладки — те же словари, что в списке у слова
             selected = pre.moduleId
             if let found = r.results.first(where: { $0.module.id == pre.moduleId })?.found,
                let i = found.firstIndex(where: { $0.key == pre.key }) { entryIdx = i }
@@ -240,7 +241,17 @@ struct DictionarySheet: View {
                          index: min(entryIdx, current.found.count - 1)) { entryIdx = $0 }
             }
             let f = current.found[min(entryIdx, current.found.count - 1)]
-            if current.module.dictionaryKind == "strongs" {
+            if Lexicon.lexiconIds.contains(current.module.id) {
+                Group {
+                    if let rich = f.entry["rich"] as? [[String: Any]] {
+                        DvoretskyArticle(blocks: rich)
+                    } else {
+                        Text((f.entry["text"] as? String) ?? "").lineSpacing(4).foregroundStyle(pal.text)
+                    }
+                }
+                .iosCard()
+                .id("\(current.module.id)|\(f.key)")
+            } else if current.module.dictionaryKind == "strongs" {
                 StrongEntryView(num: f.key, entry: f.entry, module: current.module, mapping: mapping, orig: orig,
                                 onOpenStrong: openStrong, onOpenRef: showRef, onOpenAll: { path.append(f.key) })
                     .id("\(current.module.id)|\(f.key)")
@@ -593,7 +604,7 @@ struct UnderlineTabs: View {
     var body: some View {
         if labels.count <= 4 {
             CapsuleSwitcher(
-                options: labels.enumerated().map { (value: $0.offset, title: $0.element) },
+                options: labels.enumerated().map { (value: $0.offset, title: $0.element.replacingOccurrences(of: DictName.ru, with: " RU")) },
                 selection: Binding(get: { index }, set: { i in onTap(i) })
             )
         } else {
@@ -638,7 +649,7 @@ struct PillTabs: View {
             HStack(spacing: 8) {
                 ForEach(Array(labels.enumerated()), id: \.offset) { i, l in
                     Button { onTap(i) } label: {
-                        Text(l).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                        DictName(name: l).font(.system(size: 15, weight: .medium))
                             .foregroundStyle(i == index ? pal.accent : pal.text)
                             .padding(.horizontal, 12)
                             .frame(height: 32)
@@ -649,6 +660,28 @@ struct PillTabs: View {
             }
         }
         .bleedingRow()
+    }
+}
+
+/// Название словаря: пометка языка «(рус.)» в конце — плашкой «RU»
+struct DictName: View {
+    let name: String
+    static let ru = " (рус.)"
+
+    var body: some View {
+        if name.hasSuffix(Self.ru) {
+            HStack(spacing: 6) {
+                Text(String(name.dropLast(Self.ru.count))).lineLimit(1)
+                Text(verbatim: "RU")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .fixedSize()
+            }
+        } else {
+            Text(name).lineLimit(1)
+        }
     }
 }
 
@@ -667,7 +700,7 @@ struct DictRow: View {
             HStack(spacing: 12) {
                 Image(systemName: "book.closed").font(.system(size: 18)).foregroundStyle(pal.accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(r.module.name).font(.system(size: 16, weight: .bold)).foregroundStyle(pal.text)
+                    DictName(name: r.module.name).font(.system(size: 16, weight: .bold)).foregroundStyle(pal.text)
                     Text(desc).font(.system(size: 14.1)).foregroundStyle(pal.muted).lineLimit(1)
                 }
                 Spacer(minLength: 12)

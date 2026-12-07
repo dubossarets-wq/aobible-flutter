@@ -117,8 +117,9 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
   @override
   void initState() {
     super.initState();
-    _res = lookupWord(text: req.text, strongs: req.strongs, morph: req.morph, book: req.ref.book, chapter: req.ref.chapter, verse: req.ref.verse);
+    final found0 = lookupWord(text: req.text, strongs: req.strongs, morph: req.morph, book: req.ref.book, chapter: req.ref.chapter, verse: req.ref.verse);
     final pre = req.preselect;
+    _res = pre != null ? withLexicons(found0) : found0; // вкладки — те же словари, что в списке у слова
     _selected = pre?.moduleId;
     if (pre != null) {
       final found = _res.results.where((x) => x.module.id == pre.moduleId).firstOrNull?.found;
@@ -229,7 +230,7 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
     if (current != null) {
       if (top == null && results.length > 1) {
         children.add(TabsRow(
-          labels: [for (final r in results) r.module.name],
+          labels: [for (final r in results) r.module.name.replaceFirst(DictName.ru, ' RU')],
           index: results.indexWhere((r) => r.module.id == current.module.id),
           onTap: (i) => setState(() {
             _selected = results[i].module.id;
@@ -246,7 +247,11 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
         ));
       }
       final f = current.found[_entryIdx.clamp(0, current.found.length - 1)];
-      if (StudyData.dictKind(current.module) == 'strongs') {
+      if (lexiconIds.contains(current.module.id)) {
+        // толковый словарь (Дворецкий, Вейсман) — своя статья целиком
+        children.add(Text('${f.entry['text'] ?? ''}', style: const TextStyle(height: 1.55)));
+        children.add(SourceNote('${current.module.name} · ${current.module.meta['license'] ?? ''}'));
+      } else if (StudyData.dictKind(current.module) == 'strongs') {
         children.add(StrongEntry(
           key: ValueKey('${current.module.id}|${f.key}'),
           num: f.key,
@@ -352,7 +357,7 @@ class _DictRow extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(r.module.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                DictName(r.module.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(desc, maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(color: pal.muted, fontSize: 14.1)),
               ]),
             ),
@@ -494,6 +499,31 @@ class StrongEntry extends ConsumerWidget {
         if (sym != null && renderings != null) '${ModuleStore.instance.get(symphonyId)?.name ?? 'Симфония RST+'} · ${ModuleStore.instance.get(symphonyId)?.meta['license'] ?? ''}',
         for (final (m, _) in lex) '${m.name}: ${m.meta['author'] ?? ''}${(m.meta['license'] ?? '') != '' ? ' · ${m.meta['license']}' : ''}',
       ].join('\n')),
+    ]);
+  }
+}
+
+/// Название словаря: пометка языка «(рус.)» в конце — плашкой «RU»
+class DictName extends StatelessWidget {
+  const DictName(this.name, {super.key, required this.style});
+  static const ru = ' (рус.)';
+  final String name;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRu = name.endsWith(ru);
+    final text = Text(isRu ? name.substring(0, name.length - ru.length) : name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    if (!isRu) return text;
+    final color = style.color ?? DefaultTextStyle.of(context).style.color ?? Colors.grey;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: text),
+      const SizedBox(width: 6),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(5)),
+        child: Text('RU', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color.withValues(alpha: 0.65))),
+      ),
     ]);
   }
 }

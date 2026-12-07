@@ -221,6 +221,28 @@ bool _ruStrongs(InstalledModule m) => (StudyData.dictKind(m) != 'strongs' || m.l
 /// Толковые словари к Стронгу (Дворецкий) — не отдельной вкладкой, а разделом внутри статьи Стронга (starter.dart lexicons)
 const lexiconIds = ['dvoretsky-gr', 'veisman-gr'];
 
+/// Список словарей у слова: толковые (Дворецкий, Вейсман) — отдельными строками и вкладками сразу после Стронга,
+/// по тем же номерам; где статьи к номеру нет (еврейские слова), словарь не показывается
+LookupResult withLexicons(LookupResult r) {
+  final keys = <String>{
+    for (final x in r.results)
+      if (StudyData.dictKind(x.module) == 'strongs') for (final f in x.found) f.key,
+  };
+  final lex = <ModResult>[];
+  for (final id in lexiconIds) {
+    final m = ModuleStore.instance.get(id);
+    if (m == null || !ModuleStore.instance.isEnabled(id)) continue;
+    final found = [
+      for (final k in keys)
+        if (StudyData.dictGet(id, k) case final e?) Found(k, e, 'exact'),
+    ];
+    if (found.isNotEmpty) lex.add(ModResult(m, found));
+  }
+  final list = [...r.results];
+  list.insertAll(list.lastIndexWhere((x) => StudyData.dictKind(x.module) == 'strongs') + 1, lex);
+  return LookupResult(r.word, r.mapping, list, r.dictionaryCount);
+}
+
 /// Статьи толковых словарей к номеру: [(модуль, статья)]
 List<(InstalledModule, Map<String, dynamic>)> lexiconEntries(String num) => [
       for (final id in lexiconIds)

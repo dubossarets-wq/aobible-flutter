@@ -86,18 +86,7 @@ struct WordSheet: View {
                     NavigationLink {
                         EntryDetail(module: r.module, found: r.found).onAppear { detent = .large }
                     } label: {
-                        HStack(spacing: 10) {
-                            if r.isStrong {
-                                Text(r.found.key)
-                                    .font(.subheadline.weight(.bold).monospacedDigit())
-                                    .padding(.horizontal, 8).padding(.vertical, 2)
-                                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
-                                    .foregroundStyle(.tint)
-                            } else {
-                                Text(r.found.label.isEmpty ? r.found.key : r.found.label).fontWeight(.semibold)
-                            }
-                            Text(r.module.name).foregroundStyle(.primary).lineLimit(1)
-                        }
+                        rowLabel(r)
                     }
                     }
                 }
@@ -135,8 +124,9 @@ struct WordSheet: View {
             guard res == nil else { return }
             let r = Lexicon.lookupWord(store: store, text: req.text, strongs: req.strongs, morph: req.morph, book: req.book)
             places = store.placesFor(word: req.text, book: req.book, chapter: req.chapter, verse: req.verse)
-            res = r
-            let all = r.results.reduce(0) { $0 + $1.found.count }
+            let shown = Lexicon.withLexicons(store: store, r)
+            res = shown
+            let all = shown.results.reduce(0) { $0 + $1.found.count }
             let n = all + places.count + (r.mapping.mode == "approx" ? 1 : 0)
             detent = .height(CGFloat(min(max(n, 1), 7)) * 56 + 72)
             // словарь по слову один (и мест на карте нет) — сразу его статья; несколько словарей — выбор
@@ -178,7 +168,7 @@ extension WordSheet {
             } else {
                 Text(r.found.label.isEmpty ? r.found.key : r.found.label).fontWeight(.semibold)
             }
-            Text(r.module.name).foregroundStyle(.primary).lineLimit(1)
+            DictName(name: r.module.name).foregroundStyle(.primary)
         }
     }
 }
@@ -211,7 +201,16 @@ struct EntryDetail: View {
     var body: some View {
         List {
             Section {
-                EntryView(entry: found.entry, onLink: { linked = $0 }, refs: module.dictionaryKind != "strongs", onRef: { openRef($0) })
+                // толковый словарь (Дворецкий, Вейсман), выбранный в списке у слова, — своя статья целиком
+                if Lexicon.lexiconIds.contains(module.id) {
+                    if let rich = found.entry["rich"] as? [[String: Any]] {
+                        DvoretskyArticle(blocks: rich)
+                    } else {
+                        Text((found.entry["text"] as? String) ?? "")
+                    }
+                } else {
+                    EntryView(entry: found.entry, onLink: { linked = $0 }, refs: module.dictionaryKind != "strongs", onRef: { openRef($0) })
+                }
             }
             if module.dictionaryKind != "strongs" {
                 ForEach(store.otherEntries(key: found.key, excluding: module.id)) { o in
@@ -227,7 +226,7 @@ struct EntryDetail: View {
                     Text(renderings.map { "\($0.0) ×\($0.1)" }.joined(separator: ", "))
                 }
             }
-            if module.dictionaryKind == "strongs" {
+            if module.dictionaryKind == "strongs" && !Lexicon.lexiconIds.contains(module.id) {
                 ForEach(Lexicon.lexiconIds, id: \.self) { id in
                     if let m = store.module(id), let e = store.dictEntry(module: m, key: found.key), let t = e["text"] as? String, !t.isEmpty {
                         Section {

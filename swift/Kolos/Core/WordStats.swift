@@ -33,6 +33,22 @@ extension Lexicon {
         return mergeSymphony(store, results)
     }
 
+    /// Список словарей у слова: толковые (Дворецкий, Вейсман) — отдельными строками и вкладками сразу после Стронга,
+    /// по тем же номерам; где статьи к номеру нет (еврейские слова), словарь не показывается
+    @MainActor
+    static func withLexicons(store: ModuleStore, _ r: LookupResult) -> LookupResult {
+        var seen = Set<String>()
+        let keys = r.results.filter { $0.module.dictionaryKind == "strongs" }.flatMap { $0.found.map { $0.key } }.filter { seen.insert($0).inserted }
+        let lex: [ModResult] = lexiconIds.compactMap { id in
+            guard let m = store.module(id) else { return nil }
+            let found = keys.compactMap { k in store.dictEntry(module: m, key: k).map { Found(key: k, entry: $0, match: "exact") } }
+            return found.isEmpty ? nil : ModResult(module: m, found: found)
+        }
+        var list = r.results
+        list.insert(contentsOf: lex, at: list.lastIndex { $0.module.dictionaryKind == "strongs" }.map { $0 + 1 } ?? 0)
+        return LookupResult(word: r.word, mapping: r.mapping, results: list, dictionaryCount: r.dictionaryCount)
+    }
+
     /// Толковые словари к номеру (Дворецкий) — разделом в статье Стронга
     @MainActor
     static func lexiconEntries(store: ModuleStore, num: String) -> [(InstalledModule, String)] {
