@@ -830,7 +830,8 @@ struct InterlinearSheet: View {
                 ProgressView()
                 Text("Загрузка…").foregroundStyle(.secondary)
             }
-        } else if let raw = store.verseRaw(module: source.module, book: book, chapter: at.c, verse: at.v) {
+        } else if let raw = store.verseRaw(module: source.module, book: book, chapter: at.c, verse: at.v),
+                  hasWords(source, raw, at: at) {
             // еврейский подстрочник — справа налево: первое слово стиха у правого края
             FlowLayout(spacing: 10, rtl: source == .syn && Books.info(book)?.t != "NT") {
                 if source == .vulg {
@@ -846,6 +847,16 @@ struct InterlinearSheet: View {
             }
         } else {
             Text("В этом подстрочнике нет такого стиха.").foregroundStyle(.secondary)
+        }
+    }
+
+    /// Есть ли в стихе подстрочника хоть одно слово: стих, которого в оригинале нет (Исх 32:9 в Септуагинте), хранится
+    /// пустой строкой — тогда пишем «нет такого стиха», а не показываем пустую сетку
+    private func hasWords(_ source: Source, _ raw: String, at: VerseAt) -> Bool {
+        switch source {
+        case .vulg: return !vulgWords(raw).isEmpty
+        case .lxx: return !lxxList(raw, at: at).isEmpty
+        default: return !Markup.plain(raw).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 
