@@ -55,6 +55,7 @@ struct ModulesList: View {
     private var groups: [LangGroup] { cache.groups }
 
     private func langName(_ code: String) -> String {
+        if code == "grc" || code == "el" { return DictLang.name(code) }
         if let n = Self.nameMemo[code] { return n }
         // редкие языки переводов helloao системе незнакомы — тогда английское название из каталога
         let sys = Self.ruLocale.localizedString(forLanguageCode: code)

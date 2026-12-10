@@ -1152,6 +1152,9 @@ enum DictLang {
     private static let ru = Locale(identifier: "ru")
 
     static func name(_ code: String) -> String {
+        // греческий Писания — просто «Греческий», современный — «Новогреческий»
+        if code == "grc" { return "Греческий" }
+        if code == "el" { return "Новогреческий" }
         let n = ru.localizedString(forLanguageCode: code) ?? code
         return n.prefix(1).uppercased() + n.dropFirst()
     }

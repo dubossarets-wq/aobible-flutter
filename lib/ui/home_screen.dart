@@ -19,7 +19,7 @@ import '../core/panes.dart';
 import '../core/settings.dart';
 import '../features/hub.dart';
 import '../features/shell/intl_data.dart' show langDisplayNames;
-import '../features/shell/library_sheet.dart' show ModBusy, ModPill, fmtSize, langChips;
+import '../features/shell/library_sheet.dart' show ModBusy, ModPill, langChips;
 import '../features/shell/sheet.dart' show loadCatalog;
 import 'glass.dart';
 import 'ios_style.dart';
@@ -133,7 +133,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             if (Hub.audioBar != null) Hub.audioBar!(context, ref),
             // сами вкладки лежат поверх навигатора (TabBarOverlay); здесь — место под них, чтобы не закрывать чтение
             // (на любой ширине: на широком экране меню — та же капсула по центру)
-            _FocusHide(down: true, child: SizedBox(height: tabBarHeight(context))),
+            _FocusHide(down: true, child: SizedBox(height: math.max(0.0, tabBarHeight(context) - MediaQuery.paddingOf(context).bottom))),
+            // отступ под системные кнопки (Android) и полоску «домой» не уезжает вместе с вкладками: иначе в режиме
+            // чтения «Слушать» и проигрыватель ложились прямо на кнопки телефона
+            SizedBox(height: MediaQuery.paddingOf(context).bottom),
           ]),
         ),
       ),
@@ -418,6 +421,31 @@ final _kinds = <_Kind>[
   ('il', 'Подстрочник', (_, f) => f['interlinear'] == true),
 ];
 
+// Название в списке переводов: без «номера Стронга» (есть плашка), без «— основной» (есть звёздочка) и без годов
+final _strongWords = RegExp(r"\s*\(\s*с номерами Стронга\s*\)|\s+с номерами Стронга|,\s*(?:with\s+)?Strong['’]s numbers", caseSensitive: false);
+final _mainWord = RegExp(r'\s*[—–-]\s*основной(?![а-яё])', caseSensitive: false);
+final _years = RegExp(r'(?:\s*,)?\s*(?<![0-9])(?:1[0-9]{3}|20[0-9]{2})(?![0-9])(?:\s*[–—\-/]\s*[0-9]{2,4})?(?:\s*гг?\.)?');
+String _plainTitle(String title, bool strongs) {
+  final s = strongs ? title.replaceAll(_strongWords, '') : title;
+  return s.replaceAll(_mainWord, '').replaceAll(_years, '').replaceAll(RegExp(r'\(\s*[,;]?\s*'), '(').replaceAll(RegExp(r'\s*\(\)'), '').trim();
+}
+
+/// Название перевода с плашками рядом: STRONG, язык, какие в нём Заветы
+Widget _nameTags(Palette pal, String name, Color color, {required bool strongs, required String language, required Set<String> scope}) {
+  Widget tag(String s) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(color: pal.accent.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(4)),
+        child: Text(s, style: TextStyle(fontSize: 9.5, height: 1.4, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: pal.accent)),
+      );
+  return Wrap(spacing: 5, runSpacing: 3, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    Text(name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
+    if (strongs) tag('STRONG'),
+    tag(language.toUpperCase()),
+    if (scope.contains('ot')) tag(t('ВЗ')),
+    if (scope.contains('nt')) tag(t('НЗ')),
+  ]);
+}
+
 class _ModulePickerState extends ConsumerState<_ModulePicker> {
   String? _lang; // выбранный язык в выборке сверху; null — все
   String? _kind; // что в переводе; null — всё
@@ -490,11 +518,20 @@ class _ModulePickerState extends ConsumerState<_ModulePicker> {
         final pool = byLang.length + moreByLang.length;
         final kinds = [
           for (final k in _kinds)
-            if (byLang.where((m) => fitsM(k, m)).length + moreByLang.where((c) => fitsC(k, c)).length case final n when n > 0 && n < pool) k,
+            // выбранное остаётся в ряду, даже если после смены языка под него подходит всё
+            if (byLang.where((m) => fitsM(k, m)).length + moreByLang.where((c) => fitsC(k, c)).length case final n when n > 0 && (n < pool || k.$1 == _kind)) k,
         ];
         final kind = kinds.where((k) => k.$1 == _kind).firstOrNull;
         final list = kind == null ? byLang : byLang.where((m) => fitsM(kind, m)).toList();
         final moreList = kind == null ? moreByLang : moreByLang.where((c) => fitsC(kind, c)).toList();
+        // фильтры связаны: в ряду языков — только те, где есть подходящее под «что в переводе»
+        final fitLangs = kind == null
+            ? null
+            : <String>{
+                for (final m in ordered) if (kind.$3(_scopeOf(m), m.features)) m.language,
+                for (final c in more) if (fitsC(kind, c)) c.language,
+              };
+        final codes = fitLangs == null ? langs : [for (final l in langs) if (fitLangs.contains(l) || l == lang) l];
         String langName(String code) {
           final n = langDisplayNames[currentLang]?[code] ?? langNameFor(code, currentLang) ?? code;
           return n.isEmpty ? code : '${n[0].toUpperCase()}${n.substring(1)}';
@@ -525,7 +562,7 @@ class _ModulePickerState extends ConsumerState<_ModulePicker> {
                 child: SizedBox(
                   height: 34,
                   child: FadeRow(gap: 6, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
-                    ...langChips(context, pal, codes: langs, value: lang, allValue: null, allLabel: t('Все'), name: langName, max: math.max(8, mine.length + 4), onChanged: (v) => setState(() => _lang = v)),
+                    ...langChips(context, pal, codes: codes, value: lang, allValue: null, allLabel: t('Все'), name: langName, max: math.max(8, mine.length + 4), onChanged: (v) => setState(() => _lang = v)),
                   ]),
                 ),
               ),
@@ -547,9 +584,9 @@ class _ModulePickerState extends ConsumerState<_ModulePicker> {
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(m.name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: m.id == current ? pal.accent : pal.text)),
+                          _nameTags(pal, m.name, m.id == current ? pal.accent : pal.text, strongs: m.features['strongs'] == true, language: langName(m.language), scope: scopes[m.id]!),
                           const SizedBox(height: 2),
-                          Text('${m.title}${m.features['strongs'] == true ? ' · ${t('номера Стронга')}' : ''}', style: TextStyle(fontSize: 12.75, color: pal.muted)),
+                          Text(_plainTitle(m.title, m.features['strongs'] == true), style: TextStyle(fontSize: 12.75, color: pal.muted)),
                         ]),
                       ),
                       const SizedBox(width: 4),
@@ -593,17 +630,11 @@ class _ModulePickerState extends ConsumerState<_ModulePicker> {
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(c.name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: pal.text)),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              if (c.title != c.name) c.title,
-                              if (c.features['strongs'] == true) t('номера Стронга'),
-                              if (lang == null && langs.length > 1) langName(c.language),
-                              if (c.size > 0) fmtSize(c.size),
-                            ].join(' · '),
-                            style: TextStyle(fontSize: 12.75, color: pal.muted),
-                          ),
+                          _nameTags(pal, c.name, pal.text, strongs: c.features['strongs'] == true, language: langName(c.language), scope: c.scope),
+                          if (c.title != c.name) ...[
+                            const SizedBox(height: 2),
+                            Text(_plainTitle(c.title, c.features['strongs'] == true), style: TextStyle(fontSize: 12.75, color: pal.muted)),
+                          ],
                         ]),
                       ),
                       const SizedBox(width: 8),
@@ -612,7 +643,7 @@ class _ModulePickerState extends ConsumerState<_ModulePicker> {
                       else if (c.json['online'] != null)
                         ModPill(pal: pal, label: t('Добавить'), tip: t('Добавить {name}', {'name': c.name}), onTap: () => _install(c))
                       else
-                        ModPill(pal: pal, label: t('Скачать'), tip: c.size > 0 ? '${t('Скачать')} · ${fmtSize(c.size)}' : null, onTap: () => _install(c)),
+                        ModPill(pal: pal, label: t('Скачать'), onTap: () => _install(c)),
                     ]),
                   ),
               ],

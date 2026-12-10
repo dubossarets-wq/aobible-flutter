@@ -220,9 +220,11 @@ class _CompareSheetState extends ConsumerState<CompareSheet> {
     final pal = ref.watch(settingsProvider.select((s) => s.palette));
     final others = _ordered.where((b) => b.id != widget.moduleId).toList();
     final current = _ordered.where((b) => b.id == widget.moduleId).firstOrNull;
-    final langCodes = {for (final b in _ordered) b.language}.toList()..sort((a, b) => _langRank(a).compareTo(_langRank(b)));
-    final shown = _ordered.where((b) => b.id == widget.moduleId || _lang == 'all' || b.language == _lang).toList();
     final texts = _texts;
+    // переводы, где этого места нет, не показываем (открытый — всегда)
+    final present = texts == null ? _ordered : _ordered.where((b) => b.id == widget.moduleId || (texts[b.id] ?? '').isNotEmpty).toList();
+    final langCodes = {for (final b in present) b.language}.toList()..sort((a, b) => _langRank(a).compareTo(_langRank(b)));
+    final shown = present.where((b) => b.id == widget.moduleId || _lang == 'all' || b.language == _lang).toList();
     final pane = widget.pane ?? paneOf(ref.read(panesProvider), widget.moduleId);
     final font = readerTextStyle(ref.watch(settingsProvider), size: 16.32, weight: 400).copyWith(height: 1.5); // .cmp-text: --font-text
     final children = <Widget>[];

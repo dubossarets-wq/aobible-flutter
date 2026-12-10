@@ -81,6 +81,7 @@ struct ModuleAboutView: View {
     }
 
     private var languageName: String {
+        if info.language == "grc", Locale.current.language.languageCode?.identifier == "ru" { return "Греческий" }
         let n = Locale.current.localizedString(forLanguageCode: info.language) ?? info.language
         return n.prefix(1).uppercased() + n.dropFirst()
     }

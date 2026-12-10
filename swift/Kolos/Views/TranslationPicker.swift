@@ -112,12 +112,14 @@ struct TranslationPicker: View {
                 onPick(m.id)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+                    // название и плашки: STRONG, язык, какие в переводе Заветы; не помещаются — переносятся
+                    FlowLayout(spacing: 5) {
                         Text(m.name)
                             .font(.body.weight(isActive ? .semibold : .regular))
                             .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+                        ForEach(tags(m), id: \.self) { tag($0) }
                     }
-                    Text(m.title)
+                    Text(plainTitle(m))
                         .font(.subheadline)
                         .foregroundStyle(isActive ? Color.accentColor.opacity(0.8) : Color.secondary)
                         .lineLimit(2)
@@ -163,6 +165,44 @@ struct TranslationPicker: View {
                 Button("Удалить", role: .destructive) { remove(m) }
             }
         }
+    }
+
+    private func tags(_ m: InstalledModule) -> [String] {
+        var out: [String] = []
+        if m.strongs { out.append("STRONG") }
+        out.append(DictLang.name(m.language).uppercased())
+        let scope = m.scope
+        if scope.contains("ot") { out.append(String(localized: "ВЗ")) }
+        if scope.contains("nt") { out.append(String(localized: "НЗ")) }
+        return out
+    }
+
+    private func tag(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold))
+            .kerning(0.5)
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Color.accentColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 4))
+            .frame(height: 22) // по высоте строки названия
+    }
+
+    /// Название без «номера Стронга» (есть плашка), без «— основной» (есть звёздочка) и без годов изданий
+    private func plainTitle(_ m: InstalledModule) -> String {
+        var s = m.title
+        var patterns: [(String, String)] = []
+        if m.strongs { patterns.append((#"\s*\(\s*с номерами Стронга\s*\)|\s+с номерами Стронга|,\s*(?:with\s+)?Strong['’]s numbers"#, "")) }
+        patterns += [
+            (#"\s*[—–-]\s*основной(?![а-яё])"#, ""),
+            (#"(?:\s*,)?\s*(?<![0-9])(?:1[0-9]{3}|20[0-9]{2})(?![0-9])(?:\s*[–—\-/]\s*[0-9]{2,4})?(?:\s*гг?\.)?"#, ""),
+            (#"\(\s*[,;]?\s*"#, "("),
+            (#"\s*\(\)"#, ""),
+        ]
+        for (pattern, with) in patterns {
+            s = s.replacingOccurrences(of: pattern, with: with, options: [.regularExpression, .caseInsensitive])
+        }
+        return s.trimmingCharacters(in: .whitespaces)
     }
 
     /// Удаление сразу, без окна подтверждения (перевод можно снова скачать в библиотеке)
