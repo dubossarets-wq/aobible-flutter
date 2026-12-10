@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/cupertino.dart' show CupertinoColors, CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph, RenderObject;
@@ -26,9 +27,18 @@ import '../plans/loc.dart';
 import '../plans/ui_kit.dart';
 import '../plans/verse_text.dart';
 import 'screen_on.dart';
+import 'rich_edit.dart';
 import 'sermon_pdf.dart';
 import 'sermon_store.dart';
 import '../../core/rtl.dart';
+
+/// Блок, в котором сейчас поле (правка текста или оформление стиха): его не поднять долгим нажатием —
+/// оно в это время выделяет слова
+final sermonEditing = ValueNotifier<String?>(null);
+
+void _endEditing(String blockId) {
+  if (sermonEditing.value == blockId) sermonEditing.value = null;
+}
 
 /// Свой текст с **жирным** и *курсивом*
 List<InlineSpan> fmtSpans(String text) => [
@@ -643,9 +653,10 @@ class _EditorState extends ConsumerState<_Editor> {
         itemBuilder: (_, i) {
           final b = blocks[i];
           final id = '${b['id']}';
-          return ReorderableDelayedDragStartListener(
+          return ValueListenableBuilder<String?>(
             key: ValueKey(id),
-            index: i,
+            valueListenable: sermonEditing,
+            builder: (_, editing, child) => ReorderableDelayedDragStartListener(index: i, enabled: editing != id, child: child!),
             child: Column(key: _keys.putIfAbsent(id, GlobalKey.new), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               // .sermon-block.just-added: рамка-«вспышка» цвета акцента, гаснет за 1,4 с
               Stack(clipBehavior: Clip.none, children: [
@@ -1068,6 +1079,7 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
   bool _altOpen = false; // раскрыт выбор переводов
   bool _picking = false; // режим «Часть стиха»: слова полного текста нажимаются
   int? _from, _to;
+  int? _fmtLine; // строка стиха, которую сейчас оформляют
   String _full = '';
   List<Word> _words = const [];
   final _textKey = GlobalKey();
@@ -1089,6 +1101,7 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
     _words = wordsOf([Token(full)]);
     setState(() {
       _picking = true;
+      _fmtLine = null;
       _from = _to = null;
     });
   }
@@ -1153,6 +1166,15 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
     if (text.isEmpty) return;
     ref.read(sermonsProvider.notifier).setPart(widget.sermonId, '${block['id']}', text, true);
     setState(() => _picking = false);
+  }
+
+  /// Новое оформление строки стиха (поле marks, как в iPhone-версии); текст стиха не меняется
+  void _setMark(int k, String marked) {
+    final lines = verseTexts(block) ?? ['${block['text']}'];
+    final marks = verseMarked(block, lines);
+    if (k >= marks.length || plainFmt(marked) != lines[k] || marks[k] == marked) return;
+    marks[k] = marked;
+    ref.read(sermonsProvider.notifier).updateBlock(widget.sermonId, '${block['id']}', {'marks': listEquals(marks, lines) ? null : marks});
   }
 
   @override
@@ -1228,22 +1250,40 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
             open: !_picking,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (final (k, l) in lines.indexed)
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onGo(l.v),
-                      child: Padding(
-                        padding: EdgeInsets.only(top: group && k > 0 ? 6 : 1, bottom: 1),
-                        child: Text.rich(TextSpan(children: [
-                          if (group) WidgetSpan(alignment: PlaceholderAlignment.top, child: Padding(padding: const EdgeInsets.only(right: 5), child: Text('${l.v}', style: TextStyle(fontSize: 10.8, color: pal.accent, fontWeight: FontWeight.w700)))),
-                          ...fmtSpans(marked[k]),
-                        ]), style: verseStyle),
+                if (_fmtLine == k)
+                  Padding(
+                    padding: EdgeInsets.only(top: group && k > 0 ? 6 : 1, bottom: 1),
+                    child: _VerseFormat(
+                      key: ValueKey('fmt-${block['id']}-${l.v}'),
+                      pal: pal,
+                      blockId: '${block['id']}',
+                      number: group ? l.v : null,
+                      marked: marked[k],
+                      style: verseStyle,
+                      onChanged: (m) => _setMark(k, m),
+                      onDone: () {
+                        if (mounted && _fmtLine == k) setState(() => _fmtLine = null);
+                      },
+                    ),
+                  )
+                else
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      // нажатие на стих — оформление (перейти к месту — по ссылке сверху)
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _fmtLine = k),
+                        child: Padding(
+                          padding: EdgeInsets.only(top: group && k > 0 ? 6 : 1, bottom: 1),
+                          child: Text.rich(TextSpan(children: [
+                            if (group) WidgetSpan(alignment: PlaceholderAlignment.top, child: Padding(padding: const EdgeInsets.only(right: 5), child: Text('${l.v}', style: TextStyle(fontSize: 10.8, color: pal.accent, fontWeight: FontWeight.w700)))),
+                            ...fmtSpans(marked[k]),
+                          ]), style: verseStyle),
+                        ),
                       ),
                     ),
-                  ),
-                  if (group) Padding(padding: EdgeInsets.only(top: k > 0 ? 4 : 0), child: ConfirmIcon(icon: LucideIcons.x, size: 15, confirmText: t('Убрать'), tooltip: t('Убрать стих'), onConfirm: () => onDropVerse(l.v))),
-                ]),
+                    if (group) Padding(padding: EdgeInsets.only(top: k > 0 ? 4 : 0), child: ConfirmIcon(icon: LucideIcons.x, size: 15, confirmText: t('Убрать'), tooltip: t('Убрать стих'), onConfirm: () => onDropVerse(l.v))),
+                  ]),
               // подключённые переводы — под основным текстом (стиха в переводе нет — прочерк); новый плавно
               // раскрывается и проявляется, убранный — плавно сворачивается (AnimatedSize)
               AnimatedSize(
@@ -1488,70 +1528,67 @@ class _TextBlock extends ConsumerStatefulWidget {
 
 class _TextBlockState extends ConsumerState<_TextBlock> {
   bool _edit = false;
-  late final _ctl = TextEditingController(text: '${widget.block['text']}');
+  late String _stored = '${widget.block['text']}'; // что сейчас записано в проповеди (с метками)
+  late final _ctl = RichController(_stored);
   final _focus = FocusNode();
+  String get _id => '${widget.block['id']}';
 
   @override
   void initState() {
     super.initState();
+    _ctl.addListener(_save);
     _focus.addListener(() {
-      if (!_focus.hasFocus && mounted) {
+      if (_focus.hasFocus) {
+        sermonEditing.value = _id;
+      } else if (mounted) {
+        _endEditing(_id);
         setState(() => _edit = false);
         widget.onDone();
         // пустой свой текст исчезает сам, когда из него ушли
-        if (_ctl.text.trim().isEmpty) ref.read(sermonsProvider.notifier).removeBlock(widget.sermonId, '${widget.block['id']}');
+        if (_ctl.text.trim().isEmpty) ref.read(sermonsProvider.notifier).removeBlock(widget.sermonId, _id);
       }
     });
   }
 
   @override
   void dispose() {
+    final id = _id;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _endEditing(id));
     _ctl.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  // «Жирный» / «Курсив»: обернуть выделенное (или поставить пару отметок под курсор); поле остаётся в фокусе
-  void _wrap(String mark) {
-    final v = _ctl.value;
-    final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
-    final text = v.text.replaceRange(sel.start, sel.end, '$mark${v.text.substring(sel.start, sel.end)}$mark');
-    _ctl.value = TextEditingValue(text: text, selection: TextSelection(baseOffset: sel.start + mark.length, extentOffset: sel.end + mark.length));
-    ref.read(sermonsProvider.notifier).updateBlock(widget.sermonId, '${widget.block['id']}', {'text': text});
+  // набор и кнопки оформления — сразу в проповедь
+  void _save() {
+    final m = _ctl.marked;
+    if (m == _stored) return;
+    _stored = m;
+    ref.read(sermonsProvider.notifier).updateBlock(widget.sermonId, _id, {'text': m});
+  }
+
+  void _toggle(int bit) {
+    _ctl.toggle(bit);
     _focus.requestFocus();
   }
 
-  // Список: строки выделения получают «• » или номера; если уже все такие — метки снимаются
   void _list(bool bullet) {
-    final v = _ctl.value;
-    final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
-    final t = v.text;
-    final start = sel.start <= 0 ? 0 : t.lastIndexOf('\n', sel.start - 1) + 1;
-    var end = t.indexOf('\n', sel.end);
-    if (end < 0) end = t.length;
-    final re = RegExp(r'^(• |\d{1,3}\. )');
-    final lines = t.substring(start, end).split('\n');
-    bool kindOf(String l) => bullet ? l.startsWith('• ') : RegExp(r'^\d{1,3}\. ').hasMatch(l);
-    final all = lines.every(kindOf);
-    final out = [
-      for (final (i, l) in lines.indexed) '${all ? '' : bullet ? '• ' : '${i + 1}. '}${l.replaceFirst(re, '')}',
-    ].join('\n');
-    final text = t.replaceRange(start, end, out);
-    _ctl.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: start + out.length));
-    ref.read(sermonsProvider.notifier).updateBlock(widget.sermonId, '${widget.block['id']}', {'text': text});
+    _ctl.toggleList(bullet);
     _focus.requestFocus();
   }
 
-  Widget _fmtBtn(IconData icon, String tip, VoidCallback onTap) => Tooltip(
+  Widget _fmtBtn(IconData icon, String tip, VoidCallback onTap, bool on) => Tooltip(
         message: tip,
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Container(
-            width: 30,
-            height: 26,
+            width: 44,
+            height: 36,
             margin: const EdgeInsets.only(right: 4),
-            decoration: BoxDecoration(color: widget.pal.text.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(8)),
-            child: AIcon(ico(icon), size: 15, color: widget.pal.text),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: on ? widget.pal.accent.withValues(alpha: 0.18) : widget.pal.text.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(10)),
+            child: AIcon(ico(icon), size: 18, color: on ? widget.pal.accent : widget.pal.text),
           ),
         ),
       );
@@ -1560,49 +1597,56 @@ class _TextBlockState extends ConsumerState<_TextBlock> {
   Widget build(BuildContext context) {
     final pal = widget.pal;
     final text = '${widget.block['text']}';
-    if (_ctl.text != text) _ctl.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length)); // «Отменить»/«Повторить»
+    if (text != _stored) {
+      // «Отменить»/«Повторить»
+      _stored = text;
+      _ctl.load(text);
+    }
     final editing = _edit || widget.fresh || text.trim().isEmpty;
     final z = sermonZoom.value; // размер текста проповеди («− 100% +» в шапке)
     final style = widget.note
         ? TextStyle(fontSize: 14.7 * z, height: 1.45, fontStyle: FontStyle.italic, color: pal.text.withValues(alpha: 0.75))
         : TextStyle(fontSize: 16 * z, height: 1.5, color: pal.text);
     if (editing) {
-      // кнопки оформления — в одной «области» с полем: нажатие по ним не снимает фокус
+      // кнопки оформления — в одной «области» с полем: нажатие по ним не снимает фокус и выделение
       return TextFieldTapRegion(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                _fmtBtn(LucideIcons.bold, t('Жирный'), () => _wrap('**')),
-                _fmtBtn(LucideIcons.italic, t('Курсив'), () => _wrap('*')),
-                _fmtBtn(LucideIcons.underline, t('Подчёркнутый'), () => _wrap('__')),
-                _fmtBtn(LucideIcons.highlighter, t('Выделить цветом'), () => _wrap('==')),
-                _fmtBtn(LucideIcons.list, t('Маркированный список'), () => _list(true)),
-                _fmtBtn(LucideIcons.listOrdered, t('Нумерованный список'), () => _list(false)),
-              ]),
+          TextField(
+            controller: _ctl,
+            focusNode: _focus,
+            autofocus: widget.fresh || _edit,
+            minLines: 1,
+            maxLines: null,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: [_ListEnter()],
+            scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 90), // панель под полем — над клавиатурой
+            style: style,
+            decoration: InputDecoration(
+              hintText: widget.note ? t('Подсказка себе: пауза, вопрос залу…') : t('Мысль, пояснение, пример…'),
+              hintStyle: TextStyle(color: pal.muted),
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: const EdgeInsets.only(top: 2),
             ),
           ),
-          TextField(
-        controller: _ctl,
-        focusNode: _focus,
-        autofocus: widget.fresh || _edit,
-        minLines: 1,
-        maxLines: null,
-        keyboardType: TextInputType.multiline,
-        textCapitalization: TextCapitalization.sentences,
-        inputFormatters: [_ListEnter()],
-        onChanged: (v) => ref.read(sermonsProvider.notifier).updateBlock(widget.sermonId, '${widget.block['id']}', {'text': v}),
-        style: style,
-        decoration: InputDecoration(
-          hintText: widget.note ? t('Подсказка себе: пауза, вопрос залу…') : t('Мысль, пояснение, пример…'),
-          hintStyle: TextStyle(color: pal.muted),
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: const EdgeInsets.only(top: 2),
-        ),
-      ),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ListenableBuilder(
+                listenable: _ctl,
+                builder: (_, _) => Row(children: [
+                  _fmtBtn(LucideIcons.bold, t('Жирный'), () => _toggle(kBold), _ctl.isOn(kBold)),
+                  _fmtBtn(LucideIcons.italic, t('Курсив'), () => _toggle(kItalic), _ctl.isOn(kItalic)),
+                  _fmtBtn(LucideIcons.underline, t('Подчёркнутый'), () => _toggle(kUnderline), _ctl.isOn(kUnderline)),
+                  _fmtBtn(LucideIcons.highlighter, t('Выделить цветом'), () => _toggle(kMark), _ctl.isOn(kMark)),
+                  _fmtBtn(LucideIcons.list, t('Маркированный список'), () => _list(true), false),
+                  _fmtBtn(LucideIcons.listOrdered, t('Нумерованный список'), () => _list(false), false),
+                ]),
+              ),
+            ),
+          ),
         ]),
       );
     }
@@ -1617,6 +1661,145 @@ class _TextBlockState extends ConsumerState<_TextBlock> {
         },
         child: Padding(padding: const EdgeInsets.only(top: 2), child: Text.rich(TextSpan(children: fmtSpans(text)), style: style)),
       ),
+    );
+  }
+}
+
+/// Оформление стиха: текст не правится и клавиатуры нет — слова выделяются, под ними панель
+class _VerseFormat extends StatefulWidget {
+  const _VerseFormat({super.key, required this.pal, required this.blockId, required this.number, required this.marked, required this.style, required this.onChanged, required this.onDone});
+  final Palette pal;
+  final String blockId, marked;
+  final int? number; // номер стиха в блоке из нескольких
+  final TextStyle style;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onDone;
+  @override
+  State<_VerseFormat> createState() => _VerseFormatState();
+}
+
+class _VerseFormatState extends State<_VerseFormat> {
+  late String _stored = widget.marked;
+  late final _ctl = RichController(widget.marked);
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _ctl.selection = const TextSelection.collapsed(offset: 0);
+    _ctl.addListener(() {
+      final m = _ctl.marked;
+      if (m == _stored) return;
+      _stored = m;
+      widget.onChanged(m);
+    });
+    _focus.addListener(() {
+      if (_focus.hasFocus) {
+        sermonEditing.value = widget.blockId;
+      } else if (mounted) {
+        _finish();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(_VerseFormat old) {
+    super.didUpdateWidget(old);
+    if (widget.marked != _stored) {
+      // «Отменить»/«Повторить»
+      _stored = widget.marked;
+      _ctl.load(widget.marked);
+    }
+  }
+
+  @override
+  void dispose() {
+    final id = widget.blockId;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _endEditing(id));
+    _ctl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _finish() {
+    _endEditing(widget.blockId);
+    widget.onDone();
+  }
+
+  Widget _btn(IconData icon, String label, VoidCallback? onTap, {bool on = false}) {
+    final pal = widget.pal;
+    final color = on ? pal.accent : pal.text.withValues(alpha: onTap == null ? 0.35 : 1);
+    return Expanded(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            height: 50,
+            decoration: BoxDecoration(color: on ? pal.accent.withValues(alpha: 0.16) : null, borderRadius: BorderRadius.circular(999)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              AIcon(ico(icon), size: 20, color: color),
+              const SizedBox(height: 2),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: color))),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = widget.pal;
+    return TextFieldTapRegion(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (widget.number != null) Padding(padding: const EdgeInsets.only(right: 5, top: 2), child: Text('${widget.number}', style: TextStyle(fontSize: 10.8, color: pal.accent, fontWeight: FontWeight.w700))),
+          Expanded(
+            child: TextField(
+              controller: _ctl,
+              focusNode: _focus,
+              autofocus: true,
+              readOnly: true,
+              showCursor: false,
+              maxLines: null,
+              style: widget.style,
+              textDirection: textDirOf(_ctl.text),
+              decoration: const InputDecoration(border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero),
+            ),
+          ),
+        ]),
+        ListenableBuilder(
+          listenable: _ctl,
+          builder: (_, _) {
+            final selected = _ctl.selection.isValid && !_ctl.selection.isCollapsed;
+            VoidCallback? toggle(int bit) => selected ? () => _ctl.toggle(bit) : null;
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (!selected)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(t('Зажмите слово и выделите, что оформить.'), style: TextStyle(fontSize: 13.5, height: 1.4, fontStyle: FontStyle.italic, color: pal.muted)),
+                ),
+              Container(
+                margin: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                decoration: BoxDecoration(color: pal.panel, borderRadius: BorderRadius.circular(999), border: Border.all(color: pal.line)),
+                child: Row(children: [
+                  _btn(LucideIcons.bold, t('Жирный'), toggle(kBold), on: selected && _ctl.isOn(kBold)),
+                  _btn(LucideIcons.italic, t('Курсив'), toggle(kItalic), on: selected && _ctl.isOn(kItalic)),
+                  _btn(LucideIcons.underline, t('Подчеркнуть'), toggle(kUnderline), on: selected && _ctl.isOn(kUnderline)),
+                  _btn(LucideIcons.highlighter, t('Маркер'), toggle(kMark), on: selected && _ctl.isOn(kMark)),
+                  _btn(LucideIcons.check, t('Готово'), _finish),
+                ]),
+              ),
+            ]);
+          },
+        ),
+      ]),
     );
   }
 }
@@ -1773,6 +1956,7 @@ class _PulpitState extends ConsumerState<Pulpit> {
     final lh = readerTextStyle(ref.read(settingsProvider), size: _size, weight: 400).copyWith(height: 1.55, color: pal.text); // .pulpit-body: --font-text
     if (isVerse(b)) {
       final tx = verseTexts(b) ?? ['${b['text']}'];
+      final marked = verseMarked(b, tx);
       // .pulpit-verse: отступы 1.1em сверху и снизу; cite — название места акцентом, .78em
       return [
         Padding(
@@ -1780,16 +1964,16 @@ class _PulpitState extends ConsumerState<Pulpit> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(padding: EdgeInsets.only(bottom: _size * 0.15), child: Text(blockRefFull(b), style: TextStyle(fontSize: _size * 0.78, fontWeight: FontWeight.w700, height: 1.55, color: pal.accent))),
             if (tx.length > 1)
-              for (final (i, x) in tx.indexed)
+              for (var i = 0; i < tx.length; i++)
                 Padding(
                   padding: EdgeInsets.only(bottom: i < tx.length - 1 ? _size * 0.35 : 0),
                   child: Text.rich(TextSpan(children: [
                     WidgetSpan(alignment: PlaceholderAlignment.top, child: Padding(padding: EdgeInsets.only(right: _size * 0.25), child: Opacity(opacity: 0.7, child: Text('${(b['verse'] as int) + i}', style: TextStyle(fontSize: _size * 0.55, fontWeight: FontWeight.w700, color: pal.text))))),
-                    TextSpan(text: x),
+                    ...fmtSpans(marked[i]),
                   ]), style: lh),
                 )
             else
-              Text(tx.first, style: lh),
+              Text.rich(TextSpan(children: fmtSpans(marked.first)), style: lh),
             // подключённые переводы
             for (final a in altsOf(b))
               if ((a['t'] as List? ?? const []).any((x) => '$x'.isNotEmpty))

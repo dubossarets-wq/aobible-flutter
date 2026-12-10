@@ -136,4 +136,19 @@ void main() {
     }
     await checkEnd(tester);
   });
+
+  testWidgets('«Слушать» остаётся выше системных кнопок Android, когда меню спрятано', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    Hub.listenFrom = (a, b, c, d) {};
+    await start(tester);
+    double bottom() => tester.getRect(find.byTooltip('Слушать')).bottom;
+    expect(bottom(), lessThanOrEqualTo(830 - 48));
+    focusHidden.value = true;
+    await tester.pumpAndSettle();
+    expect(bottom(), lessThanOrEqualTo(830 - 48), reason: 'меню спрятано — кнопка не на системных кнопках');
+    expect(bottom(), greaterThan(830 - 48 - 40), reason: 'и опускается следом за меню');
+    focusHidden.value = false;
+    await tester.pumpAndSettle();
+  });
 }

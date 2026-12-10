@@ -28,26 +28,29 @@ Future<List<int>> sermonPdf(Sermon s) async {
   pw.TextStyle ui(double size, {bool bold = false, PdfColor? color}) => pw.TextStyle(font: bold ? sansB : sans, fontSize: size, color: color);
   final body = pw.TextStyle(fontSize: 12.5, lineSpacing: 3);
 
+  // части с оформлением: жирный, курсив, подчёркнутый, маркер
+  List<pw.TextSpan> spans(String text) => [
+    for (final p in fmtParts(text))
+      pw.TextSpan(
+        text: p.t,
+        style: (p.b || p.i || p.u || p.m)
+            ? pw.TextStyle(
+                fontWeight: p.b ? pw.FontWeight.bold : null,
+                fontStyle: p.i ? pw.FontStyle.italic : null,
+                decoration: p.u ? pw.TextDecoration.underline : null,
+                background: p.m ? const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFFF3A0)) : null,
+              )
+            : null,
+      ),
+  ];
+
   // свой текст: абзацы, **жирный**, *курсив*
   List<pw.Widget> rich(String text, pw.TextStyle style) => [
     for (final para in text.trim().split('\n'))
       pw.RichText(
         text: pw.TextSpan(
           style: style,
-          children: [
-            for (final p in fmtParts(para.isEmpty ? ' ' : para))
-              pw.TextSpan(
-                text: p.t,
-                style: (p.b || p.i || p.u || p.m)
-                    ? pw.TextStyle(
-                        fontWeight: p.b ? pw.FontWeight.bold : null,
-                        fontStyle: p.i ? pw.FontStyle.italic : null,
-                        decoration: p.u ? pw.TextDecoration.underline : null,
-                        background: p.m ? const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFFF3A0)) : null,
-                      )
-                    : null,
-              ),
-          ],
+          children: spans(para.isEmpty ? ' ' : para),
         ),
       ),
   ];
@@ -94,9 +97,10 @@ Future<List<int>> sermonPdf(Sermon s) async {
   for (final b in blocksOf(s)) {
     if (isVerse(b)) {
       final tx = verseTexts(b) ?? ['${b['text']}'];
+      final marked = verseMarked(b, tx);
       out.add(pw.SizedBox(height: 8));
       out.add(bar(pw.Text(blockRefFull(b), style: ui(10, bold: true, color: _accent)), top: 2));
-      for (final (i, x) in tx.indexed) {
+      for (var i = 0; i < tx.length; i++) {
         out.add(
           bar(
             tx.length > 1
@@ -108,11 +112,11 @@ Future<List<int>> sermonPdf(Sermon s) async {
                           text: '${(b['verse'] as int) + i} ',
                           style: ui(8, bold: true, color: _accent),
                         ),
-                        pw.TextSpan(text: x),
+                        ...spans(marked[i]),
                       ],
                     ),
                   )
-                : pw.Text(x, style: body),
+                : pw.RichText(text: pw.TextSpan(style: body, children: spans(marked[i]))),
           ),
         );
       }
