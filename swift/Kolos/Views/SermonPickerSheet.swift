@@ -94,6 +94,6 @@ struct SermonPickerSheet: View {
     /// «Подзаголовок · дата»
     private func subtitle(_ s: Sermon) -> String? {
         let parts = [s.subtitle, s.date].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }

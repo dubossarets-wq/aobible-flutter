@@ -71,7 +71,7 @@ class _XrefsSheetState extends ConsumerState<XrefsSheet> {
               padding: const EdgeInsets.only(bottom: 4),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Flexible(child: H4('${t('Места')} · ${refs.length}')),
+                  Flexible(child: H4('${t('Места')} (${refs.length})')),
                   Hint(belowHint(widget.pane, ref.read(panesProvider).length)),
                 ]),
               ]),
@@ -122,7 +122,7 @@ class _XrefsSheetState extends ConsumerState<XrefsSheet> {
             ]);
     }
     return SheetScaffold(
-      title: t('Параллельные места · {ref}', {'ref': fmtRef(widget.at)}),
+      title: t('Параллельные места: {ref}', {'ref': fmtRef(widget.at)}),
       subtitle: module?.name,
       body: body,
     );

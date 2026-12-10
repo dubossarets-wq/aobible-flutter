@@ -121,7 +121,7 @@ class _MapsSheetState extends ConsumerState<_MapsSheet> {
         SliverToBoxAdapter(
           // .nav-group: заголовок, поле поиска, найденные места (промежутки 8)
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            GroupTitle('${t('Места')} · $_placeCount'),
+            GroupTitle('${t('Места')} ($_placeCount)'),
             const SizedBox(height: 2),
             AobInput(controller: _q, hint: t('Найти место: Хеврон, Вифлеем…'), onChanged: (_) => setState(() {})),
             // найденные места — строками от края до края окна, отступ 20 — у содержимого
@@ -142,7 +142,7 @@ class _MapsSheetState extends ConsumerState<_MapsSheet> {
                       Flexible(child: Text(p.name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: pal.text))),
                     ]),
                     const SizedBox(height: 3),
-                    Text([p.type, p.modern].where((s) => s.isNotEmpty).join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.08, height: 1.4, color: pal.muted)),
+                    Text([p.type, p.modern].where((s) => s.isNotEmpty).join(', '), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.08, height: 1.4, color: pal.muted)),
                   ]),
                 ),
               )),

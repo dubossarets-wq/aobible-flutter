@@ -410,7 +410,7 @@ class SermonRow extends StatelessWidget {
     final verses = blocksOf(sermon).where(isVerse).length;
     final date = _fmtDate('${sermon['date'] ?? ''}');
     final upd = DateTime.fromMillisecondsSinceEpoch(((sermon['updatedAt'] ?? 0) as num).toInt());
-    final sub = '${places(verses)}${date.isNotEmpty ? ' · $date' : shortDate ? '' : ' · ${t('изменена {date}', {'date': fmtDay(upd)})}'}';
+    final sub = '${places(verses)}${date.isNotEmpty ? ', $date' : shortDate ? '' : ', ${t('изменена {date}', {'date': fmtDay(upd)})}'}';
     return Material(
       color: inCard ? Colors.transparent : pal.panel,
       child: InkWell(
@@ -1227,7 +1227,7 @@ class _BlockCardState extends ConsumerState<_BlockCard> {
                   child: Text.rich(TextSpan(children: [
                     TextSpan(text: blockRef(block)),
                     // рядом со ссылкой — перевод
-                    if (mainMod.isNotEmpty) TextSpan(text: ' · ${nameOf(mainMod)}', style: TextStyle(fontWeight: FontWeight.w500, color: pal.muted)),
+                    if (mainMod.isNotEmpty) TextSpan(text: ', ${nameOf(mainMod)}', style: TextStyle(fontWeight: FontWeight.w500, color: pal.muted)),
                   ]), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.2, color: pal.accent)),
                 ),
               ),

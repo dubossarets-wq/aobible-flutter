@@ -66,7 +66,6 @@ struct WordSheet: View {
                         HStack {
                             Image(systemName: "mappin.and.ellipse").foregroundStyle(.tint)
                             Text(p.name).fontWeight(.semibold)
-                            Text("·").foregroundStyle(.secondary)
                             Text("Карта")
                         }
                     }
@@ -314,7 +313,7 @@ struct ConcordancePage: View {
                 }
             }
         }
-        .navigationTitle("\(key) · все места")
+        .navigationTitle("\(key), все места")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard let m = module else { return }

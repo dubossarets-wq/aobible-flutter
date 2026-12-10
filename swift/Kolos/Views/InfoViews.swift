@@ -175,7 +175,7 @@ struct AboutView: View {
                 ForEach(third, id: \.0) { t in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t.0)
-                        Text("\(t.1) · \(t.2)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(t.1), \(t.2)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

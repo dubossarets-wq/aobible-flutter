@@ -111,7 +111,7 @@ struct SearchPage: View {
         let list = panes.panes
         let compact = list.count > 3
         var options: [(value: PaneTarget, title: String)] = list.enumerated().map { i, p in
-            (value: PaneTarget.pane(p.id), title: compact ? "\(i + 1)" : "\(i + 1) · \(store.module(p.moduleId)?.shortName ?? "")")
+            (value: PaneTarget.pane(p.id), title: compact ? "\(i + 1)" : "\(i + 1), \(store.module(p.moduleId)?.shortName ?? "")")
         }
         if list.count < panes.paneLimit { options.append((value: PaneTarget.new, title: compact ? "+" : String(localized: "Новое"))) }
         return CapsuleSwitcher(options: options, selection: Binding(get: { target }, set: { chosen = $0 }))
@@ -440,7 +440,7 @@ struct SearchPage: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text(historyOpen ? "Свернуть" : "Раскрыть все")
-                            if !historyOpen { Text(verbatim: "· \(min(50, history.count))").foregroundStyle(.secondary) }
+                            if !historyOpen { Text(verbatim: "\(min(50, history.count))").foregroundStyle(.secondary) }
                             Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(historyOpen ? 180 : 0))
                         }
                         .font(.subheadline.weight(.semibold))

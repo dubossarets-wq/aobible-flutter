@@ -246,7 +246,7 @@ struct EntryView: View {
             if let l = str("lemma") ?? str("word") {
                 Text(l).font(.title2.weight(.semibold))
             }
-            let tr = [str("xlit"), str("pron").map { "[\($0)]" }].compactMap { $0 }.joined(separator: " · ")
+            let tr = [str("xlit"), str("pron").map { "[\($0)]" }].compactMap { $0 }.joined(separator: ", ")
             if !tr.isEmpty {
                 Text(tr).foregroundStyle(.secondary)
             }
@@ -299,7 +299,7 @@ struct StrongList: View {
                         Section {
                             EntryView(entry: e, onLink: onLink)
                         } header: {
-                            Text("\(key) · \(m.name)")
+                            Text("\(key), \(m.name)")
                         }
                     }
                 }
@@ -545,7 +545,7 @@ struct IllustrationsSheet: View {
     /// Подпись для отправки: место, название, автор, год, лицензия и страница файла
     private func caption(_ it: BibleIllustration) -> String {
         var lines = ["\(Books.info(book)?.short ?? book) \(chapter):\(verse)", it.title]
-        let by = [it.author, it.year].filter { !$0.isEmpty }.joined(separator: ", ") + (it.license.isEmpty ? "" : " · \(it.license)")
+        let by = [it.author, it.year].filter { !$0.isEmpty }.joined(separator: ", ") + (it.license.isEmpty ? "" : ", \(it.license)")
         if !by.isEmpty { lines.append(by) }
         if it.src.hasPrefix("http") { lines.append(it.src) }
         return lines.joined(separator: "\n")
@@ -561,7 +561,7 @@ struct IllustrationsSheet: View {
                         ZoomableImage(url: URL(string: it.img))
                             .frame(maxHeight: .infinity)
                         Text(it.title).font(.headline).multilineTextAlignment(.center)
-                        Text([it.author, it.year].filter { !$0.isEmpty }.joined(separator: ", ") + (it.license.isEmpty ? "" : " · \(it.license)"))
+                        Text([it.author, it.year].filter { !$0.isEmpty }.joined(separator: ", ") + (it.license.isEmpty ? "" : ", \(it.license)"))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         if let u = URL(string: it.src), it.src.hasPrefix("http") {
@@ -926,8 +926,8 @@ struct DictEntryPage: View {
     /// словарь не скачан — «по сети»
     private func tabLabel(_ t: DictArticle) -> String {
         var s = t.dictName
-        if tabs.filter({ $0.dictId == t.dictId }).count > 1 { s += " · \(t.key)" }
-        if !t.installed { s += " · по сети" }
+        if tabs.filter({ $0.dictId == t.dictId }).count > 1 { s += ", \(t.key)" }
+        if !t.installed { s += ", по сети" }
         return s
     }
 
@@ -1113,7 +1113,7 @@ struct EntryPage: View {
                         Section {
                             EntryView(entry: e) { extra.append($0) }
                         } header: {
-                            Text("\(k) · \(m.name)")
+                            Text("\(k), \(m.name)")
                         }
                     }
                 }

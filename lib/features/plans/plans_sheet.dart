@@ -656,7 +656,7 @@ class _LoadLine extends StatelessWidget {
     final heavy = minutes > 60;
     // по центру, под капсулой с числом дней
     return Text(
-      '≈ ${t('{n} гл. в день', {'n': '$per'})} · ${t('до {date}', {'date': planEndText(d)})}',
+      '≈ ${t('{n} гл. в день', {'n': '$per'})}, ${t('до {date}', {'date': planEndText(d)})}',
       textAlign: TextAlign.center,
       style: TextStyle(fontSize: 13.1, height: 1.35, fontWeight: FontWeight.w600, color: heavy ? dangerOf(pal) : pal.muted),
     );
@@ -977,7 +977,7 @@ class _ActivePlanState extends State<_ActivePlan> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(t('${p['name']}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.2, color: Colors.white, shadows: [Shadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 1))])),
                 const SizedBox(height: 2),
-                Text('${t('{done} из {total} дн.', {'done': '$doneCount', 'total': '$total'})} · ${(pct * 100).round()}%', style: const TextStyle(fontSize: 13.1, fontWeight: FontWeight.w600, color: Color(0xE6FFFFFF))),
+                Text('${t('{done} из {total} дн.', {'done': '$doneCount', 'total': '$total'})}, ${(pct * 100).round()}%', style: const TextStyle(fontSize: 13.1, fontWeight: FontWeight.w600, color: Color(0xE6FFFFFF))),
               ]),
             ),
             // «удалить» — светлой «таблеткой» в углу обложки
@@ -1021,7 +1021,7 @@ class _ActivePlanState extends State<_ActivePlan> {
                   child: Text.rich(
                     TextSpan(children: [
                       TextSpan(text: t('День {n}', {'n': '${day + 1}'})),
-                      if (day == today) TextSpan(text: ' · ${t('сегодня')}') else if (behind.contains(day)) TextSpan(text: ' · ${t('пропущен')}', style: TextStyle(color: pal.muted)),
+                      if (day == today) TextSpan(text: ', ${t('сегодня')}') else if (behind.contains(day)) TextSpan(text: ', ${t('пропущен')}', style: TextStyle(color: pal.muted)),
                     ]),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: pal.text),
                   ),
@@ -1589,7 +1589,7 @@ class _ReadHeroState extends State<_ReadHero> {
               const SizedBox(height: 6),
               Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: '${t('Сегодня: {n} гл.', {'n': '${st.today}'})} · ${t('Глав Библии: {n} из {total}', {'n': '${st.total}', 'total': '$_bibleChapters'})} '),
+                  TextSpan(text: '${t('Сегодня: {n} гл.', {'n': '${st.today}'})}, ${t('Глав Библии: {n} из {total}', {'n': '${st.total}', 'total': '$_bibleChapters'})} '),
                   WidgetSpan(alignment: PlaceholderAlignment.middle, child: HintBtn(t('Глава засчитывается, когда дочитана до конца — по плану или просто так. Столбики — главы за каждый день, с повторами; «Глав Библии» — сколько разных глав прочитано хоть раз.'))),
                 ]),
                 style: TextStyle(fontSize: 13.1, color: pal.muted),

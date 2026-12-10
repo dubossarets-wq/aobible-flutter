@@ -68,7 +68,7 @@ class AudioOfflineList extends StatelessWidget {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text(t('Скачано {n} кн. · {size} МБ', {'n': '${items.length}', 'size': (total / 1048576).toStringAsFixed(0)}), style: note()),
+            child: Text(t('Скачано {n} кн., {size} МБ', {'n': '${items.length}', 'size': (total / 1048576).toStringAsFixed(0)}), style: note()),
           ),
           for (final e in items) _OfflineRow(key: ValueKey(e.key), itemKey: e.key, v: (e.value as Map).cast<String, dynamic>(), pal: pal),
         ]);
@@ -106,7 +106,7 @@ class _OfflineRowState extends State<_OfflineRow> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(name, style: TextStyle(fontSize: 15, color: pal.text)),
-            Text('${mod?.name ?? audioId} · ${t('{n} МБ', {'n': (((widget.v['bytes'] as num?) ?? 0) / 1048576).toStringAsFixed(0)})}', style: TextStyle(fontSize: 12.5, color: pal.muted)),
+            Text('${mod?.name ?? audioId}, ${t('{n} МБ', {'n': (((widget.v['bytes'] as num?) ?? 0) / 1048576).toStringAsFixed(0)})}', style: TextStyle(fontSize: 12.5, color: pal.muted)),
           ]),
         ),
         if (_armed) ...[

@@ -19,7 +19,7 @@ struct AudioBar: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     AudioClockReader(clock: audio.clock) {
-                        Text((audio.pack?.reader ?? audio.pack?.name ?? "") + (audio.sleepLeft.map { " · сон \(clock($0))" } ?? (audio.sleepAtChapterEnd ? " · сон до конца главы" : "")))
+                        Text((audio.pack?.reader ?? audio.pack?.name ?? "") + (audio.sleepLeft.map { ", сон \(clock($0))" } ?? (audio.sleepAtChapterEnd ? ", сон до конца главы" : "")))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -955,7 +955,7 @@ struct AudioSettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(Books.info(book)?.name ?? book)
                                 if offline {
-                                    Text("Скачано · \(ByteCountFormatter.string(fromByteCount: Int64(OfflineAudio.bytes(pack, book)), countStyle: .file))")
+                                    Text("Скачано, \(ByteCountFormatter.string(fromByteCount: Int64(OfflineAudio.bytes(pack, book)), countStyle: .file))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

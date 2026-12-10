@@ -45,7 +45,7 @@ class _ViewerState extends State<_Viewer> {
 
   /// Подпись для отправки: место, название, автор, год, лицензия и страница файла
   String _caption(Map<String, dynamic> it) {
-    final by = [it['author'], it['year']].where((x) => x != null && x.toString().isNotEmpty).join(', ') + (it['license'] != null && '${it['license']}'.isNotEmpty ? ' · ${it['license']}' : '');
+    final by = [it['author'], it['year']].where((x) => x != null && x.toString().isNotEmpty).join(', ') + (it['license'] != null && '${it['license']}'.isNotEmpty ? ', ${it['license']}' : '');
     final src = it['src'] as String?;
     return [
       fmtRef(widget.at),
@@ -98,9 +98,9 @@ class _ViewerState extends State<_Viewer> {
               if (item['title'] != null) Text('${item['title']}', style: const TextStyle(fontSize: 14.4, fontWeight: FontWeight.w700, height: 1.4)),
               Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: author + (license != null ? ' · $license' : '')),
+                  TextSpan(text: author + (license != null ? ', $license' : '')),
                   if (src != null) ...[
-                    const TextSpan(text: ' · '),
+                    const TextSpan(text: ', '),
                     WidgetSpan(
                       alignment: PlaceholderAlignment.middle,
                       child: GestureDetector(

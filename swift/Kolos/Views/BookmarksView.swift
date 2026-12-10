@@ -612,7 +612,7 @@ struct BookmarksView: View {
                     Label("Все подборки", systemImage: "chevron.left").font(.subheadline)
                 }
             }
-            Section("\(c.name) · \(c.items.count)") {
+            Section("\(c.name) (\(c.items.count))") {
                 ForEach(c.items.sorted { bibleOrder($0.id, $1.id) }, id: \.id) { it in
                     row(title: name(it.book, it.chapter, it.verse), sub: it.text) {
                         openVerse(it.book, it.chapter, it.verse)

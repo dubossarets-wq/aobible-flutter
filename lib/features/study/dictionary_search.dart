@@ -201,7 +201,7 @@ class _DictionarySearchSheetState extends ConsumerState<DictionarySearchSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(h.word, style: const TextStyle(fontSize: 16)),
-                Text('${h.key} · ${ModuleStore.instance.get(h.module)?.name ?? h.module}', style: TextStyle(fontSize: 12.5, color: pal.muted)),
+                Text('${h.key}, ${ModuleStore.instance.get(h.module)?.name ?? h.module}', style: TextStyle(fontSize: 12.5, color: pal.muted)),
               ]),
             ),
           ),

@@ -152,7 +152,7 @@ Widget? chapterIntro(BuildContext context, WidgetRef ref, int pane, String modul
     if (items.isEmpty) continue;
     entries.add((
       id: r.module.id,
-      short: '${items.first.title} · ${r.module.name}',
+      short: '${items.first.title}, ${r.module.name}',
       name: r.module.title.isNotEmpty ? r.module.title : r.module.name,
       label: items.first.title,
       text: items.map((e) => e.text).join('\n\n'),
@@ -220,7 +220,7 @@ class _IntroCommentsState extends ConsumerState<IntroComments> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Text('${e.label} · ${e.name}', style: TextStyle(fontSize: 12.8, height: 1.3, fontWeight: FontWeight.w700, color: pal.accent)),
+                      child: Text('${e.label}, ${e.name}', style: TextStyle(fontSize: 12.8, height: 1.3, fontWeight: FontWeight.w700, color: pal.accent)),
                     ),
                     Text(e.text, style: TextStyle(fontSize: fs, height: 1.6, color: pal.text.withValues(alpha: 0.86))),
                   ]),
@@ -315,7 +315,7 @@ class _CommentPanelState extends ConsumerState<CommentPanel> with SingleTickerPr
               child: Column(key: ValueKey(_sel), crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Text(e.label == null ? e.name : '${e.label} · ${e.name}', style: TextStyle(fontSize: 12.8, height: 1.3, fontWeight: FontWeight.w700, color: pal.accent)),
+                  child: Text(e.label == null ? e.name : '${e.label}, ${e.name}', style: TextStyle(fontSize: 12.8, height: 1.3, fontWeight: FontWeight.w700, color: pal.accent)),
                 ),
                 Text(e.text, style: TextStyle(fontSize: fs, height: 1.6, color: pal.text.withValues(alpha: 0.86))),
               ]),

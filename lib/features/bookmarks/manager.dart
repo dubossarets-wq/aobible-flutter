@@ -417,7 +417,7 @@ class _CollectionsTabState extends ConsumerState<_CollectionsTab> {
       return ListView(padding: padTabs(context, _bodyPad), children: [
         Align(alignment: Alignment.centerLeft, child: AobButton(small: true, icon: LucideIcons.chevronLeft, label: t('Все подборки'), onTap: () => setState(() => _cur = null))),
         const SizedBox(height: 12),
-        GroupTitle('${c['name']} · ${items.length}'),
+        GroupTitle('${c['name']} (${items.length})'),
         for (final (xi, x) in items.indexed)
           AobListRow(
             first: xi == 0,

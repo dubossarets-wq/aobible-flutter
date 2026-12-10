@@ -104,7 +104,7 @@ struct ModuleAboutView: View {
         }
         if info.scope.contains("dc") { s.append(String(localized: "неканонические книги")) }
         if !s.isEmpty { parts.append(s.joined(separator: ", ")) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     private var features: String {

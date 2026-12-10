@@ -117,7 +117,7 @@ class _AboutSheetState extends ConsumerState<AboutSheet> {
       final page = widget.tab != 'about';
       return AppSheet(
         title: titles[widget.tab] ?? t('О приложении'),
-        subtitle: page ? null : t('Колос · версия {v}', {'v': appVersion}),
+        subtitle: page ? null : t('Колос, версия {v}', {'v': appVersion}),
         gap: 12,
         children: page
             ? [DefaultTextStyle.merge(style: const TextStyle(height: 1.55), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body))]
@@ -133,7 +133,7 @@ class _AboutSheetState extends ConsumerState<AboutSheet> {
     }
     return AppSheet(
       title: t('О приложении'),
-      subtitle: t('Колос · версия {v}', {'v': appVersion}),
+      subtitle: t('Колос, версия {v}', {'v': appVersion}),
       gap: 12,
       // вкладки закреплены над текстом, линия — от края до края
       fixed: Padding(
@@ -234,7 +234,7 @@ class _AboutSheetState extends ConsumerState<AboutSheet> {
           _li([
             Text(t('${p['title'] ?? p['id']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
             _line([
-              Text(p['author'] != null ? '${p['author']} · ' : '', style: small),
+              Text(p['author'] != null ? '${p['author']}, ' : '', style: small),
               if (p['license'] != null) (licenseUrl('${p['license']}') != null ? _link('${p['license']}', licenseUrl('${p['license']}')!, pal) : Text('${p['license']}', style: small)),
             ]),
             if (p['source'] != null) _line([Text('${t('Источник:')} ', style: small), _link('${p['source']}'.replaceFirst('https://', ''), '${p['source']}', pal)]),
@@ -244,7 +244,7 @@ class _AboutSheetState extends ConsumerState<AboutSheet> {
       for (final x in _thirdParty)
         _li([
           Text(t(x.$1), style: const TextStyle(fontWeight: FontWeight.w700)),
-          _line([Text('${x.$2} · ${x.$3} · ', style: small), _link(x.$4.replaceFirst('https://', ''), x.$4, pal)]),
+          _line([Text('${x.$2}, ${x.$3}, ', style: small), _link(x.$4.replaceFirst('https://', ''), x.$4, pal)]),
         ]),
     ];
   }
@@ -274,7 +274,7 @@ class _AboutSheetState extends ConsumerState<AboutSheet> {
       Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text('${t('Вопросы и предложения:')} '),
         _link(supportEmail, 'mailto:$supportEmail', pal),
-        const Text(' · '),
+        const Text(', '),
         _link('Telegram', telegramUrl, pal),
       ]),
     ];

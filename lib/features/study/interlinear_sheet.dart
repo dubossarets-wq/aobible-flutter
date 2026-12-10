@@ -236,14 +236,14 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
   Widget build(BuildContext context) {
     final pal = ref.watch(settingsProvider.select((s) => s.palette));
     final subtitle = _vulg
-        ? t('Вульгата (Климентина) · значения по словарю')
+        ? t('Вульгата (Климентина), значения по словарю')
         : _lxx
-            ? (_words.any((w) => !w.guess) ? t('Септуагинта (Ральфс) · А. Винокуров') : t('Септуагинта (Свит) · значения по словарю'))
+            ? (_words.any((w) => !w.guess) ? t('Септуагинта (Ральфс), А. Винокуров') : t('Септуагинта (Свит), значения по словарю'))
             : _hebrew
-                ? t('Еврейский текст (OSHB) · синодальный')
+                ? t('Еврейский текст (OSHB), синодальный')
                 : _vin
-                    ? t('Греческий текст (UBS3) · А. Винокуров')
-                    : t('Греческий текст (Робинсон — Пирпонт) · синодальный');
+                    ? t('Греческий текст (UBS3), А. Винокуров')
+                    : t('Греческий текст (Робинсон — Пирпонт), синодальный');
     Widget body;
     switch (_status) {
       case _Status.loading:
@@ -257,7 +257,7 @@ class _InterlinearSheetState extends ConsumerState<InterlinearSheet> with Single
         body = _okBody(pal);
     }
     return SheetScaffold(
-      title: t('Подстрочник · {ref}', {'ref': fmtRef(_ref)}),
+      title: t('Подстрочник: {ref}', {'ref': fmtRef(_ref)}),
       subtitle: subtitle,
       headerExtra: [
         IconBtn(icon: LucideIcons.chevronLeft, tooltip: t('Предыдущий стих'), onTap: () => _step(-1)),

@@ -68,7 +68,7 @@ struct PlansView: View {
                                     }
                                 }
                                 if let s = m.short {
-                                    Text("\(s) · \(m.days) дн.").font(.subheadline).foregroundStyle(.secondary)
+                                    Text("\(s), \(m.days) дн.").font(.subheadline).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -340,7 +340,7 @@ struct PlanPreview: View {
                     ForEach(lo..<hi, id: \.self) { i in
                         HStack(alignment: .firstTextBaseline) {
                             Text("День \(i + 1)").foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
-                            Text(readings[i].map { PlanLogic.readingLabel($0) }.joined(separator: " · "))
+                            Text(readings[i].map { PlanLogic.readingLabel($0) }.joined(separator: ", "))
                         }
                     }
                     if paged {
@@ -371,7 +371,7 @@ struct PlanPreview: View {
                             ProgressView().tint(.white)
                         } else {
                             Image(systemName: "play.fill")
-                            Text(String(localized: "Начать") + " · " + String(localized: "\(readings.isEmpty ? meta.days : readings.count) дн."))
+                            Text(String(localized: "Начать") + ", " + String(localized: "\(readings.isEmpty ? meta.days : readings.count) дн."))
                                 .font(.headline)
                         }
                     }

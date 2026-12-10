@@ -134,7 +134,7 @@ struct VerseGuideSheet: View {
                             }
                             .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                         } header: {
-                            Label("Слова оригинала · по \(taggedName)", systemImage: "character.book.closed")
+                            Label("Слова оригинала, по \(taggedName)", systemImage: "character.book.closed")
                         }
                     }
                     if !comms.isEmpty {
@@ -179,7 +179,7 @@ struct VerseGuideSheet: View {
                     }
                 }
             }
-            .navigationTitle("Всё о стихе · \(title)")
+            .navigationTitle("Всё о стихе: \(title)")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $place) { PlaceDetail(place: $0) }
             .toolbar {
@@ -226,7 +226,7 @@ struct VerseGuideSheet: View {
     /// Слово: русское слово, слово оригинала, «номер · чтение · значение»
     private func wordCard(_ w: GuideWord) -> some View {
         let heb = w.num.hasPrefix("H")
-        let meta = w.num + (w.xlit.map { " · " + $0 } ?? "") + (w.def.map { " · " + $0 } ?? "")
+        let meta = w.num + (w.xlit.map { ", " + $0 } ?? "") + (w.def.map { ", " + $0 } ?? "")
         return Button {
             word = WordRequest(text: w.token.text, strongs: w.token.strongs, morph: w.token.morph, book: book, chapter: chapter, verse: verse)
         } label: {

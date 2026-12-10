@@ -30,8 +30,8 @@ struct SermonsView: View {
                         Text(s.title.isEmpty ? "Без названия" : s.title).font(.headline)
                         HStack(spacing: 8) {
                             if let d = SermonStore.dayText(s.date) { Text(d) }
-                            if let sr = s.series, !sr.isEmpty { Text("· \(sr)") }
-                            Text("· блоков: \(s.blocks.count)")
+                            if let sr = s.series, !sr.isEmpty { Text(verbatim: sr) }
+                            Text("блоков: \(s.blocks.count)")
                         }
                         .font(.footnote)
                         .foregroundStyle(.secondary)

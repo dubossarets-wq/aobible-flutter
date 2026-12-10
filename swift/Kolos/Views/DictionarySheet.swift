@@ -219,7 +219,7 @@ struct DictionarySheet: View {
                     Text("В переводе нет номеров Стронга. Примерные варианты по симфонии RST+:")
                     FlowRow {
                         ForEach(mapping.strongs, id: \.self) { s in
-                            StrongChip(text: "\(s) · \(Int(((mapping.weights[s] ?? 0) * 100).rounded()))%", solid: true)
+                            StrongChip(text: "\(s), \(Int(((mapping.weights[s] ?? 0) * 100).rounded()))%", solid: true)
                         }
                     }
                 }
@@ -489,7 +489,7 @@ struct StrongEntryView: View {
         parts.append(Text(isHeb ? "иврит / арамейский (ВЗ)" : "греческий (НЗ)"))
         var out = Text("")
         for (i, p) in parts.enumerated() {
-            if i > 0 { out = out + Text("  ·  ").foregroundColor(pal.muted.opacity(0.6)) }
+            if i > 0 { out = out + Text("    ").foregroundColor(pal.muted.opacity(0.6)) }
             out = out + p
         }
         return out.font(.system(size: 14.4)).foregroundStyle(pal.muted).lineSpacing(3)
@@ -517,7 +517,7 @@ struct SecTitle: View {
 
     var body: some View {
         (Text(text).font(.system(size: 17, weight: .semibold))
-            + Text(extra.map { " · " + $0 } ?? "").font(.system(size: 17, weight: .regular)))
+            + Text(extra.map { "  " + $0 } ?? "").font(.system(size: 17, weight: .regular)))
             .foregroundStyle(.secondary)
             .padding(.leading, 4)
     }
@@ -712,8 +712,8 @@ struct DictRow: View {
     var body: some View {
         let r = result
         let kind = r.module.dictionaryKind == "strongs" ? "по номерам Стронга" : "по словам"
-        let desc = r.found.map { $0.label.isEmpty ? $0.key : $0.label }.joined(separator: " · ")
-            + (r.found.contains { $0.match == "stem" } ? " · по основе слова" : "")
+        let desc = r.found.map { $0.label.isEmpty ? $0.key : $0.label }.joined(separator: ", ")
+            + (r.found.contains { $0.match == "stem" } ? ", по основе слова" : "")
         Button(action: onTap) {
             HStack(spacing: 12) {
                 Image(systemName: "book.closed").font(.system(size: 18)).foregroundStyle(pal.accent)
@@ -929,9 +929,9 @@ struct ConcordanceView: View {
     var body: some View {
         VStack(spacing: 0) {
             SheetHeader(
-                title: "Все места · \(num)" + ((lemma?.isEmpty == false) ? " \(lemma!)" : ""),
+                title: "Все места, \(num)" + ((lemma?.isEmpty == false) ? " \(lemma!)" : ""),
                 subtitle: (st.map { $0.total > 0 } ?? false)
-                    ? "\(st!.total) \(ruPlural(st!.total, ["раз", "раза", "раз"])) в \(st!.verses) \(ruPlural(st!.verses, ["стихе", "стихах", "стихах"])) · \(st!.module)" : "",
+                    ? "\(st!.total) \(ruPlural(st!.total, ["раз", "раза", "раз"])) в \(st!.verses) \(ruPlural(st!.verses, ["стихе", "стихах", "стихах"])), \(st!.module)" : "",
                 onBack: { dismiss() },
                 onClose: nil
             )

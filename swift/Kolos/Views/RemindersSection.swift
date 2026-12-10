@@ -188,7 +188,7 @@ enum ReminderText {
     static func summary(_ r: ReminderItem) -> String {
         var parts = [days(r)]
         if r.every > 0, let t = repeats.first(where: { $0.0 == r.every })?.1 { parts.append(t.lowercased()) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     /// «18 нояб.»

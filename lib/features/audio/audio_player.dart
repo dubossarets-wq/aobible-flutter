@@ -167,7 +167,7 @@ class _AudioPlayerPageState extends ConsumerState<AudioPlayerPage> with SingleTi
     _namesKey = key;
     final bible = ModuleStore.instance.get(_textOf(a))?.name ?? '';
     final rec = ModuleStore.instance.get(a.source ?? '');
-    _names = [bible, rec?.title ?? rec?.name ?? ''].where((x) => x.isNotEmpty).join(' · ');
+    _names = [bible, rec?.title ?? rec?.name ?? ''].where((x) => x.isNotEmpty).join(', ');
   }
 
   void _toActive(int index, {bool smooth = true}) {

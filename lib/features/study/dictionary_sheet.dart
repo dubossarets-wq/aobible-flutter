@@ -189,7 +189,7 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
         children.add(WarnBox(
           child: Text.rich(TextSpan(children: [
             TextSpan(text: '${t('В переводе нет номеров Стронга. Примерные варианты по симфонии RST+:')} '),
-            for (final s in mapping.strongs) WidgetSpan(child: StrongChip('$s · ${(mapping.weights[s]! * 100).round()}%')),
+            for (final s in mapping.strongs) WidgetSpan(child: StrongChip('$s, ${(mapping.weights[s]! * 100).round()}%')),
           ])),
         ));
       } else if (mapping.mode != 'exact' && _res.results.isEmpty) {
@@ -252,7 +252,7 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
         // толковый словарь (Дворецкий, Вейсман) — своя статья целиком
         final rich = f.entry['rich'] as List?;
         children.add(rich != null ? RichArticle(rich) : SenseList('${f.entry['text'] ?? ''}', builder: (x) => Text(x, style: const TextStyle(height: 1.55))));
-        children.add(SourceNote('${current.module.name} · ${current.module.meta['license'] ?? ''}'));
+        children.add(SourceNote('${current.module.name}, ${current.module.meta['license'] ?? ''}'));
       } else if (StudyData.dictKind(current.module) == 'strongs') {
         children.add(StrongEntry(
           key: ValueKey('${current.module.id}|${f.key}'),
@@ -316,7 +316,7 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
           for (final r in refs)
             if (parseOsisRef(r) case final p?) AobChip(label: fmtOsis(p), icon: LucideIcons.link2, onTap: () => _openRef(p.start)),
         ]),
-      SourceNote('${current.module.name} · ${current.module.meta['license'] ?? ''}'),
+      SourceNote('${current.module.name}, ${current.module.meta['license'] ?? ''}'),
     ];
   }
 }
@@ -346,7 +346,7 @@ class _DictRow extends ConsumerWidget {
     final pal = ref.watch(settingsProvider.select((s) => s.palette));
     final r = result;
     final kind = StudyData.dictKind(r.module) == 'strongs' ? t('по номерам Стронга') : t('по словам');
-    final desc = '${r.found.map((f) => f.label.isEmpty ? f.key : f.label).join(' · ')}${r.found.any((f) => f.match == 'stem') ? ' · ${t('по основе слова')}' : ''}';
+    final desc = '${r.found.map((f) => f.label.isEmpty ? f.key : f.label).join(', ')}${r.found.any((f) => f.match == 'stem') ? ', ${t('по основе слова')}' : ''}';
     return Material(
       color: iosUiNow ? iosCardAt(pal, IosElevated.of(context)) : pal.bg,
       shape: iosUiNow ? RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(iosRadius)) : RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRadius), side: BorderSide(color: pal.line)),
@@ -432,7 +432,7 @@ class StrongEntry extends ConsumerWidget {
             Text.rich(TextSpan(style: const TextStyle(fontSize: 15.2, height: 1.45), children: [value])),
           ]),
         );
-    final dot = TextSpan(text: '  ·  ', style: TextStyle(color: pal.muted.withValues(alpha: 0.6)));
+    final dot = TextSpan(text: '    ', style: TextStyle(color: pal.muted.withValues(alpha: 0.6)));
     final meta = <InlineSpan>[
       if (entry['xlit'] != null) TextSpan(text: '${entry['xlit']}', style: TextStyle(fontStyle: FontStyle.italic, color: pal.text)),
       if (entry['pron'] != null && entry['pron'] != entry['xlit']) TextSpan(text: '${entry['pron']}'),
@@ -498,9 +498,9 @@ class StrongEntry extends ConsumerWidget {
       SourceNote([
         // откуда взято значение (английские источники) — серым под последней плашкой
         if (entry['src'] != null) '${entry['src']}',
-        '${module.name} · ${module.meta['license'] ?? ''}',
-        if (sym != null && renderings != null) '${ModuleStore.instance.get(symphonyId)?.name ?? 'Симфония RST+'} · ${ModuleStore.instance.get(symphonyId)?.meta['license'] ?? ''}',
-        for (final (m, _) in lex) '${m.name}: ${m.meta['author'] ?? ''}${(m.meta['license'] ?? '') != '' ? ' · ${m.meta['license']}' : ''}',
+        '${module.name}, ${module.meta['license'] ?? ''}',
+        if (sym != null && renderings != null) '${ModuleStore.instance.get(symphonyId)?.name ?? 'Симфония RST+'}, ${ModuleStore.instance.get(symphonyId)?.meta['license'] ?? ''}',
+        for (final (m, _) in lex) '${m.name}: ${m.meta['author'] ?? ''}${(m.meta['license'] ?? '') != '' ? ', ${m.meta['license']}' : ''}',
       ].join('\n')),
     ]);
   }
@@ -545,7 +545,7 @@ class SecTitle extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: Text.rich(TextSpan(style: ios ? TextStyle(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: pal.muted) : TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: pal.muted), children: [
         TextSpan(text: ios ? text : text.toUpperCase()),
-        if (extra != null) TextSpan(text: ' · $extra', style: const TextStyle(fontWeight: FontWeight.w500, letterSpacing: 0)),
+        if (extra != null) TextSpan(text: '  $extra', style: const TextStyle(fontWeight: FontWeight.w500, letterSpacing: 0)),
       ])),
     );
   }

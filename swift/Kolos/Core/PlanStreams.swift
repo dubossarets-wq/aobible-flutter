@@ -162,6 +162,6 @@ extension PlanLogic {
                 parts.append(a[0] == b[0] ? "\(name(f))–\(b[1])" : "\(name(f)) – \(name(l))")
             }
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 }

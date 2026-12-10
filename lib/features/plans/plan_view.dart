@@ -341,7 +341,7 @@ class _PlanViewState extends ConsumerState<PlanView> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(t('${plan['name']}'), style: _ui(pal, 16.8, weight: FontWeight.w700)),
           const SizedBox(height: 2),
-          Text('${t('День {n} из {total}', {'n': '${widget.day + 1}', 'total': '${readingsOf(plan).length}'})} · ${tn('{n} отрывок|{n} отрывка|{n} отрывков', n)}', style: _ui(pal, 13.8, color: pal.muted)),
+          Text('${t('День {n} из {total}', {'n': '${widget.day + 1}', 'total': '${readingsOf(plan).length}'})}, ${tn('{n} отрывок|{n} отрывка|{n} отрывков', n)}', style: _ui(pal, 13.8, color: pal.muted)),
           const SizedBox(height: 8),
           Text(t('Читайте подряд — отрывок отметится сам.'), style: _ui(pal, 13.4, color: pal.muted).copyWith(height: 1.45)),
         ]),
@@ -448,7 +448,7 @@ class _Strip extends ConsumerWidget {
         padding: const EdgeInsets.only(left: 14, right: 4),
         decoration: BoxDecoration(color: pal.bg, border: Border(bottom: BorderSide(color: pal.line))),
         child: Row(children: [
-          Text('${t('День {n}', {'n': '${day + 1}'})} · $doneCount/$n', style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w700, color: pal.muted)),
+          Text('${t('День {n}', {'n': '${day + 1}'})}, $doneCount/$n', style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w700, color: pal.muted)),
           const SizedBox(width: 6),
           Expanded(
             child: ShaderMask(

@@ -223,7 +223,7 @@ struct CustomPlanView: View {
     private var startLabel: String {
         if needOwn || (par && !period && parDays == 0) { return String(localized: "Выберите книги") }
         let n = par ? (period ? periodDays : parDays) : days
-        return String(localized: "Начать") + " · " + String(localized: "\(n) дн.")
+        return String(localized: "Начать") + ", " + String(localized: "\(n) дн.")
     }
 
     // MARK: последовательно
@@ -319,7 +319,7 @@ struct CustomPlanView: View {
                         // чтения первого дня — отдельными плашками, а не одной строкой через точки
                         // (она переносилась посреди названия: «Деян. / 1–2»)
                         FlowLayout(spacing: 6) {
-                            ForEach(first.components(separatedBy: " · "), id: \.self) { part in
+                            ForEach(first.components(separatedBy: ", "), id: \.self) { part in
                                 Text(part)
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
@@ -606,7 +606,7 @@ struct CustomPlanView: View {
         let verses = ch.reduce(0) { $0 + $1.n }
         let per = max(1, Int((Double(ch.count) / Double(d)).rounded()))
         let minutes = max(1, Int((Double(verses) / Double(d) * 8 / 60).rounded()))
-        let text = String(localized: "≈ \(per) гл. в день") + " · " + String(localized: "до") + " " + endText(d)
+        let text = String(localized: "≈ \(per) гл. в день") + ", " + String(localized: "до") + " " + endText(d)
         return (text, minutes > 60)
     }
 

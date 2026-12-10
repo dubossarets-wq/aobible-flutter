@@ -55,8 +55,8 @@ class _ConcordanceSheetState extends ConsumerState<ConcordanceSheet> {
   Widget build(BuildContext context) {
     final st = _st;
     return SheetScaffold(
-      title: '${t('Все места')} · ${widget.num}${widget.lemma != null && widget.lemma!.isNotEmpty ? ' ${widget.lemma}' : ''}',
-      subtitle: st != null && st.total > 0 ? '${tn('{n} раз|{n} раза|{n} раз', st.total)} ${tn('в {n} стихе|в {n} стихах|в {n} стихах', st.verses)} · ${st.module}' : null,
+      title: '${t('Все места')}, ${widget.num}${widget.lemma != null && widget.lemma!.isNotEmpty ? ' ${widget.lemma}' : ''}',
+      subtitle: st != null && st.total > 0 ? '${tn('{n} раз|{n} раза|{n} раз', st.total)} ${tn('в {n} стихе|в {n} стихах|в {n} стихах', st.verses)}, ${st.module}' : null,
       onBack: () => Navigator.pop(context),
       body: !_loaded
           ? SheetList(children: [Loading(t('Ищу все места…'))])

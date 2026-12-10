@@ -353,7 +353,7 @@ String firstDayText(List<StreamSel> streams, List<({String ref, int n})> Functio
       parts.add(a[0] == b[0] ? '${name(ch.first)}–${b[1]}' : '${name(ch.first)} – ${name(ch.last)}');
     }
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 class StreamSel {

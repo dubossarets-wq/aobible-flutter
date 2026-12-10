@@ -190,7 +190,7 @@ struct PaneView: View {
             let done = units.filter { PlanLogic.unitDone(plan, r.day, $0.key) }.count
             HStack(spacing: 4) {
                 Button { planDay = r; plans.returnTo = nil } label: {
-                    Label("К плану · \(done) из \(units.count)", systemImage: "arrow.uturn.backward")
+                    Label("К плану: \(done) из \(units.count)", systemImage: "arrow.uturn.backward")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 8)
                 }

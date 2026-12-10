@@ -464,7 +464,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
           final compact = list.length > 3;
           return Segmented<int>(
             options: [
-              for (final (i, p) in list.indexed) (i, compact ? '${i + 1}' : '${i + 1} · ${ModuleStore.instance.get(p.moduleId)?.name ?? ''}'),
+              for (final (i, p) in list.indexed) (i, compact ? '${i + 1}' : '${i + 1}, ${ModuleStore.instance.get(p.moduleId)?.name ?? ''}'),
               if (list.length < maxPanes) (-1, compact ? '+' : t('Новое')),
             ],
             value: _toNew ? -1 : _target.clamp(0, list.length - 1),
@@ -590,7 +590,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     if (iosStyleOf(ref)) {
       return AobSheet(
         title: t('Поиск'),
-        subtitle: m == null || iosUiNow ? null : (multi ? '${t('Во всех модулях')} · ${targets.length}' : '${m.name} · ${m.title}'),
+        subtitle: m == null || iosUiNow ? null : (multi ? '${t('Во всех модулях')} (${targets.length})' : '${m.name}, ${m.title}'),
         scroll: false,
         padding: EdgeInsets.zero,
         child: Builder(builder: (bc) {
@@ -628,7 +628,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     }
     return AobSheet(
       title: t('Поиск'),
-      subtitle: m == null || iosUiNow ? null : (multi ? '${t('Во всех модулях')} · ${targets.length}' : '${m.name} · ${m.title}'),
+      subtitle: m == null || iosUiNow ? null : (multi ? '${t('Во всех модулях')} (${targets.length})' : '${m.name}, ${m.title}'),
       scroll: false,
       padding: EdgeInsets.zero,
       // При прокрутке поле поиска прилипает к верху окна и становится ниже (46 → 38); выбор области,
@@ -844,7 +844,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(_historyOpen ? t('Свернуть') : '${t('Раскрыть все')} · ${_history.length > 50 ? 50 : _history.length}', style: TextStyle(fontSize: 14.1, fontWeight: FontWeight.w600, color: pal.accent)),
+                  Text(_historyOpen ? t('Свернуть') : '${t('Раскрыть все')} (${_history.length > 50 ? 50 : _history.length})', style: TextStyle(fontSize: 14.1, fontWeight: FontWeight.w600, color: pal.accent)),
                   const SizedBox(width: 4),
                   AnimatedRotation(turns: _historyOpen ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: AIcon(ico(LucideIcons.chevronDown), size: 16, color: pal.accent)),
                 ]),

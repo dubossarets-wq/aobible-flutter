@@ -575,7 +575,7 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
       action = ModPill(
         pal: pal,
         label: t('Скачать'),
-        tip: m.size > 0 ? '${t('Скачать')} · ${fmtSize(m.size)}' : null,
+        tip: m.size > 0 ? '${t('Скачать')}, ${fmtSize(m.size)}' : null,
         onTap: () => _install(m.cat ?? CatalogEntry(m.json)),
       );
     }
@@ -593,7 +593,7 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
     // «Новый» — модуль появился в каталоге за последние 7 дней (поле added каталога)
     final addedAt = DateTime.tryParse('${m.cat?.json['added'] ?? m.json['added'] ?? ''}');
     final isNew = addedAt != null && DateTime.now().difference(addedAt).inDays < 7;
-    final meta = [if (m.language.isNotEmpty) langName(m.language), if (m.json['online'] != null) t('по сети') else if (installed == null && m.size > 0) fmtSize(m.size)].join(' · ');
+    final meta = [if (m.language.isNotEmpty) langName(m.language), if (m.json['online'] != null) t('по сети') else if (installed == null && m.size > 0) fmtSize(m.size)].join(', ');
     void toggle() => setState(() {
           _was = _open;
           _open = open ? null : m.id;
@@ -701,8 +701,8 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
   Widget _details(_Item m, Palette pal, bool isPrimary, bool updatable, bool busy) {
     final installed = m.installed;
     final facts = <(String, String)>[
-      (t('Вид'), t(moduleTypeNames[m.type] ?? m.type) + (m.str('dictionaryKind') != null ? ' · ${m.str('dictionaryKind') == 'strongs' ? t('по номерам Стронга') : t('по словам')}' : '')),
-      if (_stats(m) != null || m.size > 0) (t('Объём'), [?_stats(m), if (m.size > 0) fmtSize(m.size)].join(' · ')),
+      (t('Вид'), t(moduleTypeNames[m.type] ?? m.type) + (m.str('dictionaryKind') != null ? ', ${m.str('dictionaryKind') == 'strongs' ? t('по номерам Стронга') : t('по словам')}' : '')),
+      if (_stats(m) != null || m.size > 0) (t('Объём'), [?_stats(m), if (m.size > 0) fmtSize(m.size)].join(', ')),
       if (m.language.isNotEmpty) (t('Язык'), langName(m.language)),
       if (m.json['online'] != null) (t('Чтение'), t('по сети (API.Bible): главы приходят, когда вы их открываете')),
       if (m.str('version') != null) (t('Версия'), m.str('version')!),
@@ -739,7 +739,7 @@ class _LibrarySheetState extends ConsumerState<LibrarySheet> {
           if (installed == null && !m.unavailable && m.json['online'] != null)
             AobButton(small: true, kind: BtnKind.primary, icon: LucideIcons.plus, label: t('Добавить'), onTap: busy ? null : () => _install(m.cat ?? CatalogEntry(m.json))),
           if (installed == null && !m.unavailable && m.json['online'] == null)
-            AobButton(small: true, kind: BtnKind.primary, icon: LucideIcons.download, label: '${t('Скачать')}${m.size > 0 ? ' · ${fmtSize(m.size)}' : ''}', onTap: busy ? null : () => _install(m.cat ?? CatalogEntry(m.json))),
+            AobButton(small: true, kind: BtnKind.primary, icon: LucideIcons.download, label: '${t('Скачать')}${m.size > 0 ? ', ${fmtSize(m.size)}' : ''}', onTap: busy ? null : () => _install(m.cat ?? CatalogEntry(m.json))),
           if (installed != null && m.cat != null && !m.cat!.unavailable && m.json['online'] == null)
             AobButton(small: true, icon: LucideIcons.refreshCw, label: updatable ? t('Обновить') : t('Переустановить'), onTap: busy ? null : () => _install(m.cat!)),
           if (installed != null) ConfirmButton(small: true, icon: LucideIcons.trash2, label: t('Удалить'), confirmText: t('Удалить'), onConfirm: () => _remove(m)),

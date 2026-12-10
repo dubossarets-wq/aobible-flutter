@@ -41,7 +41,7 @@ class PlanReturnPill extends ConsumerWidget {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       AIcon(ico(LucideIcons.cornerUpLeft), size: 16, color: pal.onAccent),
                       const SizedBox(width: 7),
-                      Text(t('К плану · {done} из {total}', {'done': '$done', 'total': '${rs.length}'}), style: TextStyle(fontSize: 14.7, fontWeight: FontWeight.w600, color: pal.onAccent)),
+                      Text(t('К плану: {done} из {total}', {'done': '$done', 'total': '${rs.length}'}), style: TextStyle(fontSize: 14.7, fontWeight: FontWeight.w600, color: pal.onAccent)),
                     ]),
                   ),
                 ),

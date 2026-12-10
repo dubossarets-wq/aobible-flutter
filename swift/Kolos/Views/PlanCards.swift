@@ -59,7 +59,7 @@ struct PlanCard: View {
                         bigButton("Читать день", icon: "book.fill", fill: Color.accentColor, text: .white) { dayRef = DayRef(id: today) }
                     }
                     if let first = behind.first {
-                        bigButton("Догнать · \(behind.count)", icon: "forward.end.fill", fill: Color.accentColor.opacity(0.14), text: Color.accentColor) { dayRef = DayRef(id: first) }
+                        bigButton("Догнать (\(behind.count))", icon: "forward.end.fill", fill: Color.accentColor.opacity(0.14), text: Color.accentColor) { dayRef = DayRef(id: first) }
                     }
                 }
             }
@@ -142,7 +142,7 @@ struct PlanCard: View {
                         .font(.title2.weight(.bold))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("День \(min(today + 1, total)) из \(total)" + (planEnd(plan, lang).map { " · до \($0)" } ?? ""))
+                    Text("День \(min(today + 1, total)) из \(total)" + (planEnd(plan, lang).map { ", до \($0)" } ?? ""))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -265,7 +265,7 @@ struct PlanDetailView: View {
                         Button {
                             withAnimation { proxy.scrollTo("d\(min(today, max(total - 1, 0)))", anchor: .center) }
                         } label: {
-                            Label("К сегодняшнему дню · день \(min(today + 1, total))", systemImage: "scope")
+                            Label("К сегодняшнему дню, день \(min(today + 1, total))", systemImage: "scope")
                         }
                     }
                     ForEach(all) { b in
@@ -275,7 +275,7 @@ struct PlanDetailView: View {
                                 ForEach(days, id: \.self) { d in row(plan, d, today) }
                             } header: {
                                 let done = b.range.filter { PlanLogic.dayDone(plan, $0) }.count
-                                Text("Дни \(b.range.lowerBound + 1)–\(b.range.upperBound) · \(done)/\(b.range.count)")
+                                Text("Дни \(b.range.lowerBound + 1)–\(b.range.upperBound), \(done)/\(b.range.count)")
                             }
                             .id("b\(b.id)")
                         }
@@ -339,7 +339,7 @@ struct PlanDetailView: View {
                         if d == today { Text("сегодня").font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor) }
                         if missed { Text("пропущен").font(.caption).foregroundStyle(.secondary) }
                     }
-                    Text(plan.readings[d].map { PlanLogic.readingLabel($0) }.joined(separator: " · "))
+                    Text(plan.readings[d].map { PlanLogic.readingLabel($0) }.joined(separator: ", "))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

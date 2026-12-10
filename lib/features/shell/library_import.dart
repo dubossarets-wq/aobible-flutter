@@ -137,9 +137,9 @@ class _ImportTabState extends ConsumerState<ImportTab> {
   String _stats(Map<String, dynamic> m) {
     final s = (m['stats'] as Map?) ?? const {};
     return switch (m['type']) {
-      'bible' => ' · ${t('{books} кн., {verses} стихов', {'books': '${s['books']}', 'verses': fmtNum(s['verses'] as int? ?? 0)})}${(m['features'] as Map?)?['strongs'] == true ? ', ${t('есть номера Стронга')}' : ''}',
-      'dictionary' => ' · ${t('{n} статей', {'n': fmtNum(s['entries'] as int? ?? 0)})}',
-      'crossrefs' => ' · ${t('ссылки для {n} стихов', {'n': fmtNum(s['verses'] as int? ?? 0)})}',
+      'bible' => ', ${t('{books} кн., {verses} стихов', {'books': '${s['books']}', 'verses': fmtNum(s['verses'] as int? ?? 0)})}${(m['features'] as Map?)?['strongs'] == true ? ', ${t('есть номера Стронга')}' : ''}',
+      'dictionary' => ', ${t('{n} статей', {'n': fmtNum(s['entries'] as int? ?? 0)})}',
+      'crossrefs' => ', ${t('ссылки для {n} стихов', {'n': fmtNum(s['verses'] as int? ?? 0)})}',
       _ => '',
     };
   }
@@ -161,7 +161,7 @@ class _ImportTabState extends ConsumerState<ImportTab> {
           const SizedBox(height: 10),
           AobButton(kind: BtnKind.primary, label: t('Выбрать файлы'), onTap: _pick),
           const SizedBox(height: 10),
-          Text(t('Переводы, словари, параллельные места · .json или .json.gz'), textAlign: TextAlign.center, style: TextStyle(fontSize: 13.1, color: pal.muted, height: 1.4)),
+          Text(t('Переводы, словари, параллельные места, .json или .json.gz'), textAlign: TextAlign.center, style: TextStyle(fontSize: 13.1, color: pal.muted, height: 1.4)),
         ]),
       ),
       for (final it in _items) _card(it, pal, store),
@@ -215,7 +215,7 @@ class _ImportTabState extends ConsumerState<ImportTab> {
           Flexible(child: Text('${m?['name'] ?? it.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: pal.text))),
         ]),
         const SizedBox(height: 2),
-        Text('${it.name} · ${fmtSize(it.bytes.length)}', style: TextStyle(fontSize: 13.1, color: pal.muted)),
+        Text('${it.name}, ${fmtSize(it.bytes.length)}', style: TextStyle(fontSize: 13.1, color: pal.muted)),
         if (it.state == 'reading' || it.state == 'installing') ...[const SizedBox(height: 8), AobProgress(value: it.p, label: it.label)],
         if (it.state == 'error') ...[
           const SizedBox(height: 8),
@@ -229,7 +229,7 @@ class _ImportTabState extends ConsumerState<ImportTab> {
           const SizedBox(height: 8),
           Text.rich(
             TextSpan(children: [
-              TextSpan(text: '${t('Тип: {type}', {'type': t(moduleTypeNames[m['type']] ?? '${m['type']}')})}${m['dictionaryKind'] != null ? ' (${m['dictionaryKind'] == 'strongs' ? t('по номерам Стронга') : t('по словам')})' : ''} · id: '),
+              TextSpan(text: '${t('Тип: {type}', {'type': t(moduleTypeNames[m['type']] ?? '${m['type']}')})}${m['dictionaryKind'] != null ? ' (${m['dictionaryKind'] == 'strongs' ? t('по номерам Стронга') : t('по словам')})' : ''}, id: '),
               TextSpan(text: '${m['id']}', style: const TextStyle(fontFamily: 'monospace')),
               TextSpan(text: _stats(m)),
               TextSpan(text: '\n${t('Лицензия: {license}', {'license': '${m['license']}'})}'),

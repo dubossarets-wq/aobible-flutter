@@ -93,8 +93,8 @@ extension ModuleStore {
 
     /// Заголовок статьи Стронга: слово оригинала и номер
     static func strongWord(_ e: [String: Any], _ key: String) -> String {
-        if let l = e["lemma"] as? String, !l.isEmpty { return "\(l) · \(key)" }
-        if let w = e["word"] as? String, !w.isEmpty { return "\(w) · \(key)" }
+        if let l = e["lemma"] as? String, !l.isEmpty { return "\(l), \(key)" }
+        if let w = e["word"] as? String, !w.isEmpty { return "\(w), \(key)" }
         return key
     }
 }

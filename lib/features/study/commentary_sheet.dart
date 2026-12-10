@@ -59,16 +59,16 @@ class _CommentarySheetState extends ConsumerState<CommentarySheet> {
       if (cur != null) {
         for (final it in cur.items) {
           children.add(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            H4('${fmtOsis(it.ref, full: true)}${it.title.isNotEmpty ? ' · ${it.title}' : ''}'),
+            H4('${fmtOsis(it.ref, full: true)}${it.title.isNotEmpty ? ', ${it.title}' : ''}'),
             CommentaryText(text: it.text, pane: widget.pane, at: widget.at, book: widget.at.book, chapter: widget.at.chapter, style: TextStyle(fontSize: fs, height: 1.6)),
           ]));
         }
         final m = cur.module;
-        children.add(SourceNote([m.name, m.meta['author'], m.meta['license']].where((x) => x != null && x.toString().isNotEmpty).join(' · ')));
+        children.add(SourceNote([m.name, m.meta['author'], m.meta['license']].where((x) => x != null && x.toString().isNotEmpty).join(', ')));
       }
     }
     return SheetScaffold(
-      title: t('Комментарий · {ref}', {'ref': fmtRef(widget.at)}),
+      title: t('Комментарий: {ref}', {'ref': fmtRef(widget.at)}),
       subtitle: cur?.module.title,
       body: SheetList(children: children),
     );

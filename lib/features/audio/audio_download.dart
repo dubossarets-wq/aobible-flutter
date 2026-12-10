@@ -57,7 +57,7 @@ class BookDownloads {
     try {
       final bytes = await OfflineAudio.downloadBook(pack, book, cancel: _cancel, onProgress: (done, total, b) {
         progress.value = done / total;
-        note.value = DlNote(t('Скачиваю «{book}»: {done} из {total} · {size}', {'book': name, 'done': '$done', 'total': '$total', 'size': mb(b)}));
+        note.value = DlNote(t('Скачиваю «{book}»: {done} из {total}, {size}', {'book': name, 'done': '$done', 'total': '$total', 'size': mb(b)}));
       });
       note.value = DlNote(t('«{book}» скачана ({size})', {'book': name, 'size': mb(bytes)}), ok: true);
     } catch (e) {

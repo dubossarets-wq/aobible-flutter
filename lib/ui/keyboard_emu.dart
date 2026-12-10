@@ -71,7 +71,7 @@ class _KeyboardEmuState extends State<KeyboardEmu> {
                 top: false,
                 child: Stack(children: [
                   const Center(
-                    child: Text('Эмуляция клавиатуры\nпечатайте на клавиатуре компьютера · F8 — выключить',
+                    child: Text('Эмуляция клавиатуры\nпечатайте на клавиатуре компьютера, F8 — выключить',
                         textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFB8BCC4), fontSize: 13, height: 1.5)),
                   ),
                   Positioned(

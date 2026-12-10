@@ -197,7 +197,7 @@ struct PlaceDetail: View {
                 }
             }
             Section {
-                Text("\(place.moduleName) · \(place.license.isEmpty ? "OpenBible.info, CC BY 4.0" : place.license)").font(.caption).foregroundStyle(.secondary)
+                Text("\(place.moduleName), \(place.license.isEmpty ? "OpenBible.info, CC BY 4.0" : place.license)").font(.caption).foregroundStyle(.secondary)
             }
         }
         .navigationTitle(place.name)

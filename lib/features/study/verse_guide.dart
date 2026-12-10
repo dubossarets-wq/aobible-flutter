@@ -128,7 +128,7 @@ class _VerseGuideSheetState extends ConsumerState<VerseGuideSheet> {
         ]));
       }
       if (d.words.isNotEmpty) {
-        children.add(_Sec(LucideIcons.languages, t('Слова оригинала · по {module}', {'module': d.tagged ?? ''}), [
+        children.add(_Sec(LucideIcons.languages, t('Слова оригинала, по {module}', {'module': d.tagged ?? ''}), [
           LayoutBuilder(builder: (context, box) {
             // grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap 6
             final n = ((box.maxWidth + 6) / 156).floor().clamp(1, 8);
@@ -173,7 +173,7 @@ class _VerseGuideSheetState extends ConsumerState<VerseGuideSheet> {
         ]));
       }
     }
-    return SheetScaffold(title: t('Всё о стихе · {ref}', {'ref': fmtRef(at)}), body: SheetList(children: children));
+    return SheetScaffold(title: t('Всё о стихе: {ref}', {'ref': fmtRef(at)}), body: SheetList(children: children));
   }
 
   static String _cut(String s) => s.length > 220 ? '${s.substring(0, 220)}…' : s;
@@ -229,7 +229,7 @@ class _WordCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = paletteOf(ref);
     final heb = w.num.startsWith('H');
-    final meta = '${w.num}${w.xlit != null ? ' · ${w.xlit}' : ''}${w.def != null ? ' · ${w.def}' : ''}';
+    final meta = '${w.num}${w.xlit != null ? ', ${w.xlit}' : ''}${w.def != null ? ', ${w.def}' : ''}';
     return Material(
       color: iosUiNow ? iosCardAt(pal, IosElevated.of(context)) : pal.bg,
       shape: iosUiNow ? RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(iosRadius)) : RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRadius * 0.75), side: BorderSide(color: pal.line)),

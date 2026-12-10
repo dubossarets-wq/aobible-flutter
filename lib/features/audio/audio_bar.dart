@@ -116,7 +116,7 @@ class _AudioBarState extends ConsumerState<AudioBar> with SingleTickerProviderSt
         final left = sleepLeftMinutes(a.sleep);
         final sub = a.error != null
             ? a.error!
-            : [if (left != null) t('сон через {n} мин', {'n': '$left'}) else if (a.sleep?.kind == 'chapter') t('до конца главы')].join(' · ');
+            : [if (left != null) t('сон через {n} мин', {'n': '$left'}) else if (a.sleep?.kind == 'chapter') t('до конца главы')].join(', ');
         final r = a.ref;
         void expand() => a.canExpand ? openAudioPlayer(context) : null;
         final recorded = a.source != null && r != null;
@@ -280,7 +280,7 @@ class _ListenHere extends StatelessWidget {
         }
 
         final label = [
-          '${t('Слушать отсюда')} · $refText',
+          '${t('Слушать отсюда')}: $refText',
           t('Слушать отсюда'),
           t('Отсюда'),
         ].firstWhere((s) => w(s) <= avail, orElse: () => t('Отсюда'));

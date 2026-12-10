@@ -50,7 +50,7 @@ Uri problemReportUri({required String subject, required String intro, required S
   final info = [
     'Колос $appVersion (Flutter${kReleaseMode ? '' : ', debug'})',
     '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
-    '${screen.width.round()}×${screen.height.round()} · $currentLang',
+    '${screen.width.round()}×${screen.height.round()}, $currentLang',
     'modules: ${modules.length} — ${modules.take(40).join(', ')}',
     errors.isNotEmpty ? 'errors:\n${errors.map((e) => '${e['t']} ${e['m']}').join('\n')}' : 'errors: —',
   ].join('\n');

@@ -227,13 +227,11 @@ class _PopoverState extends ConsumerState<_Popover> {
     final go = AIcon(ico(LucideIcons.chevronRight), size: 16, color: pal.muted);
     final tabular = base.copyWith(color: pal.text, fontFeatures: const [FontFeature.tabularFigures()], letterSpacing: 0.16);
 
-    // Пункты других функций («Название · Карта»): значок места, название, «·», подпись, стрелка
+    // Пункты других функций («Название · Карта»): значок места, название, подпись, стрелка
     Widget place(WordMenuItem x) => _item(pal, [
           AIcon(ico(LucideIcons.mapPin), size: 17, color: pal.accent),
           const SizedBox(width: 10),
           Text(x.label, style: tabular.copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(width: 10),
-          Text('·', style: base.copyWith(color: pal.muted)),
           const SizedBox(width: 10),
           Expanded(child: Text(x.sub ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: base.copyWith(color: pal.text))),
           const SizedBox(width: 10),

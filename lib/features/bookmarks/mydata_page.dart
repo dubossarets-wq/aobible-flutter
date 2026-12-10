@@ -140,7 +140,7 @@ class _MyDataPageState extends ConsumerState<MyDataPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(fmtDate(b.at, year: true), style: TextStyle(fontWeight: FontWeight.w700, color: pal.text, fontFeatures: const [FontFeature.tabularFigures()])),
                   const SizedBox(height: 6),
-                  Text('${reasonLabel(b.reason)} · ${t('закладок {bookmarks}, заметок {notes}, любимых {favorites}', {'bookmarks': '${b.bookmarks}', 'notes': '${b.notes}', 'favorites': '${b.favorites}'})}', style: TextStyle(fontSize: 14.4, height: 1.4, color: pal.muted)),
+                  Text('${reasonLabel(b.reason)}, ${t('закладок {bookmarks}, заметок {notes}, любимых {favorites}', {'bookmarks': '${b.bookmarks}', 'notes': '${b.notes}', 'favorites': '${b.favorites}'})}', style: TextStyle(fontSize: 14.4, height: 1.4, color: pal.muted)),
                   const SizedBox(height: 6),
                   ConfirmButton(small: true, icon: LucideIcons.rotateCcw, label: t('Восстановить эту копию'), confirmLabel: t('Восстановить'), onConfirm: () => _restore(() => restoreBackup(b.at))),
                 ]),

@@ -270,7 +270,7 @@ class _AppearanceSheetState extends ConsumerState<AppearanceSheet> {
       'font': t(fontOf(s).label),
       'nums': nums.isEmpty ? t('выкл') : nums.join(', '),
       'colors': over.isEmpty ? t('Как в теме') : t('Свои цвета: {n}', {'n': '${over.length}'}),
-      'ui': [if (s.get<bool>('focusMode')) t('Чтение без кнопок'), t('Кнопки в тексте, меню, верхняя панель')].join(' · '),
+      'ui': [if (s.get<bool>('focusMode')) t('Чтение без кнопок'), t('Кнопки в тексте, меню, верхняя панель')].join(', '),
       'bg': bgStamp(s) != 0 ? t('С картинкой') : t('Без фона'),
       'comments': _commentsSub(s),
     };
@@ -723,7 +723,7 @@ class _AppearanceSheetState extends ConsumerState<AppearanceSheet> {
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        [if (m.title != m.name) m.title, langDisplayNames[currentLang]?[m.language] ?? m.language].join(' · '),
+                        [if (m.title != m.name) m.title, langDisplayNames[currentLang]?[m.language] ?? m.language].join(', '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: iosUiNow ? 15 : 12.6, height: 1.35, color: pal.muted),

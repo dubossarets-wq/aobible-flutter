@@ -337,7 +337,7 @@ class _Credits extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(color: const Color(0xDBFFFFFF), borderRadius: BorderRadius.circular(6)),
         padding: const EdgeInsets.symmetric(horizontal: 5),
-        child: Text(sat ? (osm ? '$satelliteCredit · $osmCredit' : satelliteCredit) : osmCredit, style: style),
+        child: Text(sat ? (osm ? '$satelliteCredit, $osmCredit' : satelliteCredit) : osmCredit, style: style),
       ),
     );
   }
@@ -377,7 +377,7 @@ class _PlaceCard extends StatelessWidget {
                   child: Text.rich(
                     TextSpan(children: [
                       TextSpan(text: place.name, style: TextStyle(fontWeight: FontWeight.w700, color: pal.text)),
-                      if (place.type.isNotEmpty) TextSpan(text: ' · ${place.type}', style: muted),
+                      if (place.type.isNotEmpty) TextSpan(text: ', ${place.type}', style: muted),
                     ]),
                     maxLines: 1,
                     softWrap: false,
@@ -450,7 +450,7 @@ class _PlaceCard extends StatelessWidget {
                           AIcon(ico(LucideIcons.externalLink), size: 12, color: pal.accent),
                         ]),
                       ),
-                      Text(' · ${place.license.isEmpty ? 'OpenBible.info, CC BY 4.0' : place.license}', style: TextStyle(color: pal.muted, fontSize: 12.8)),
+                      Text(', ${place.license.isEmpty ? 'OpenBible.info, CC BY 4.0' : place.license}', style: TextStyle(color: pal.muted, fontSize: 12.8)),
                     ]),
                   ),
                 ]),

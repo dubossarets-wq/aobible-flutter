@@ -486,7 +486,7 @@ class _TourOverlayState extends ConsumerState<TourOverlay> with SingleTickerProv
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
       decoration: BoxDecoration(color: pal.panel, borderRadius: BorderRadius.circular(kRadius + 4), boxShadow: const [BoxShadow(color: Color(0x52000000), blurRadius: 34, offset: Offset(0, 12))]),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(t('{title} · шаг {n} из {total}', {'title': t(tour.title), 'n': '${st.step + 1}', 'total': '${steps.length}'}), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: pal.muted, decoration: TextDecoration.none)),
+        Text(t('{title}, шаг {n} из {total}', {'title': t(tour.title), 'n': '${st.step + 1}', 'total': '${steps.length}'}), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: pal.muted, decoration: TextDecoration.none)),
         const SizedBox(height: 3),
         Text(t(step.text), style: TextStyle(fontSize: 17.3, height: 1.5, fontWeight: FontWeight.w400, color: pal.text, decoration: TextDecoration.none)),
       ]),

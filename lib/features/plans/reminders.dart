@@ -239,7 +239,7 @@ Future<void> _schedule() async {
     } else if (pending == 0) {
       reminderStatus.value = t('Телефон не принял напоминания: проверьте разрешения приложения');
     } else {
-      reminderStatus.value = '${t('Поставлено напоминаний')}: $pending · ${t('ближайшее')} ${_when(all.first.at)}';
+      reminderStatus.value = '${t('Поставлено напоминаний')}: $pending, ${t('ближайшее')} ${_when(all.first.at)}';
     }
   } catch (e) {
     debugPrint('Напоминания: $e');

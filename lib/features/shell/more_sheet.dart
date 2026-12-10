@@ -95,7 +95,7 @@ class MoreSheet extends ConsumerWidget {
         _Entry(
           icon: LucideIcons.circlePlay,
           label: t('К последней закладке'),
-          sub: '${Books.instance.meta('${last['book']}').short} ${last['chapter']}:${last['verse']}${'${last['text'] ?? ''}'.isNotEmpty ? ' · ${last['text']}' : ''}',
+          sub: '${Books.instance.meta('${last['book']}').short} ${last['chapter']}:${last['verse']}${'${last['text'] ?? ''}'.isNotEmpty ? ', ${last['text']}' : ''}',
           order: 2,
           run: act((_, r) => r.read(panesProvider.notifier).navigate(idx, VerseRef('${last['book']}', last['chapter'] as int, last['verse'] as int))),
         ),
