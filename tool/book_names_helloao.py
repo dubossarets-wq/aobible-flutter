@@ -1,10 +1,10 @@
 """Названия книг Библии на языках переводов каталога — из открытого API helloao (bible.helloao.org).
 Для каждого языка — перевод с наибольшим числом книг; берём commonName (обиходное название).
-Выход: G:/aobible-flutter/swift/Kolos/Resources/book-names.json  {lang: {OSIS: name}}"""
+Выход: G:/Kolos/aobible-flutter/swift/Kolos/Resources/book-names.json  {lang: {OSIS: name}}"""
 import json, sys, time, urllib.request, os, unicodedata
 sys.stdout.reconfigure(encoding='utf-8')
 
-OUT = r'G:\aobible-flutter\swift\Kolos\Resources\book-names.json'
+OUT = r'G:\Kolos\aobible-flutter\swift\Kolos\Resources\book-names.json'
 WORK = os.path.dirname(os.path.abspath(sys.argv[1]))
 avail = json.load(open(sys.argv[1], encoding='utf-8'))['translations']
 

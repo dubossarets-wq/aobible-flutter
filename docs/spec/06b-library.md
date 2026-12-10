@@ -2,7 +2,7 @@
 
 Составлено по полному чтению: `lib/features/shell/{library_sheet,library_import,module_import,starter}.dart`, `lib/core/{modules,apibible,helloao,versification,net}.dart`, `lib/ui/bootstrap_screen.dart` (первая установка),
 `lib/main.dart`, `lib/features/shell/shell.dart` (порядок запуска). Для связей читались: `lib/features/shell/{sheet,prefs_sheet,more_sheet}.dart`, `lib/ui/home_screen.dart` (`_repair`, окно выбора перевода), `lib/ui/reader_pane.dart` (чтение по сети),
-`lib/core/panes.dart` (`repairModules`), `lib/features/study/study_tables.dart` (`studyTypes`). Данные: `G:\AO Bible\public\modules\catalog.json` (118 модулей), `scripts\apibible-catalog.json` (164 перевода), `scripts\helloao-catalog.json` (1423 перевода),
+`lib/core/panes.dart` (`repairModules`), `lib/features/study/study_tables.dart` (`studyTypes`). Данные: `G:\Kolos\AO Bible\public\modules\catalog.json` (118 модулей), `scripts\apibible-catalog.json` (164 перевода), `scripts\helloao-catalog.json` (1423 перевода),
 `scripts\build.mjs` (как собирается `catalog-more.json`, `lang-names.json`, поле `added`).
 Дизайн не нужен: только функциональность, расположение, значения, тексты. **[уточнить]** — не видно из прочитанных файлов. **[Swift]** — коротко о расхождении; полный список — в последнем разделе.
 Окно «Поиск»/«Перейти» — `06a-search-navigator.md`; приветствие, инструкция, «О приложении», язык интерфейса — `06c-shell.md`.

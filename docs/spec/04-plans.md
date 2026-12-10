@@ -3,7 +3,7 @@
 Составлено по полному чтению: `lib/features/plans/{plans,plans_sheet,plan_logic,plan_store,plan_view,plan_mode,plan_return,reminders,verse_card,verse_image,verse_list,verse_text,verse_widget,ui_kit,loc,net_cache}.dart`.
 Чтобы связать окна, дополнительно читались места вызова: `lib/core/panes.dart` (`planMode`, `navigate`), `lib/ui/home_screen.dart` (замена читалки страницей плана, вкладки),
 `lib/ui/reader_pane.dart` (учёт «глава прочитана»), `lib/features/hub.dart`, `lib/ui/kit.dart` (`aobSnackBar`, `closeToReader`), `lib/features/bookmarks/selection_bar.dart` (вход «Картинка со стихом»),
-`lib/core/net.dart` (адреса сайта). Данные: `G:\AO Bible\public\plans\{index,mcheyne,bible-year,nt-90,ps-prov-31,gospels-30}.json`, `public\images\verse-bg\index.json`.
+`lib/core/net.dart` (адреса сайта). Данные: `G:\Kolos\AO Bible\public\plans\{index,mcheyne,bible-year,nt-90,ps-prov-31,gospels-30}.json`, `public\images\verse-bg\index.json`.
 Дизайн (цвета, радиусы, тени) не нужен: только функциональность, расположение, значения, тексты.
 **[уточнить]** — не видно из прочитанных файлов; смотреть другие файлы Flutter или телефон.
 **[Swift]** — коротко о расхождении; полный список — в последнем разделе.
