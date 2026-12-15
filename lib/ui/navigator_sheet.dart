@@ -39,6 +39,10 @@ const _categories = <(String, int, List<String>)>[
 ];
 const _otherCat = ('Другие книги', 0xff8a8172, <String>[]);
 
+/// Разделы и неканонические книги — и для раздела «Рукописи» (manuscripts.dart)
+List<(String, int, List<String>)> get bookCategories => _categories;
+bool isDcBook(String id) => _dcIds.contains(id);
+
 /// Книги с пометкой dc в справочнике (неканонические): в списке — со звёздочкой «*»
 const _dcIds = {'PrMan', '1Esd', 'Tob', 'Jdt', 'Wis', 'Sir', 'EpJer', 'Bar', '1Macc', '2Macc', '3Macc', '2Esd'};
 

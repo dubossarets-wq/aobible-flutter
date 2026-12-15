@@ -3,6 +3,7 @@
 // подпись с автором и лицензией. Картинки не хранятся в приложении — загружаются с Wikimedia Commons.
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,10 +14,13 @@ import 'share_image.dart';
 import 'study_data.dart';
 import '../../ui/ios_style.dart';
 
-const _maxScale = 5.0;
+const _maxScale = 8.0;
 const _tapScale = 2.5;
 
-Future<void> openImageViewer(BuildContext context, {required VerseRef at, required List<Map<String, dynamic>> items}) {
+/// heading — своя строка вверху (по умолчанию место стиха), start — с какой картинки начать.
+/// У картинки: img, title, author, year, license, src; для снимков рукописей ещё note (строка под названием),
+/// srcLabel (подпись ссылки), error (текст, если не загрузилась), noShare (снимок библиотеки — не пересылаем).
+Future<void> openImageViewer(BuildContext context, {required VerseRef at, required List<Map<String, dynamic>> items, String? heading, int start = 0, String? prevLabel, String? nextLabel}) {
   if (items.isEmpty) return Future.value();
   return showGeneralDialog<void>(
     context: context,
@@ -25,20 +29,22 @@ Future<void> openImageViewer(BuildContext context, {required VerseRef at, requir
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 180),
     transitionBuilder: (c, a, s, child) => FadeTransition(opacity: a, child: child),
-    pageBuilder: (c, a, s) => _Viewer(at: at, items: items),
+    pageBuilder: (c, a, s) => _Viewer(at: at, items: items, heading: heading, start: start, prevLabel: prevLabel, nextLabel: nextLabel),
   );
 }
 
 class _Viewer extends StatefulWidget {
-  const _Viewer({required this.at, required this.items});
+  const _Viewer({required this.at, required this.items, this.heading, this.start = 0, this.prevLabel, this.nextLabel});
   final VerseRef at;
   final List<Map<String, dynamic>> items;
+  final String? heading, prevLabel, nextLabel;
+  final int start;
   @override
   State<_Viewer> createState() => _ViewerState();
 }
 
 class _ViewerState extends State<_Viewer> {
-  int _i = 0;
+  late int _i = widget.start.clamp(0, widget.items.length - 1);
   double _fade = 0; // фон бледнеет, пока картинку тянут вниз
 
   void _go(int d) => setState(() => _i = (_i + d).clamp(0, widget.items.length - 1));
@@ -73,11 +79,13 @@ class _ViewerState extends State<_Viewer> {
           Padding(
             padding: EdgeInsets.fromLTRB(16, top + 6, 8, 6),
             child: Row(children: [
-              Expanded(child: Text(fmtRef(widget.at), style: const TextStyle(fontWeight: FontWeight.w700))),
+              Expanded(child: Text(widget.heading ?? fmtRef(widget.at), style: const TextStyle(fontWeight: FontWeight.w700))),
               if (items.length > 1) Text(t('{n} из {total}', {'n': '${_i + 1}', 'total': '${items.length}'}), style: const TextStyle(fontSize: 13.6, color: Color(0xBFF2EFE9))),
               const SizedBox(width: 6),
-              _RoundBtn(icon: LucideIcons.share2, label: t('Поделиться'), onTap: () => shareRemoteImage(item['img'] as String, name: fmtRef(widget.at), text: _caption(item))),
-              const SizedBox(width: 6),
+              if (item['noShare'] != true) ...[
+                _RoundBtn(icon: LucideIcons.share2, label: t('Поделиться'), onTap: () => shareRemoteImage(item['img'] as String, name: fmtRef(widget.at), text: _caption(item))),
+                const SizedBox(width: 6),
+              ],
               _RoundBtn(icon: LucideIcons.x, label: t('Закрыть'), onTap: () => Navigator.pop(context)),
             ]),
           ),
@@ -85,8 +93,8 @@ class _ViewerState extends State<_Viewer> {
             child: Stack(children: [
               _Zoomable(key: ValueKey(item['img']), item: item, onSwipe: _go, onPull: (y) => setState(() => _fade = y), onClose: () => Navigator.pop(context)),
               if (items.length > 1) ...[
-                Positioned(left: 8, top: 0, bottom: 0, child: Center(child: _RoundBtn(icon: LucideIcons.chevronLeft, label: t('Предыдущая картинка'), onTap: _i == 0 ? null : () => _go(-1)))),
-                Positioned(right: 8, top: 0, bottom: 0, child: Center(child: _RoundBtn(icon: LucideIcons.chevronRight, label: t('Следующая картинка'), onTap: _i == items.length - 1 ? null : () => _go(1)))),
+                Positioned(left: 8, top: 0, bottom: 0, child: Center(child: _RoundBtn(icon: LucideIcons.chevronLeft, label: widget.prevLabel ?? t('Предыдущая картинка'), onTap: _i == 0 ? null : () => _go(-1)))),
+                Positioned(right: 8, top: 0, bottom: 0, child: Center(child: _RoundBtn(icon: LucideIcons.chevronRight, label: widget.nextLabel ?? t('Следующая картинка'), onTap: _i == items.length - 1 ? null : () => _go(1)))),
               ],
             ]),
           ),
@@ -96,6 +104,7 @@ class _ViewerState extends State<_Viewer> {
             padding: EdgeInsets.fromLTRB(16, 10, 16, bottom + 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (item['title'] != null) Text('${item['title']}', style: const TextStyle(fontSize: 14.4, fontWeight: FontWeight.w700, height: 1.4)),
+              if (item['note'] != null && '${item['note']}'.isNotEmpty) Text('${item['note']}', style: const TextStyle(fontSize: 13, height: 1.4, color: Color(0xCCF2EFE9))),
               Text.rich(
                 TextSpan(children: [
                   TextSpan(text: author + (license != null ? ', $license' : '')),
@@ -105,7 +114,7 @@ class _ViewerState extends State<_Viewer> {
                       alignment: PlaceholderAlignment.middle,
                       child: GestureDetector(
                         onTap: () => launchUrl(Uri.parse(src), mode: LaunchMode.externalApplication),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [Text(t('источник'), style: const TextStyle(fontSize: 13, decoration: TextDecoration.underline)), const SizedBox(width: 3), AIcon(ico(LucideIcons.externalLink), size: 12)]),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [Text((item['srcLabel'] as String?) ?? t('источник'), style: const TextStyle(fontSize: 13, decoration: TextDecoration.underline)), const SizedBox(width: 3), AIcon(ico(LucideIcons.externalLink), size: 12)]),
                       ),
                     ),
                   ],
@@ -268,6 +277,10 @@ class _ZoomableState extends State<_Zoomable> {
         onPointerMove: _move,
         onPointerUp: _up,
         onPointerCancel: _up,
+        // колёсико мыши (Windows, планшет с мышью) — увеличение вокруг курсора
+        onPointerSignal: (e) {
+          if (e is PointerScrollEvent) _zoomAt((_s * math.exp(-e.scrollDelta.dy * 0.0022)).clamp(1.0, _maxScale), e.position);
+        },
         child: ClipRect(
           child: Transform(
             alignment: Alignment.center,
@@ -279,7 +292,7 @@ class _ZoomableState extends State<_Zoomable> {
               fit: BoxFit.contain,
               headers: const {'User-Agent': 'Kolos/1.0 (https://aobible.app)'},
               loadingBuilder: (c, child, p) => p == null ? child : const Center(child: Spinner(size: 28, color: Color(0xCCF2EFE9))),
-              errorBuilder: (c, e, st) => Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(t('Картинка не загрузилась. Проверьте интернет.'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCF2EFE9))))),
+              errorBuilder: (c, e, st) => Center(child: Padding(padding: const EdgeInsets.all(20), child: Text((item['error'] as String?) ?? t('Картинка не загрузилась. Проверьте интернет.'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCF2EFE9))))),
             ),
           ),
         ),

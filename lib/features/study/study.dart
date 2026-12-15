@@ -1,6 +1,7 @@
 // «Изучение»: выборка над словом и словарные статьи Стронга, подстрочник, параллельные места, комментарии,
 // иллюстрации к стихам, сравнение переводов. Подключение к читалке — только через Hub (hub.dart).
 import '../../core/panes.dart';
+import '../../core/i18n.dart' show t;
 import '../hub.dart';
 import 'compare_sheet.dart';
 import 'concordance_sheet.dart';
@@ -9,6 +10,10 @@ import 'dictionary_sheet.dart';
 import 'commentary_sheet.dart';
 import 'interlinear_sheet.dart';
 import 'manuscripts.dart';
+import 'variants.dart';
+import '../../core/settings.dart' show settingsProvider;
+import '../../ui/kit.dart' show LucideIcons;
+import '../shell/fonts.dart' show menuFlag;
 import 'verse_guide.dart';
 import 'xrefs_sheet.dart';
 import 'study_data.dart';
@@ -30,6 +35,16 @@ void register() {
   Hub.openVerseGuide = openVerseGuide;
   Hub.hasManuscripts = hasManuscripts;
   Hub.openManuscripts = openManuscripts;
+  Hub.openVariants = openVariants;
+  // раздел «Рукописи» в «Ещё»: книги → главы → листы (как на сайте)
+  Hub.moreItems.add(MoreItem(
+    id: 'manuscripts',
+    icon: LucideIcons.bookImage,
+    label: t('Рукописи'),
+    order: 62,
+    run: openManuscriptsBrowser,
+    visible: (ref) => menuFlag(ref.watch(settingsProvider), 'manuscripts'),
+  ));
   // «Статья словаря» в поиске: onArticle запоминает запрос, статья открывается здесь — на всю высоту, как в веб-версии
   Hub.strongSearchCard = (context, ref, pane, strongNum, filter, onOpen, onArticle) => StrongSearchCard(
         num: strongNum,

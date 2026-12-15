@@ -114,6 +114,8 @@ class Hub {
   // «Рукописи»: есть ли стих в рукописях со снимками и окно со ссылками (изучение, manuscripts.dart)
   static bool Function(VerseRef at)? hasManuscripts;
   static void Function(BuildContext context, VerseRef at)? openManuscripts;
+  // «Разночтения»: стих НЗ в девяти печатных изданиях греческого текста (variants.dart)
+  static void Function(BuildContext context, VerseRef at)? openVariants;
   static final List<MoreItem> moreItems = [];
 
   /// Карта места во второй половине экрана (вместо второй панели чтения): что рисовать (даёт функция карт);
@@ -187,6 +189,7 @@ class Hub {
     openVerseImage = null;
     hasManuscripts = null;
     openManuscripts = null;
+    openVariants = null;
     listenFrom = null;
     moreItems.clear();
     mapPaneBuilder = null;
