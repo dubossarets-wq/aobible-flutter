@@ -8,12 +8,13 @@ import 'decorators.dart';
 import 'dictionary_sheet.dart';
 import 'commentary_sheet.dart';
 import 'interlinear_sheet.dart';
+import 'manuscripts.dart';
 import 'verse_guide.dart';
 import 'xrefs_sheet.dart';
 import 'study_data.dart';
 import 'word_popover.dart';
 
-Future<void> _prepare(dynamic ref) => StudyData.ensure();
+Future<void> _prepare(dynamic ref) => Future.wait([StudyData.ensure(), ManuscriptData.ensure()]);
 
 /// Можно вызывать повторно (после смены языка): списки не дублируются
 void register() {
@@ -27,6 +28,8 @@ void register() {
   Hub.openCommentary = (context, ref, pane, at) => openCommentary(context, pane: pane, at: at);
   Hub.openXrefs = (context, ref, pane, at) => openXrefs(context, pane: pane, moduleId: _moduleOf(ref, pane), at: at);
   Hub.openVerseGuide = openVerseGuide;
+  Hub.hasManuscripts = hasManuscripts;
+  Hub.openManuscripts = openManuscripts;
   // «Статья словаря» в поиске: onArticle запоминает запрос, статья открывается здесь — на всю высоту, как в веб-версии
   Hub.strongSearchCard = (context, ref, pane, strongNum, filter, onOpen, onArticle) => StrongSearchCard(
         num: strongNum,

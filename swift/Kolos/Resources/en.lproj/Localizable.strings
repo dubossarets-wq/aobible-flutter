@@ -2003,3 +2003,12 @@
 "Назад ко входу" = "Back to sign in";
 "или войдите через" = "or sign in with";
 "Сменить пароль" = "Change password";
+"Рукописи" = "Manuscripts";
+"Этого стиха нет в рукописях, снимки которых открыты." = "This verse is not in any manuscript with open images.";
+"Сайт кодекса сейчас не отвечает" = "The codex website is not responding right now";
+"Все рукописи с этим стихом" = "All manuscripts with this verse";
+"Список на сайте INTF, Мюнстер" = "List on the INTF website, Münster";
+"Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте." = "The images are kept by the libraries: the app opens the right page on their website.";
+"Рукописи: %@" = "Manuscripts: %1$@";
+"%@ в." = "%1$@th c.";
+"%@ г." = "%1$@";

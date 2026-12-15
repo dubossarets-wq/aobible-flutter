@@ -1992,3 +1992,12 @@
 "Назад ко входу" = "Înapoi la conectare";
 "или войдите через" = "sau conectați-vă cu";
 "Сменить пароль" = "Schimbă parola";
+"Рукописи" = "Manuscrise";
+"Этого стиха нет в рукописях, снимки которых открыты." = "Acest verset nu se află în niciun manuscris cu imagini deschise.";
+"Сайт кодекса сейчас не отвечает" = "Site-ul codexului nu răspunde acum";
+"Все рукописи с этим стихом" = "Toate manuscrisele cu acest verset";
+"Список на сайте INTF, Мюнстер" = "Lista pe site-ul INTF, Münster";
+"Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте." = "Imaginile sunt păstrate de biblioteci: aplicația deschide pagina potrivită pe site-ul lor.";
+"Рукописи: %@" = "Manuscrise: %1$@";
+"%@ в." = "sec. %1$@";
+"%@ г." = "anul %1$@";

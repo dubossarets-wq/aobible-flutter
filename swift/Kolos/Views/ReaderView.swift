@@ -888,6 +888,7 @@ enum StudyPanel: Identifiable {
     case illustrations(Int)
     case collect(Int)
     case guide(Int)
+    case manuscripts(Int)
 
     var id: String {
         switch self {
@@ -899,6 +900,7 @@ enum StudyPanel: Identifiable {
         case .illustrations(let v): return "p\(v)"
         case .collect(let v): return "k\(v)"
         case .guide(let v): return "g\(v)"
+        case .manuscripts(let v): return "m\(v)"
         }
     }
 }
@@ -1273,6 +1275,8 @@ struct ChapterText: View {
                 VerseGuideSheet(module: module, book: book, chapter: chapter, verse: v) { b, c, vv in
                     panes.openSecond(from: pane.id, b, c, vv)
                 }
+            case .manuscripts(let v):
+                ManuscriptsSheet(book: book, chapter: chapter, verse: v)
             }
         }
     }
@@ -2696,6 +2700,10 @@ struct ChapterText: View {
                 } label: { Label("В подборку…", systemImage: "folder.badge.plus") }
                 if selected.count == 1 {
                     Button { panel = .guide(first) } label: { Label("Всё о стихе", systemImage: "list.bullet.rectangle") }
+                    // «Рукописи»: стих в древних рукописях со снимками (папирусы и кодексы НЗ, Синайский, Ленинградский)
+                    if Manuscripts.has(book, chapter, first) {
+                        Button { panel = .manuscripts(first) } label: { Label("Рукописи", systemImage: "scroll") }
+                    }
                 }
                 Button { panel = .commentary(first) } label: { Label("Толкования", systemImage: "text.book.closed") }
                 if selected.count == 1 {

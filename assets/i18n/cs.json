@@ -1573,5 +1573,13 @@
  "У меня есть код восстановления": "Mám obnovovací kód",
  "Назад ко входу": "Zpět na přihlášení",
  "или войдите через": "nebo se přihlaste přes",
- "Сменить пароль": "Změnit heslo"
+ "Сменить пароль": "Změnit heslo",
+  "Рукописи": "Rukopisy",
+  "Все рукописи с этим стихом": "Všechny rukopisy s tímto veršem",
+  "Список на сайте INTF, Мюнстер": "Seznam na webu INTF, Münster",
+  "Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте.": "Snímky uchovávají knihovny: aplikace otevře potřebnou stránku na jejich webu.",
+  "Этого стиха нет в рукописях, снимки которых открыты.": "Tento verš není v rukopisech s otevřenými snímky.",
+  "{n} в.": "{n}. stol.",
+  "{n} г.": "rok {n}",
+  "Сайт кодекса сейчас не отвечает": "Web kodexu momentálně neodpovídá"
 }

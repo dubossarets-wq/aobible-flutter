@@ -111,6 +111,9 @@ class Hub {
   static void Function(BuildContext context, WidgetRef ref, int pane, VerseRef at)? openXrefs; // изучение
   static void Function(BuildContext context, WidgetRef ref, int pane, VerseRef at, String moduleId)? openVerseGuide; // «Всё о стихе», изучение
   static void Function(BuildContext context, WidgetRef ref, List<VerseRef> refs, String moduleId)? openVerseImage; // планы
+  // «Рукописи»: есть ли стих в рукописях со снимками и окно со ссылками (изучение, manuscripts.dart)
+  static bool Function(VerseRef at)? hasManuscripts;
+  static void Function(BuildContext context, VerseRef at)? openManuscripts;
   static final List<MoreItem> moreItems = [];
 
   /// Карта места во второй половине экрана (вместо второй панели чтения): что рисовать (даёт функция карт);
@@ -182,6 +185,8 @@ class Hub {
     openCommentary = openXrefs = null;
     openVerseGuide = null;
     openVerseImage = null;
+    hasManuscripts = null;
+    openManuscripts = null;
     listenFrom = null;
     moreItems.clear();
     mapPaneBuilder = null;

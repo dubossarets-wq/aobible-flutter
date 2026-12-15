@@ -1555,5 +1555,13 @@
  "У меня есть код восстановления": "Tenho um código de recuperação",
  "Назад ко входу": "Voltar ao login",
  "или войдите через": "ou entre com",
- "Сменить пароль": "Alterar senha"
+ "Сменить пароль": "Alterar senha",
+  "Рукописи": "Manuscritos",
+  "Все рукописи с этим стихом": "Todos os manuscritos com este versículo",
+  "Список на сайте INTF, Мюнстер": "Lista no site do INTF, Münster",
+  "Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте.": "As imagens são guardadas pelas bibliotecas: o aplicativo abre a página certa no site delas.",
+  "Этого стиха нет в рукописях, снимки которых открыты.": "Este versículo não está em nenhum manuscrito com imagens abertas.",
+  "{n} в.": "séc. {n}",
+  "{n} г.": "ano {n}",
+  "Сайт кодекса сейчас не отвечает": "O site do códice não está respondendo agora"
 }

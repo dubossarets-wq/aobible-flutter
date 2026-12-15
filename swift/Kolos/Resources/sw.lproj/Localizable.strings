@@ -1992,3 +1992,12 @@
 "Назад ко входу" = "Rudi kwenye kuingia";
 "или войдите через" = "au ingia kwa";
 "Сменить пароль" = "Badilisha nenosiri";
+"Рукописи" = "Hati za mkono";
+"Этого стиха нет в рукописях, снимки которых открыты." = "Mstari huu haupo katika hati yoyote yenye picha wazi.";
+"Сайт кодекса сейчас не отвечает" = "Tovuti ya kodeksi haijibu kwa sasa";
+"Все рукописи с этим стихом" = "Hati zote za mkono zenye mstari huu";
+"Список на сайте INTF, Мюнстер" = "Orodha kwenye tovuti ya INTF, Münster";
+"Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте." = "Picha zinahifadhiwa na maktaba: programu hufungua ukurasa sahihi kwenye tovuti yao.";
+"Рукописи: %@" = "Hati za mkono: %1$@";
+"%@ в." = "karne ya %1$@";
+"%@ г." = "mwaka %1$@";

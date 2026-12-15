@@ -1549,5 +1549,13 @@
  "У меня есть код восстановления": "Nina msimbo wa kurejesha",
  "Назад ко входу": "Rudi kwenye kuingia",
  "или войдите через": "au ingia kwa",
- "Сменить пароль": "Badilisha nenosiri"
+ "Сменить пароль": "Badilisha nenosiri",
+  "Рукописи": "Hati za mkono",
+  "Все рукописи с этим стихом": "Hati zote za mkono zenye mstari huu",
+  "Список на сайте INTF, Мюнстер": "Orodha kwenye tovuti ya INTF, Münster",
+  "Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте.": "Picha zinahifadhiwa na maktaba: programu hufungua ukurasa sahihi kwenye tovuti yao.",
+  "Этого стиха нет в рукописях, снимки которых открыты.": "Mstari huu haupo katika hati yoyote yenye picha wazi.",
+  "{n} в.": "karne ya {n}",
+  "{n} г.": "mwaka {n}",
+  "Сайт кодекса сейчас не отвечает": "Tovuti ya kodeksi haijibu kwa sasa"
 }

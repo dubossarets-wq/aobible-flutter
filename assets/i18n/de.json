@@ -1549,5 +1549,13 @@
  "У меня есть код восстановления": "Ich habe einen Wiederherstellungscode",
  "Назад ко входу": "Zurück zur Anmeldung",
  "или войдите через": "oder anmelden mit",
- "Сменить пароль": "Passwort ändern"
+ "Сменить пароль": "Passwort ändern",
+  "Рукописи": "Handschriften",
+  "Все рукописи с этим стихом": "Alle Handschriften mit diesem Vers",
+  "Список на сайте INTF, Мюнстер": "Liste auf der Website des INTF, Münster",
+  "Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте.": "Die Aufnahmen liegen bei den Bibliotheken: die App öffnet die passende Seite auf deren Website.",
+  "Этого стиха нет в рукописях, снимки которых открыты.": "Dieser Vers ist in keiner Handschrift mit frei zugänglichen Aufnahmen.",
+  "{n} в.": "{n}. Jh.",
+  "{n} г.": "{n}",
+  "Сайт кодекса сейчас не отвечает": "Die Website des Kodex antwortet gerade nicht"
 }

@@ -89,6 +89,7 @@ flutter:
     - assets/fonts/
     - assets/brand/
     - assets/bundled/
+    - assets/manuscripts/
   # Шрифты текста (Google Fonts, лицензия OFL — тексты лицензий рядом в assets/fonts)
   fonts:
     - family: PT Serif

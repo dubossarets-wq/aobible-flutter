@@ -1992,3 +1992,12 @@
 "Назад ко входу" = "Wróć do logowania";
 "или войдите через" = "lub zaloguj się przez";
 "Сменить пароль" = "Zmień hasło";
+"Рукописи" = "Rękopisy";
+"Этого стиха нет в рукописях, снимки которых открыты." = "Tego wersetu nie ma w rękopisach z otwartymi skanami.";
+"Сайт кодекса сейчас не отвечает" = "Strona kodeksu w tej chwili nie odpowiada";
+"Все рукописи с этим стихом" = "Wszystkie rękopisy z tym wersetem";
+"Список на сайте INTF, Мюнстер" = "Lista na stronie INTF, Münster";
+"Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте." = "Skany przechowują biblioteki: aplikacja otwiera właściwą stronę na ich witrynie.";
+"Рукописи: %@" = "Rękopisy: %1$@";
+"%@ в." = "w. %1$@";
+"%@ г." = "rok %1$@";

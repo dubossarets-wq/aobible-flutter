@@ -1549,5 +1549,13 @@
  "У меня есть код восстановления": "I have a recovery code",
  "Назад ко входу": "Back to sign in",
  "или войдите через": "or sign in with",
- "Сменить пароль": "Change password"
+ "Сменить пароль": "Change password",
+  "Рукописи": "Manuscripts",
+  "Все рукописи с этим стихом": "All manuscripts with this verse",
+  "Список на сайте INTF, Мюнстер": "List on the INTF website, Münster",
+  "Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте.": "The images are kept by the libraries: the app opens the right page on their website.",
+  "Этого стиха нет в рукописях, снимки которых открыты.": "This verse is not in any manuscript with open images.",
+  "{n} в.": "{n}th c.",
+  "{n} г.": "{n}",
+  "Сайт кодекса сейчас не отвечает": "The codex website is not responding right now"
 }

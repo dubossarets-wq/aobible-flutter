@@ -46,6 +46,8 @@ class _SelectionBar extends ConsumerWidget {
     if (sel.isEmpty) return const SizedBox(height: 54);
     final refs = sortedRefs(sel);
     final first = refs.first;
+    // «Рукописи» — один стих, который есть в рукописях со снимками (SelectionBar.jsx)
+    final ms = refs.length == 1 && Hub.openManuscripts != null && (Hub.hasManuscripts?.call(first) ?? false);
     final fav = refs.every(marks.isFavorite);
     final bm = marks.isBookmarked(first);
     final hasNote = marks.noteOf(first) != null;
@@ -167,6 +169,7 @@ class _SelectionBar extends ConsumerWidget {
             final acts = <(String, String, VoidCallback)>[
               if (Hub.openInterlinear != null) (t('Подстрочник'), 'character.textbox', () => Hub.openInterlinear!(c, r, first, moduleId)),
               if (Hub.openVerseGuide != null) (t('Всё о стихе'), 'safari', () => Hub.openVerseGuide!(c, r, pane, first, moduleId)),
+              if (ms) (t('Рукописи'), 'scroll', () => Hub.openManuscripts!(c, first)),
               if (Hub.addToSermon != null) (t('В проповедь'), 'doc.text', () => Hub.addToSermon!(c, r, refs, moduleId)),
               (t('В подборку…'), 'folder.badge.plus', () => showCollectSheet(c, refs, moduleId)),
               (fav ? t('Убрать из любимых') : t('В любимые'), fav ? 'heart.slash' : 'heart', toggleFav),
@@ -215,6 +218,7 @@ class _SelectionBar extends ConsumerWidget {
             return [
               if (Hub.openInterlinear != null) item(LucideIcons.letterText, t('Подстрочник'), () => Hub.openInterlinear!(c, r, first, moduleId)),
               if (Hub.openVerseGuide != null) item(LucideIcons.compass, t('Всё о стихе'), () => Hub.openVerseGuide!(c, r, pane, first, moduleId)),
+              if (ms) item(LucideIcons.bookImage, t('Рукописи'), () => Hub.openManuscripts!(c, first)),
               if (Hub.addToSermon != null) item(LucideIcons.scrollText, t('В проповедь'), () => Hub.addToSermon!(c, r, refs, moduleId)),
               item(LucideIcons.folderPlus, t('В подборку…'), () => showCollectSheet(c, refs, moduleId)),
               item(LucideIcons.heart, fav ? t('Убрать из любимых') : t('В любимые'), toggleFav),

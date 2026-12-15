@@ -1992,3 +1992,12 @@
 "Назад ко входу" = "Kembali ke masuk";
 "или войдите через" = "atau masuk dengan";
 "Сменить пароль" = "Ubah kata sandi";
+"Рукописи" = "Naskah";
+"Этого стиха нет в рукописях, снимки которых открыты." = "Ayat ini tidak ada di naskah mana pun yang gambarnya terbuka.";
+"Сайт кодекса сейчас не отвечает" = "Situs kodeks sedang tidak merespons";
+"Все рукописи с этим стихом" = "Semua naskah dengan ayat ini";
+"Список на сайте INTF, Мюнстер" = "Daftar di situs INTF, Münster";
+"Снимки хранят библиотеки: приложение открывает нужную страницу на их сайте." = "Gambar disimpan oleh perpustakaan: aplikasi membuka halaman yang tepat di situs mereka.";
+"Рукописи: %@" = "Naskah: %1$@";
+"%@ в." = "abad ke-%1$@";
+"%@ г." = "tahun %1$@";
