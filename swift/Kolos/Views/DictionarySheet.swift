@@ -154,7 +154,8 @@ struct DictionarySheet: View {
         return nil
     }
 
-    private func openStrong(_ num: String) {
+    private func openStrong(_ link: String) {
+        let num = Lexicon.strongKey(link) // в тексте статьи бывает «H08646», в словаре — «H8646»
         let r = Lexicon.lookupStrong(store: store, num: num)
         guard !r.isEmpty else { return }
         stack.append(.strong(num, r))

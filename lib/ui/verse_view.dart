@@ -407,6 +407,10 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
       listenable: Listenable.merge([partSelection, activeWord, openComment]),
       builder: (context, _) {
         _segs = _assemble(context, selKey);
+        // подстрочник с ивритом — слова справа налево
+        _ilRtl = ModuleStore.instance.get(v.moduleId)?.features['interlinear'] == true &&
+            !s.get<bool>('bookMode') &&
+            verses.any((it) => it.tokens.any((tk) => tk.orig != null && _hebrewRe.hasMatch(tk.orig!)));
         final cont = isContinuous(s);
         final children = <Widget>[];
         for (final seg in _segs) {
@@ -425,10 +429,13 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
     );
   }
 
+  static final _hebrewRe = RegExp(r'[\u0590-\u05FF]');
+  bool _ilRtl = false;
+
   Widget _segWidget(_Seg seg, bool cont, double fs) {
     final s = v.settings;
     final pal = s.palette;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final rtl = _ilRtl || Directionality.of(context) == TextDirection.rtl;
     final align = s.get<String>('textAlign') == 'justify' ? TextAlign.justify : (rtl ? TextAlign.start : textAlignOf(s));
     // иврит — своим шрифтом, как .text-col[dir="rtl"] { font-family: var(--font-hebrew) } в веб-версии
     final base = readerTextStyle(s).copyWith(color: pal.text, height: s.d('lineHeight'));
@@ -436,7 +443,7 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
     final style = heb ? base.copyWith(fontFamily: 'Noto Serif Hebrew', fontFamilyFallback: const ['Noto Serif'], fontVariations: null) : base;
     final hl = v.mark?.query != null;
     Widget paint(double hlOpacity) => Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _PlatePainter(seg.key, seg.plates, _flash, hlOpacity))));
-    final text = Text.rich(key: seg.key, seg.span, textAlign: align, style: style);
+    final text = Text.rich(key: seg.key, seg.span, textAlign: align, style: style, textDirection: _ilRtl ? TextDirection.rtl : null);
     final stack = hl
         ? TweenAnimationBuilder<double>(
             tween: Tween(end: v.mark!.fade ? 0.0 : 1.0),
@@ -669,6 +676,7 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
           // строки слова скрываются переключателями на панели подстрочника (ilGloss, ilOrig, ilStrong)
           if (s.get<bool>('ilGloss') != false)
             Text(tk.text == '·' ? ' ' : tk.text,
+                textDirection: heb ? TextDirection.ltr : null,
                 style: origFirst
                     ? base.copyWith(fontSize: fs * 0.78, height: 1.2, color: mix(pal.text, 0.75, pal.bg), fontStyle: tk.italic ? FontStyle.italic : null)
                     : base.copyWith(fontSize: fs, fontStyle: tk.italic ? FontStyle.italic : null)),

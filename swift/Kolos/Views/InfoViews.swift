@@ -4,6 +4,13 @@ import UIKit
 let supportEmail = "dubossarets@gmail.com"
 let telegramURL = "https://t.me/bystreetsky"
 
+// в App Store нельзя упоминать другие мобильные платформы
+#if APPSTORE
+private let backupNote: LocalizedStringKey = "Закладки, заметки, любимые стихи, выделения, планы, проповеди и настройки — в одном файле. Чтобы ничего не потерять или перейти на новый телефон."
+#else
+private let backupNote: LocalizedStringKey = "Закладки, заметки, любимые стихи, выделения, планы, проповеди и настройки — в одном файле. Чтобы ничего не потерять при смене телефона. Файл открывается и в веб-версии, и в версии для Android."
+#endif
+
 /// «Мои данные»: сохранить всё в файл, восстановить из файла, вернуть данные из резервной копии
 struct MyDataView: View {
     @EnvironmentObject private var marks: MarksStore
@@ -26,7 +33,7 @@ struct MyDataView: View {
     var body: some View {
         Form {
             Section {
-                Text("Закладки, заметки, любимые стихи, выделения, планы, проповеди и настройки — в одном файле. Чтобы ничего не потерять при смене телефона. Файл открывается и в веб-версии, и в версии для Android.")
+                Text(backupNote)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button {
@@ -200,7 +207,7 @@ struct NewsView: View {
         List {
             ForEach(newsEntries, id: \.id) { e in
                 Section {
-                    ForEach(e.items, id: \.self) { it in
+                    ForEach(shown(e.items), id: \.self) { it in
                         Text(LocalizedStringKey(it))
                     }
                 } header: {
@@ -211,6 +218,14 @@ struct NewsView: View {
         .navigationTitle("Что нового")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { seen = newsEntries.first?.id ?? "" }
+    }
+
+    private func shown(_ items: [String]) -> [String] {
+        #if APPSTORE
+        return items.filter { !$0.contains("Google Play") && !$0.contains("Android") }
+        #else
+        return items
+        #endif
     }
 }
 

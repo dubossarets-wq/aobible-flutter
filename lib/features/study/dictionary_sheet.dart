@@ -150,7 +150,8 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
     }
   }
 
-  void _openStrong(String num) {
+  void _openStrong(String link) {
+    final num = strongKey(link); // в тексте статьи бывает «H08646», в словаре — «H8646»
     final results = lookupStrong(num);
     if (results.isNotEmpty) {
       setState(() {

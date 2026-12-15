@@ -32,6 +32,13 @@ struct InterlinearVerse: View {
     var selecting = false
     var views: VerseViews?
 
+    @Environment(\.layoutDirection) private var outerDirection
+
+    /// Иврит в стихе — слова идут справа налево (номер стиха тоже справа)
+    private var hebrew: Bool {
+        words().contains { $0.orig?.unicodeScalars.contains { (0x0590...0x05FF).contains($0.value) } == true }
+    }
+
     private static let wordRe = try! NSRegularExpression(pattern: "[\\p{L}\\p{M}]+(?:[-’'][\\p{L}\\p{M}]+)*")
     private static let strongRe = try! NSRegularExpression(pattern: "^[GHgh]0*(\\d+)[a-z]?$")
 
@@ -211,6 +218,8 @@ struct InterlinearVerse: View {
         .gesture(TapGesture(count: 2).onEnded { onDouble(verse.num) }, including: selecting ? .subviews : .all)
         .onTapGesture { onTap(nil, verse.num) }
         .onLongPressGesture(minimumDuration: 0.25) { onLong(verse.num) }
+        // раскладку столбиков SwiftUI при этом отражает сам
+        .environment(\.layoutDirection, hebrew ? .rightToLeft : outerDirection)
     }
 }
 

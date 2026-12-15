@@ -1,84 +1,306 @@
 import SwiftUI
+import AuthenticationServices
 
-/// Аккаунт Колоса: вход через Google, состояние синхронизации, выход и удаление аккаунта. Открывается из «Ещё» (самый верх)
+/// Аккаунт Колоса: вход (логин с паролем, Apple, Google и другие), регистрация, восстановление пароля, синхронизация,
+/// выход и удаление. Открывается из «Ещё» (самый верх)
 struct AccountView: View {
+    private enum Mode {
+        case signIn, signUp, forgot, code, recovery
+    }
+
     @ObservedObject private var account = AccountSync.shared
+    @Environment(\.colorScheme) private var scheme
+    @State private var mode = Mode.signIn
+    @State private var methods = AccountSync.Methods()
+    @State private var login = ""
+    @State private var password = ""
+    @State private var email = ""
+    @State private var code = ""
+    @State private var working = false
     @State private var accountError: String?
     @State private var confirmDelete = false
+    /// Код восстановления, который надо показать (один раз)
+    @State private var shownRecovery: String?
+    @State private var changing = false
+    @State private var copied = false
 
     private func errorText(_ e: String) -> String {
         switch e {
-        case "not-configured": return String(localized: "Вход через Google скоро заработает.")
+        case "not-configured": return String(localized: "Этот способ входа пока не подключён.")
         case "offline": return String(localized: "Нет связи с интернетом — данные сойдутся, когда она появится.")
         case "auth": return String(localized: "Вход больше не действует — войдите снова.")
         case "quota": return String(localized: "В аккаунте закончилось место.")
-        case "google": return String(localized: "Google не подтвердил вход. Попробуйте ещё раз.")
+        case "provider": return String(localized: "Не удалось войти. Попробуйте ещё раз.")
+        case "login": return String(localized: "Логин: от 3 до 64 знаков — буквы, цифры и . _ - @ +")
+        case "password": return String(localized: "Пароль должен быть не короче 8 знаков.")
+        case "email": return String(localized: "Проверьте адрес почты.")
+        case "taken": return String(localized: "Такой логин уже занят.")
+        case "email-taken": return String(localized: "Эта почта уже привязана к другому аккаунту.")
+        case "wrong": return String(localized: "Неверный логин или пароль.")
+        case "recovery": return String(localized: "Код восстановления не подходит.")
+        case "code": return String(localized: "Код из письма не подходит или устарел.")
+        case "too-often": return String(localized: "Слишком много попыток. Подождите немного.")
         default: return String(localized: "Не удалось: \(e)")
         }
     }
 
-    /// Аккаунт: всё сохраняется в нём и появляется на других устройствах человека
-    @ViewBuilder private var accountSection: some View {
-        Section {
-            if account.signedIn {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(account.state.email ?? account.state.name ?? "").font(.body.weight(.semibold))
-                    if account.busy {
-                        Text("Синхронизация…").font(.footnote).foregroundStyle(.secondary)
-                    } else if let e = account.state.error {
-                        Text(errorText(e)).font(.footnote).foregroundStyle(.red)
-                    } else if let t = account.state.lastSync {
-                        Text("Синхронизировано: \(day(t))").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                Button {
-                    Task { await account.sync() }
-                } label: {
-                    Label("Синхронизировать", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .disabled(account.busy)
-                Button {
-                    Task { await account.signOut() }
-                } label: {
-                    Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right")
-                }
-                .disabled(account.busy)
-                Button(role: .destructive) { confirmDelete = true } label: {
-                    Label("Удалить аккаунт и данные на сервере", systemImage: "trash")
-                }
-                .confirmationDialog("Удалить аккаунт и все данные на сервере?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                    Button("Удалить", role: .destructive) {
-                        Task {
-                            let e = await account.deleteAccount()
-                            accountError = e.map { errorText($0) }
-                        }
-                    }
-                    Button("Отмена", role: .cancel) {}
-                }
-            } else {
-                if account.state.error == "auth" {
-                    Text(errorText("auth")).font(.footnote).foregroundStyle(.red)
-                }
-                Button {
-                    accountError = nil
-                    Task {
-                        let e = await account.signIn()
-                        accountError = e == nil || e == "canceled" ? nil : errorText(e!)
-                    }
-                } label: {
-                    Label("Войти через Google", systemImage: "person.crop.circle.badge.checkmark")
-                }
-                .disabled(account.busy)
+    private func go(_ m: Mode) {
+        accountError = nil
+        password = ""
+        code = ""
+        mode = m
+    }
+
+    private func show(_ e: String?) {
+        accountError = e == nil || e == "canceled" ? nil : errorText(e!)
+    }
+
+    private func run(_ action: @escaping () async -> AccountSync.Entry) {
+        accountError = nil
+        working = true
+        Task {
+            let r = await action()
+            working = false
+            show(r.error)
+            if let c = r.recovery {
+                copied = false
+                shownRecovery = c
             }
+            if r.error == nil {
+                password = ""
+                changing = false
+            }
+        }
+    }
+
+    private func submit() {
+        switch mode {
+        case .signIn: run { await account.signIn(login: login, password: password) }
+        case .signUp: run { await account.register(login: login, password: password, email: email) }
+        case .recovery: run { await account.recover(login: login, recovery: code, password: password) }
+        case .code: run { await account.reset(login: login, code: code, password: password) }
+        case .forgot:
+            working = true
+            Task {
+                let e = await account.forgot(login: login)
+                working = false
+                if let e { show(e) } else { go(.code) }
+            }
+        }
+    }
+
+    private var actionTitle: LocalizedStringKey {
+        switch mode {
+        case .signIn: return "Войти"
+        case .signUp: return "Зарегистрироваться"
+        case .forgot: return "Прислать код на почту"
+        case .code, .recovery: return "Сохранить пароль"
+        }
+    }
+
+    private var errorRow: some View {
+        Group {
             if let e = accountError {
                 Text(e).font(.footnote).foregroundStyle(.red)
+            }
+        }
+    }
+
+    /// Код восстановления: показывается один раз
+    private func recoverySection(_ value: String) -> some View {
+        Section {
+            Text(value)
+                .font(.system(.title3, design: .monospaced).weight(.bold))
+                .frame(maxWidth: .infinity)
+                .textSelection(.enabled)
+            Button {
+                UIPasteboard.general.string = value
+                copied = true
+            } label: {
+                Label(copied ? "Скопировано" : "Копировать", systemImage: copied ? "checkmark" : "doc.on.doc")
+            }
+            Button {
+                shownRecovery = nil
+                Task { await account.sync() }
+            } label: {
+                Label("Я сохранил код", systemImage: "checkmark.circle")
+            }
+        } header: {
+            Text("Код восстановления")
+        } footer: {
+            Text("Запишите этот код и храните отдельно. Он понадобится, если вы забудете пароль. Показывается только один раз.")
+        }
+    }
+
+    @ViewBuilder private var signInSections: some View {
+        Section {
+            if account.state.error == "auth" && mode == .signIn {
+                Text(errorText("auth")).font(.footnote).foregroundStyle(.red)
+            }
+            if !(mode == .forgot && !methods.mail) {
+                TextField(mode == .signUp ? "Логин" : "Логин или почта", text: $login)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            if mode == .code {
+                TextField("Код из письма", text: $code)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+            }
+            if mode == .recovery {
+                TextField("Код восстановления", text: $code)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+            }
+            if mode != .forgot {
+                SecureField(mode == .code || mode == .recovery ? "Новый пароль" : "Пароль", text: $password)
+                    .textContentType(mode == .signIn ? .password : .newPassword)
+            }
+            if mode == .signUp {
+                TextField("Почта для сброса пароля (необязательно)", text: $email)
+                    .keyboardType(.emailAddress)
+                    .textContentType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            errorRow
+            if !(mode == .forgot && !methods.mail) {
+                Button(actionTitle) { submit() }
+                    .disabled(working || account.busy)
             }
         } header: {
             Text("Аккаунт")
         } footer: {
-            Text(account.signedIn
-                 ? "Изменения сходятся при открытии приложения и когда вы из него выходите. При удалении аккаунта данные на этом телефоне останутся."
-                 : "Войдите через Google — закладки, заметки, выделения, проповеди, планы и настройки сохранятся в аккаунте и появятся на других ваших устройствах (iPhone, Android, сайт).")
+            switch mode {
+            case .code: Text("Если такой аккаунт есть и у него указана почта, мы отправили на неё код из 6 цифр.")
+            case .forgot where !methods.mail: Text("Введите код восстановления, который вы получили при регистрации.")
+            default: Text("Войдите, и закладки, заметки, выделения, проповеди, планы, история и настройки сохранятся в аккаунте и появятся на других ваших устройствах.")
+            }
+        }
+
+        Section {
+            if mode == .signIn {
+                Button("Регистрация") { go(.signUp) }
+                Button("Забыли пароль?") { go(methods.mail ? .forgot : .recovery) }
+            }
+            if mode == .forgot {
+                Button("У меня есть код восстановления") { go(.recovery) }
+            }
+            if mode != .signIn {
+                Button("Назад ко входу") { go(.signIn) }
+            }
+        }
+
+        if mode == .signIn || mode == .signUp {
+            providerSection
+        }
+    }
+
+    private var providers: [String] {
+        #if APPSTORE
+        // в приложении из App Store у Apple своя системная кнопка
+        return methods.providers.filter { $0 != "apple" }
+        #else
+        return methods.providers
+        #endif
+    }
+
+    private static let names = ["google": "Google", "apple": "Apple", "telegram": "Telegram", "yandex": "Яндекс", "vk": "VK"]
+
+    @ViewBuilder private var providerSection: some View {
+        #if APPSTORE
+        Section {
+            SignInWithAppleButton(.signIn) { request in
+                request.requestedScopes = [.fullName, .email]
+            } onCompletion: { result in
+                guard case .success(let auth) = result, let cred = auth.credential as? ASAuthorizationAppleIDCredential,
+                      let token = cred.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
+                let code = cred.authorizationCode.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                let name = [cred.fullName?.givenName, cred.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
+                Task { show(await account.signInApple(identityToken: token, code: code, name: name)) }
+            }
+            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+            .frame(height: 44)
+            .listRowInsets(EdgeInsets())
+        }
+        #endif
+        if !providers.isEmpty {
+            Section("или войдите через") {
+                ForEach(providers, id: \.self) { p in
+                    Button {
+                        accountError = nil
+                        Task { show(await account.signIn(provider: p)) }
+                    } label: {
+                        Label(Self.names[p] ?? p, systemImage: "person.crop.circle.badge.checkmark")
+                    }
+                    .disabled(account.busy)
+                }
+            }
+        }
+    }
+
+    /// Вошли: кто, когда сошлись данные, пароль, выход, удаление
+    private var signedSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(account.state.login ?? account.state.email ?? account.state.name ?? "").font(.body.weight(.semibold))
+                if account.busy {
+                    Text("Синхронизация…").font(.footnote).foregroundStyle(.secondary)
+                } else if let e = account.state.error {
+                    Text(errorText(e)).font(.footnote).foregroundStyle(.red)
+                } else if let t = account.state.lastSync {
+                    Text("Синхронизировано: \(day(t))").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Button {
+                Task { await account.sync() }
+            } label: {
+                Label("Синхронизировать", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .disabled(account.busy)
+            if account.state.login != nil {
+                if changing {
+                    SecureField("Новый пароль", text: $password)
+                        .textContentType(.newPassword)
+                    Button("Сохранить пароль") { run { await account.changePassword(password) } }
+                        .disabled(working)
+                } else {
+                    Button {
+                        password = ""
+                        accountError = nil
+                        changing = true
+                    } label: {
+                        Label("Сменить пароль", systemImage: "key")
+                    }
+                }
+            }
+            Button {
+                Task {
+                    await account.signOut()
+                    go(.signIn)
+                }
+            } label: {
+                Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right")
+            }
+            .disabled(account.busy)
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label("Удалить аккаунт и данные на сервере", systemImage: "trash")
+            }
+            .confirmationDialog("Удалить аккаунт и все данные на сервере?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) {
+                    Task {
+                        let e = await account.deleteAccount()
+                        accountError = e.map { errorText($0) }
+                    }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            errorRow
+        } header: {
+            Text("Аккаунт")
+        } footer: {
+            Text("Изменения сходятся при открытии приложения и когда вы из него выходите. При удалении аккаунта данные на этом телефоне останутся.")
         }
     }
 
@@ -90,9 +312,18 @@ struct AccountView: View {
     }
 
     var body: some View {
-        Form { accountSection }
-            .navigationTitle("Аккаунт")
-            .navigationBarTitleDisplayMode(.inline)
+        Form {
+            if let value = shownRecovery {
+                recoverySection(value)
+            } else if account.signedIn {
+                signedSection
+            } else {
+                signInSections
+            }
+        }
+        .navigationTitle("Аккаунт")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { methods = await account.methods() }
     }
 }
 
@@ -106,7 +337,7 @@ struct AccountRow: View {
                 .font(.system(size: 34))
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
-                Text(account.signedIn ? (account.state.email ?? account.state.name ?? String(localized: "Аккаунт")) : String(localized: "Войти в аккаунт"))
+                Text(account.signedIn ? (account.state.login ?? account.state.email ?? account.state.name ?? String(localized: "Аккаунт")) : String(localized: "Войти в аккаунт"))
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                 Text(account.signedIn

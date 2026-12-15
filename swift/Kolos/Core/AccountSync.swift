@@ -3,7 +3,7 @@ import AuthenticationServices
 import CryptoKit
 import UIKit
 
-/// Аккаунт Колоса: вход через Google и синхронизация «Моих данных» (закладки, заметки, любимые, выделения, подборки,
+/// Аккаунт Колоса: вход (логин с паролем, Apple, Google, Telegram, Яндекс, VK) и синхронизация «Моих данных» (закладки, заметки, любимые, выделения, подборки,
 /// проповеди, планы, настройки) с сервером aobible.app/sync — одно и то же на iPhone, Android и в веб-версии.
 ///
 /// Как сходится (так же, как во Flutter-версии): у каждого ключа «Моих данных» запоминаем отпечаток значения на момент
@@ -15,8 +15,6 @@ import UIKit
 final class AccountSync: ObservableObject {
     static let shared = AccountSync()
     static let base = "https://aobible.app/sync"
-    /// Клиент OAuth Google для iPhone (…apps.googleusercontent.com). Пусто — вход ещё не настроен
-    static let iosClientId = ""
 
     private static let stateKey = "syncState"
     /// Не переносятся между устройствами: место чтения, язык, запрос поиска
@@ -26,6 +24,8 @@ final class AccountSync: ObservableObject {
         var token: String?
         var email: String?
         var name: String?
+        /// Логин, если вошли по паролю (тогда можно сменить пароль)
+        var login: String?
         var rev = 0
         var prints: [String: String] = [:]
         var lastSync: Double?
@@ -146,7 +146,7 @@ final class AccountSync: ObservableObject {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let j = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
-        if code == 401 && path != "/login" { throw SyncError.auth }
+        if code == 401 && token != nil { throw SyncError.auth }
         guard code == 200 else { throw SyncError.server((j["error"] as? String) ?? "\(code)") }
         return j
     }
@@ -339,23 +339,113 @@ final class AccountSync: ObservableObject {
 
     // MARK: - Вход и выход
 
-    /// Вход через Google. nil — вошли (и данные уже сведены), иначе код ошибки
-    func signIn() async -> String? {
-        guard !Self.iosClientId.isEmpty else { return "not-configured" }
-        guard let marks, let plans, let sermons else { return "not-ready" }
-        do {
-            let idToken = try await GoogleAuth().idToken(clientId: Self.iosClientId)
-            let r = try await call("POST", "/login", token: nil, body: ["idToken": idToken, "device": "iPhone"])
-            // первое объединение с аккаунтом: прежде — копия данных телефона (её можно вернуть в «Моих данных»)
+    /// Какие способы входа настроены на сервере
+    struct Methods {
+        var providers: [String] = []
+        var mail = false
+    }
+
+    /// Ответ на вход: код ошибки или код восстановления, который надо показать
+    struct Entry {
+        var error: String?
+        var recovery: String?
+    }
+
+    func methods() async -> Methods {
+        guard let j = try? await call("GET", "/providers", token: nil) else { return Methods() }
+        let list = (j["providers"] as? [String]) ?? []
+        return Methods(providers: list.filter { $0 != "password" }, mail: (j["mail"] as? Bool) ?? false)
+    }
+
+    private func accept(_ r: [String: Any], login: String?) {
+        // первое объединение с аккаунтом: прежде — копия данных телефона (её можно вернуть в «Моих данных»)
+        if let marks, let plans, let sermons {
             UserData.snapshot("перед первой синхронизацией с аккаунтом", marks: marks, plans: plans, sermons: sermons)
-            let user = r["user"] as? [String: Any]
-            save(State(token: r["token"] as? String, email: user?["email"] as? String, name: user?["name"] as? String))
+        }
+        let user = r["user"] as? [String: Any]
+        save(State(token: r["token"] as? String, email: user?["email"] as? String, name: user?["name"] as? String, login: login))
+    }
+
+    private func enter(_ path: String, _ body: [String: String], login: String) async -> Entry {
+        var b = body
+        b["device"] = "iPhone"
+        do {
+            let r = try await call("POST", path, token: nil, body: b)
+            accept(r, login: login.trimmingCharacters(in: .whitespaces))
+            let code = r["recovery"] as? String
+            // есть код восстановления — сначала его показать, данные сойдутся после
+            if code == nil { await sync() }
+            return Entry(recovery: code)
+        } catch {
+            return Entry(error: Self.errorCode(error))
+        }
+    }
+
+    func register(login: String, password: String, email: String) async -> Entry {
+        await enter("/register", ["login": login, "password": password, "email": email], login: login)
+    }
+
+    func signIn(login: String, password: String) async -> Entry {
+        await enter("/password", ["login": login, "password": password], login: login)
+    }
+
+    func recover(login: String, recovery: String, password: String) async -> Entry {
+        await enter("/recover", ["login": login, "recovery": recovery, "password": password], login: login)
+    }
+
+    func reset(login: String, code: String, password: String) async -> Entry {
+        await enter("/reset", ["login": login, "code": code, "password": password], login: login)
+    }
+
+    /// Письмо с кодом на почту аккаунта. nil — отправлено (если такой аккаунт есть)
+    func forgot(login: String) async -> String? {
+        do {
+            let lang = Locale.current.language.languageCode?.identifier ?? "ru"
+            _ = try await call("POST", "/forgot", token: nil, body: ["login": login, "lang": lang])
+            return nil
+        } catch {
+            return Self.errorCode(error)
+        }
+    }
+
+    /// Новый пароль на телефоне, где уже вошли
+    func changePassword(_ password: String) async -> Entry {
+        guard let t = state.token else { return Entry(error: "auth") }
+        do {
+            let r = try await call("POST", "/newpassword", token: t, body: ["password": password, "device": "iPhone"])
+            var st = state
+            st.token = r["token"] as? String
+            save(st)
+            return Entry(recovery: r["recovery"] as? String)
+        } catch {
+            return Entry(error: Self.errorCode(error))
+        }
+    }
+
+    /// Вход через Google, Telegram и другие: страница сервиса в системном окне
+    func signIn(provider: String) async -> String? {
+        do {
+            let (code, verifier) = try await WebAuth().code(provider: provider)
+            let r = try await call("POST", "/auth/exchange", token: nil, body: ["code": code, "verifier": verifier, "device": "iPhone"])
+            accept(r, login: nil)
             await sync()
             return state.error
-        } catch GoogleAuth.Failure.canceled {
+        } catch WebAuth.Failure.canceled {
             return "canceled"
-        } catch GoogleAuth.Failure.google {
-            return "google"
+        } catch WebAuth.Failure.provider {
+            return "provider"
+        } catch {
+            return Self.errorCode(error)
+        }
+    }
+
+    /// Системная кнопка «Вход с Apple» (приложение из App Store)
+    func signInApple(identityToken: String, code: String, name: String) async -> String? {
+        do {
+            let r = try await call("POST", "/apple", token: nil, body: ["identityToken": identityToken, "code": code, "name": name, "device": "iPhone"])
+            accept(r, login: nil)
+            await sync()
+            return state.error
         } catch {
             return Self.errorCode(error)
         }
@@ -384,13 +474,12 @@ final class AccountSync: ObservableObject {
     }
 }
 
-/// Вход через Google без их библиотеки: страница входа в системном окне (ASWebAuthenticationSession), код → ID-токен
-/// (OAuth с PKCE, клиент «iOS» без секрета). Работает и в приложении, поставленном не из App Store
+/// Вход через сервис: сервер Колоса ведёт на страницу сервиса и возвращает в приложение разовый код (kolos://auth)
 @MainActor
-final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
+final class WebAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
     enum Failure: Error {
         case canceled
-        case google
+        case provider
     }
 
     private var session: ASWebAuthenticationSession?
@@ -405,55 +494,32 @@ final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    func idToken(clientId: String) async throws -> String {
-        // «123-abc.apps.googleusercontent.com» → схема возврата «com.googleusercontent.apps.123-abc»
-        let scheme = clientId.split(separator: ".").reversed().joined(separator: ".")
-        let redirect = "\(scheme):/oauth2redirect"
+    func code(provider: String) async throws -> (String, String) {
         var bytes = [UInt8](repeating: 0, count: 48)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         let verifier = Self.b64url(Data(bytes))
-        let challenge = Self.b64url(Data(SHA256.hash(data: Data(verifier.utf8))))
-        var c = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
-        c.queryItems = [
-            URLQueryItem(name: "client_id", value: clientId),
-            URLQueryItem(name: "redirect_uri", value: redirect),
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "scope", value: "openid email profile"),
-            URLQueryItem(name: "code_challenge", value: challenge),
-            URLQueryItem(name: "code_challenge_method", value: "S256"),
-            URLQueryItem(name: "prompt", value: "select_account"),
+        var c = URLComponents(string: "\(AccountSync.base)/auth/\(provider)/start")
+        c?.queryItems = [
+            URLQueryItem(name: "ret", value: "kolos://auth"),
+            URLQueryItem(name: "cc", value: Self.b64url(Data(SHA256.hash(data: Data(verifier.utf8))))),
         ]
-        guard let authURL = c.url else { throw Failure.google }
+        guard let start = c?.url else { throw Failure.provider }
         let callback: URL = try await withCheckedThrowingContinuation { cont in
-            let s = ASWebAuthenticationSession(url: authURL, callbackURLScheme: scheme) { url, error in
+            let s = ASWebAuthenticationSession(url: start, callbackURLScheme: "kolos") { url, error in
                 if let url {
                     cont.resume(returning: url)
                 } else if let e = error as? ASWebAuthenticationSessionError, e.code == .canceledLogin {
                     cont.resume(throwing: Failure.canceled)
                 } else {
-                    cont.resume(throwing: Failure.google)
+                    cont.resume(throwing: Failure.provider)
                 }
             }
             s.presentationContextProvider = self
             session = s
-            if !s.start() { cont.resume(throwing: Failure.google) } // окна-якоря нет — иначе вход завис бы навсегда
+            if !s.start() { cont.resume(throwing: Failure.provider) } // окна-якоря нет — иначе вход завис бы навсегда
         }
-        guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else {
-            throw Failure.google
-        }
-        var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
-        req.httpMethod = "POST"
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "content-type")
-        let form: [String: String] = [
-            "code": code, "client_id": clientId, "redirect_uri": redirect, "grant_type": "authorization_code", "code_verifier": verifier,
-        ]
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        req.httpBody = form.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")" }.joined(separator: "&").data(using: .utf8)
-        let (data, _) = try await URLSession.shared.data(for: req)
-        guard let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let token = j["id_token"] as? String else {
-            throw Failure.google
-        }
-        return token
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let code = items.first(where: { $0.name == "auth" })?.value { return (code, verifier) }
+        throw items.first(where: { $0.name == "autherror" })?.value == "canceled" ? Failure.canceled : Failure.provider
     }
 }

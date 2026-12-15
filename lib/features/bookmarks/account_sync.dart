@@ -1,4 +1,4 @@
-// Аккаунт Колоса: вход через Google и синхронизация «Моих данных» (закладки, заметки, любимые, выделения, подборки,
+// Аккаунт Колоса: вход (логин с паролем, Apple, Google, Telegram, Яндекс, VK) и синхронизация «Моих данных» (закладки, заметки, любимые, выделения, подборки,
 // проповеди, планы, история чтения, настройки) с сервером aobible.app/sync — одно и то же на всех устройствах человека.
 //
 // Как сходится: у каждого ключа «Моих данных» запоминаем отпечаток значения на момент последней синхронизации.
@@ -9,9 +9,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/settings.dart';
@@ -20,9 +23,6 @@ import 'userdata.dart' show serviceKeys, snapshot;
 
 /// Адрес сервера (в проверках — локальный)
 String syncBase = 'https://aobible.app/sync';
-
-/// Клиент OAuth Google «веб» (serverClientId): ID-токены для него принимает сервер. Пусто — вход ещё не настроен
-const googleWebClientId = '';
 
 const _stateKey = 'syncState';
 
@@ -93,8 +93,9 @@ String mergeValues(String local, String remote) {
 // ---- состояние ----
 
 class SyncState {
-  SyncState({this.token, this.email, this.name, this.rev = 0, Map<String, String>? prints, this.lastSync, this.error}) : prints = prints ?? {};
-  String? token, email, name, error;
+  SyncState({this.token, this.email, this.name, this.login, this.rev = 0, Map<String, String>? prints, this.lastSync, this.error}) : prints = prints ?? {};
+  /// login — если вошли по паролю (тогда можно сменить пароль)
+  String? token, email, name, login, error;
   int rev;
   int? lastSync;
   Map<String, String> prints;
@@ -108,6 +109,7 @@ class SyncState {
         token: j['token'] as String?,
         email: j['email'] as String?,
         name: j['name'] as String?,
+        login: j['login'] as String?,
         rev: (j['rev'] as num?)?.toInt() ?? 0,
         prints: {for (final e in ((j['prints'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'},
         lastSync: (j['lastSync'] as num?)?.toInt(),
@@ -118,7 +120,7 @@ class SyncState {
     }
   }
 
-  void save() => prefs.setString(_stateKey, jsonEncode({'token': token, 'email': email, 'name': name, 'rev': rev, 'prints': prints, 'lastSync': lastSync, 'error': error}));
+  void save() => prefs.setString(_stateKey, jsonEncode({'token': token, 'email': email, 'name': name, 'login': login, 'rev': rev, 'prints': prints, 'lastSync': lastSync, 'error': error}));
 }
 
 /// Для экрана: вошёл ли человек, когда последний раз сошлись данные, идёт ли сейчас синхронизация
@@ -151,7 +153,7 @@ Future<Map<String, dynamic>> _call(String method, String path, {String? token, O
   } catch (_) {
     j = {};
   }
-  if (r.statusCode == 401 && path != '/login') throw SyncError('auth');
+  if (r.statusCode == 401 && token != null) throw SyncError('auth');
   if (r.statusCode != 200) throw SyncError('${j['error'] ?? r.statusCode}');
   return j;
 }
@@ -284,33 +286,95 @@ bool _applyRemote(SyncState st, String key, String? remote) {
 
 // ---- вход и выход ----
 
-bool _googleReady = false;
+/// Ответ на вход: код ошибки или код восстановления, который надо показать
+typedef Entry = ({String? error, String? recovery});
 
-/// Вход через Google. null — вошли (и данные уже сведены), иначе текст ошибки
-Future<String?> signInWithGoogle() async {
-  if (googleWebClientId.isEmpty) return 'not-configured';
+String get _device => Platform.isAndroid ? 'Android' : Platform.operatingSystem;
+
+String _failed(Object e) => e is SyncError ? e.message : (e is SocketException || e is TimeoutException || e is http.ClientException ? 'offline' : '$e');
+
+/// Какие способы входа настроены на сервере
+Future<({List<String> providers, bool mail})> authMethods() async {
   try {
-    if (!_googleReady) {
-      await GoogleSignIn.instance.initialize(serverClientId: googleWebClientId);
-      _googleReady = true;
-    }
-    final acc = await GoogleSignIn.instance.authenticate(scopeHint: const ['email']);
-    final idToken = acc.authentication.idToken;
-    if (idToken == null) return 'google';
-    final r = await _call('POST', '/login', body: {'idToken': idToken, 'device': Platform.isAndroid ? 'Android' : Platform.operatingSystem});
-    // первое объединение с аккаунтом: прежде — копия данных телефона (её можно вернуть в «Моих данных»)
-    snapshot('перед первой синхронизацией с аккаунтом');
-    final st = SyncState(token: r['token'] as String?, email: (r['user'] as Map?)?['email'] as String?, name: (r['user'] as Map?)?['name'] as String?);
-    st.save();
-    accountState.value = st;
-    if (await syncNow()) Hub.restartApp?.call();
-    return accountState.value.error;
-  } on GoogleSignInException catch (e) {
-    return e.code == GoogleSignInExceptionCode.canceled ? 'canceled' : 'google';
-  } on SyncError catch (e) {
-    return e.message;
+    final r = await _call('GET', '/providers');
+    return (providers: [for (final p in (r['providers'] as List? ?? const [])) if (p != 'password') '$p'], mail: r['mail'] == true);
+  } catch (_) {
+    return (providers: <String>[], mail: false);
+  }
+}
+
+void _accept(Map<String, dynamic> r, String? login) {
+  // первое объединение с аккаунтом: прежде — копия данных телефона (её можно вернуть в «Моих данных»)
+  snapshot('перед первой синхронизацией с аккаунтом');
+  final u = r['user'] as Map?;
+  final st = SyncState(token: r['token'] as String?, email: u?['email'] as String?, name: u?['name'] as String?, login: login);
+  st.save();
+  accountState.value = st;
+}
+
+/// Свести данные после входа; пришло новое — приложение перечитывает всё
+Future<void> finishSignIn() async {
+  if (await syncNow()) Hub.restartApp?.call();
+}
+
+Future<Entry> _enter(String path, Map<String, String> body, String login) async {
+  try {
+    final r = await _call('POST', path, body: {...body, 'device': _device});
+    _accept(r, login.trim());
+    final recovery = r['recovery'] as String?;
+    // есть код восстановления — сначала его показать
+    if (recovery == null) await finishSignIn();
+    return (error: null, recovery: recovery);
   } catch (e) {
-    return e is SocketException || e is TimeoutException ? 'offline' : '$e';
+    return (error: _failed(e), recovery: null);
+  }
+}
+
+Future<Entry> register(String login, String password, String email) => _enter('/register', {'login': login, 'password': password, 'email': email}, login);
+Future<Entry> signInPassword(String login, String password) => _enter('/password', {'login': login, 'password': password}, login);
+Future<Entry> recoverPassword(String login, String recovery, String password) => _enter('/recover', {'login': login, 'recovery': recovery, 'password': password}, login);
+Future<Entry> resetPassword(String login, String code, String password) => _enter('/reset', {'login': login, 'code': code, 'password': password}, login);
+
+/// Письмо с кодом на почту аккаунта. null — отправлено (если такой аккаунт есть)
+Future<String?> forgotPassword(String login, String lang) async {
+  try {
+    await _call('POST', '/forgot', body: {'login': login, 'lang': lang});
+    return null;
+  } catch (e) {
+    return _failed(e);
+  }
+}
+
+/// Новый пароль на телефоне, где уже вошли
+Future<Entry> changePassword(String password) async {
+  final st = accountState.value;
+  try {
+    final r = await _call('POST', '/newpassword', token: st.token, body: {'password': password, 'device': _device});
+    st.token = r['token'] as String?;
+    st.save();
+    return (error: null, recovery: r['recovery'] as String?);
+  } catch (e) {
+    return (error: _failed(e), recovery: null);
+  }
+}
+
+/// Вход через Google, Apple и другие: сервер ведёт на страницу сервиса и возвращает разовый код (kolos://auth)
+Future<String?> signInProvider(String name) async {
+  final rnd = Random.secure();
+  final verifier = base64Url.encode([for (var i = 0; i < 48; i++) rnd.nextInt(256)]).replaceAll('=', '');
+  final cc = base64Url.encode(sha256.convert(utf8.encode(verifier)).bytes).replaceAll('=', '');
+  try {
+    final url = Uri.parse('$syncBase/auth/$name/start').replace(queryParameters: {'ret': 'kolos://auth', 'cc': cc});
+    final back = Uri.parse(await FlutterWebAuth2.authenticate(url: url.toString(), callbackUrlScheme: 'kolos'));
+    final code = back.queryParameters['auth'];
+    if (code == null) return back.queryParameters['autherror'] == 'canceled' ? 'canceled' : 'provider';
+    _accept(await _call('POST', '/auth/exchange', body: {'code': code, 'verifier': verifier, 'device': _device}), null);
+    await finishSignIn();
+    return accountState.value.error;
+  } on PlatformException catch (e) {
+    return e.code == 'CANCELED' ? 'canceled' : 'provider';
+  } catch (e) {
+    return _failed(e);
   }
 }
 
@@ -322,9 +386,6 @@ Future<void> signOut() async {
       await _call('POST', '/logout', token: st.token);
     } catch (_) {}
   }
-  try {
-    if (_googleReady) await GoogleSignIn.instance.signOut();
-  } catch (_) {}
   prefs.remove(_stateKey);
   accountState.value = SyncState();
 }
