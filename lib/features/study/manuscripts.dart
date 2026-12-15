@@ -4,7 +4,8 @@
 // Таблицы — копии из веб-версии (src/core/manuscripts.json, sinaiticus.json → assets/manuscripts/;
 // собирает их scripts/build_manuscripts.py и build_sinaiticus.py):
 //   nt — рукописи НЗ у INTF (Мюнстер) и отрезки стихов на одной странице: книга → [[рукопись, с гл., с ст., по гл., по ст., страница]];
-//   ot — главы, где еврейская нумерация совпала с синодальной: Ленинградский кодекс на sefaria.org;
+//   ot — Ленинградский кодекс: ok — главы со ссылкой, m — где нумерация расходится с еврейской (Псалтирь, Иоиль,
+//        Наум, Малахия), p — листы кодекса; ссылка — на цветной снимок листа на manuscripts.sefaria.org;
 //   Синайский кодекс — свой сайт (codexsinaiticus.org); с 15.12.2026 он не отвечает, поэтому окно проверяет его.
 import 'dart:convert';
 
@@ -71,6 +72,27 @@ String? sinaiticusUrl(VerseRef ref) {
   return 'https://codexsinaiticus.org/$l/manuscript.aspx?book=${b['no']}&chapter=$c&verse=$v&lid=$l&side=r&zoomSlider=0';
 }
 
+/// Лист Ленинградского кодекса со стихом: адрес снимка или null (leningradUrl в manuscripts.js)
+String? _leningradUrl(VerseRef ref) {
+  final o = (ManuscriptData._ms?['ot'] as Map?)?[ref.book] as Map?;
+  final pages = o?['p'] as List?;
+  if (o == null || pages == null || !(o['ok'] as List).any((r) => ref.chapter >= (r[0] as int) && ref.chapter <= (r[1] as int))) return null;
+  var c = ref.chapter, v = ref.verse;
+  for (final m in (o['m'] as List?) ?? const []) {
+    if (m[0] == ref.chapter && ref.verse >= (m[1] as int) && ref.verse < (m[1] as int) + (m[4] as int)) {
+      c = m[2] as int;
+      v = (m[3] as int) + (ref.verse - (m[1] as int));
+      break;
+    }
+  }
+  // на стыке листов стих бывает на двух — берём лист, где он начинается (первый)
+  for (final p in pages) {
+    final c1 = p[0] as int, v1 = p[1] as int, c2 = p[2] as int, v2 = p[3] as int;
+    if ((c > c1 || (c == c1 && v >= v1)) && (c < c2 || (c == c2 && v <= v2))) return 'https://manuscripts.sefaria.org/leningrad-color/BIB_LENCDX_${p[4]}.jpg';
+  }
+  return null;
+}
+
 /// Рукописи со ссылкой на страницу стиха, от древних к более поздним
 List<Manuscript> manuscriptsFor(VerseRef ref) {
   if (!ManuscriptData.ready) return const [];
@@ -96,8 +118,8 @@ List<Manuscript> manuscriptsFor(VerseRef ref) {
       ));
     }
   } else {
-    final o = (ManuscriptData._ms!['ot'] as Map)[ref.book] as Map?;
-    if (o != null && (o['ok'] as List).any((r) => ref.chapter >= (r[0] as int) && ref.chapter <= (r[1] as int))) {
+    final url = _leningradUrl(ref);
+    if (url != null) {
       out.add(Manuscript(
         key: 'B19a',
         sign: 'B19a',
@@ -105,7 +127,7 @@ List<Manuscript> manuscriptsFor(VerseRef ref) {
         when: t('{n} г.', {'n': '1008'}),
         name: ru ? 'Ленинградский кодекс' : 'Leningrad Codex',
         sub: ru ? 'Российская национальная библиотека, Санкт-Петербург' : 'National Library of Russia, Saint Petersburg',
-        url: 'https://www.sefaria.org/${o['s']}.${ref.chapter}.${ref.verse}?with=Manuscripts',
+        url: url,
       ));
     }
   }

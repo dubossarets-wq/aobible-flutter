@@ -5,7 +5,8 @@ import Foundation
 /// показывает: права у библиотек, они разрешают смотреть снимки только на своих сайтах.
 /// Таблицы — копии из веб-версии (src/core/manuscripts.json, sinaiticus.json → Resources/):
 ///   nt — рукописи НЗ у INTF (Мюнстер) и отрезки стихов на одной странице: книга → [[рукопись, с гл., с ст., по гл., по ст., страница]];
-///   ot — главы, где еврейская нумерация совпала с синодальной: Ленинградский кодекс на sefaria.org;
+///   ot — Ленинградский кодекс: ok — главы со ссылкой, m — где нумерация расходится с еврейской (Псалтирь, Иоиль,
+///        Наум, Малахия), p — листы кодекса; ссылка — на цветной снимок листа на manuscripts.sefaria.org;
 ///   Синайский кодекс — свой сайт (codexsinaiticus.org); с 15.12.2026 он не отвечает, поэтому окно его проверяет.
 struct Manuscript: Identifiable {
     let id: String
@@ -58,6 +59,32 @@ enum Manuscripts {
         return URL(string: "https://codexsinaiticus.org/\(l)/manuscript.aspx?book=\(no)&chapter=\(c)&verse=\(v)&lid=\(l)&side=r&zoomSlider=0")
     }
 
+    /// Лист Ленинградского кодекса со стихом: адрес снимка или nil (leningradUrl в manuscripts.js)
+    private static func leningradURL(_ book: String, _ chapter: Int, _ verse: Int) -> URL? {
+        guard let o = (ms["ot"] as? [String: Any])?[book] as? [String: Any], let pages = o["p"] as? [Any],
+              ((o["ok"] as? [Any]) ?? []).contains(where: { let r = ints($0); return r.count == 2 && chapter >= r[0] && chapter <= r[1] }) else { return nil }
+        var c = chapter, v = verse
+        for m in (o["m"] as? [Any]) ?? [] {
+            let r = ints(m)
+            guard r.count == 5 else { continue }
+            if r[0] == chapter && verse >= r[1] && verse < r[1] + r[4] {
+                c = r[2]
+                v = r[3] + (verse - r[1])
+                break
+            }
+        }
+        // на стыке листов стих бывает на двух — берём лист, где он начинается (первый)
+        for p in pages {
+            guard let a = p as? [Any], a.count == 5, let f = a[4] as? String else { continue }
+            let r = ints(Array(a.prefix(4)))
+            guard r.count == 4 else { continue }
+            if (c > r[0] || (c == r[0] && v >= r[1])) && (c < r[2] || (c == r[2] && v <= r[3])) {
+                return URL(string: "https://manuscripts.sefaria.org/leningrad-color/BIB_LENCDX_\(f).jpg")
+            }
+        }
+        return nil
+    }
+
     /// Рукописи со ссылкой на страницу стиха, от древних к более поздним
     static func list(_ book: String, _ chapter: Int, _ verse: Int) -> [Manuscript] {
         var out: [Manuscript] = []
@@ -80,9 +107,7 @@ enum Manuscripts {
                     sub: (ru ? d["lib"] : d["le"]) as? String ?? "",
                     url: url))
             }
-        } else if let o = (ms["ot"] as? [String: Any])?[book] as? [String: Any], let s = o["s"] as? String,
-                  ((o["ok"] as? [Any]) ?? []).contains(where: { let r = ints($0); return r.count == 2 && chapter >= r[0] && chapter <= r[1] }),
-                  let url = URL(string: "https://www.sefaria.org/\(s).\(chapter).\(verse)?with=Manuscripts") {
+        } else if let url = leningradURL(book, chapter, verse) {
             out.append(Manuscript(
                 id: "B19a", sign: "B19a", year: 1008, when: String(localized: "\("1008") г."),
                 name: ru ? "Ленинградский кодекс" : "Leningrad Codex",
