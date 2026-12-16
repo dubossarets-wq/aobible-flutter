@@ -594,6 +594,8 @@ struct IllustrationsSheet: View {
 /// Картинка с увеличением: щипок (до 6×), двойное касание — 2,5× и обратно, при увеличении — сдвиг пальцем
 struct ZoomableImage: View {
     let url: URL?
+    /// Место стиха на снимке рукописи — [x, y, ширина, высота] в долях снимка; увеличивается вместе с ним
+    var marks: [[Double]]? = nil
     @State private var scale: CGFloat = 1
     @State private var base: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -609,6 +611,7 @@ struct ZoomableImage: View {
     var body: some View {
         AsyncImage(url: url) { img in
             img.resizable().scaledToFit()
+                .overlay { if let marks { MarksOverlay(marks: marks) } }
                 .scaleEffect(scale)
                 .offset(offset)
                 .gesture(
@@ -1164,5 +1167,30 @@ enum DictLang {
             if (a == "ru") != (b == "ru") { return a == "ru" }
             return name(a) < name(b)
         }
+    }
+}
+
+/// Жёлтые прямоугольники поверх снимка (доли его ширины и высоты), еле заметные: умножение цвета, как на сайте
+struct MarksOverlay: View {
+    let marks: [[Double]]
+    var body: some View {
+        GeometryReader { g in
+            ForEach(marks.indices, id: \.self) { i in
+                rect(marks[i], g.size)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func rect(_ r: [Double], _ size: CGSize) -> some View {
+        let w = CGFloat(r[2]) * size.width
+        let h = CGFloat(r[3]) * size.height
+        let x = CGFloat(r[0]) * size.width + w / 2
+        let y = CGFloat(r[1]) * size.height + h / 2
+        return RoundedRectangle(cornerRadius: 4)
+            .fill(Color(red: 1, green: 0.84, blue: 0).opacity(0.3))
+            .blendMode(.multiply)
+            .frame(width: w, height: h)
+            .position(x: x, y: y)
     }
 }

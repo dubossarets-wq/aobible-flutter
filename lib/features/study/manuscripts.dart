@@ -40,15 +40,18 @@ class Leaf {
 }
 
 class Manuscript {
-  Manuscript({required this.key, required this.sign, required this.year, required this.when, required this.name, required this.sub, required this.url, this.credit = '', this.doc, this.page, this.img, this.folio = '', this.hasImg = false, this.leaves = const []});
+  Manuscript({required this.key, required this.sign, required this.year, required this.when, required this.name, required this.sub, required this.url, this.credit = '', this.doc, this.page, this.img, this.folio = '', this.hasImg = false, this.leaves = const [], this.vk = '', this.mark});
   final String key, sign, when, name, sub, url, credit, folio;
   final int year;
   final int? doc, page;
   final String? img;
   final bool hasImg;
   final List<Leaf> leaves;
-  Manuscript copy({String? img, String? folio, bool? hasImg, String? url, List<Leaf>? leaves}) => Manuscript(
-      key: key, sign: sign, year: year, when: when, name: name, sub: sub, url: url ?? this.url, credit: credit, doc: doc, page: page, img: img ?? this.img, folio: folio ?? this.folio, hasImg: hasImg ?? this.hasImg, leaves: leaves ?? this.leaves);
+  /// стих «Книга.гл.ст» и его место на снимке — [x, y, ширина, высота] в долях снимка (markRects)
+  final String vk;
+  final List<List<double>>? mark;
+  Manuscript copy({String? img, String? folio, bool? hasImg, String? url, List<Leaf>? leaves, String? vk, List<List<double>>? mark}) => Manuscript(
+      key: key, sign: sign, year: year, when: when, name: name, sub: sub, url: url ?? this.url, credit: credit, doc: doc, page: page, img: img ?? this.img, folio: folio ?? this.folio, hasImg: hasImg ?? this.hasImg, leaves: leaves ?? this.leaves, vk: vk ?? this.vk, mark: mark ?? this.mark);
 }
 
 class ManuscriptData {
@@ -180,7 +183,7 @@ List<Manuscript> manuscriptsFor(VerseRef ref) {
       if (!_inRun(ref.chapter, ref.verse, run as List)) continue;
       final d = docs[run[0] as int] as Map;
       if (out.any((x) => x.key == d['n'])) continue; // страница одна: рукопись в таблице может быть двумя отрезками
-      out.add(_ntDoc(d, page: run[5] as int));
+      out.add(_ntDoc(d, page: run[5] as int).copy(vk: '${ref.book}.${ref.chapter}.${ref.verse}'));
     }
   } else {
     final p = _leningradPage(ref.book, ref.chapter, ref.verse);
@@ -208,11 +211,48 @@ Future<Map<String, dynamic>> _pageImages(int doc) => _pageMaps[doc] ??= http.get
       return <String, dynamic>{};
     });
 
-/// Дописать снимки к рукописям НЗ; у кого снимка нет — останется ссылка
+// Отметки стихов на снимках (как на сайте, scripts/build_manuscript_marks.py): aobible.app/manuscripts/marks/<docID>.json —
+// {страница: {g: [[x0, x1, y0, шаг, строк заголовка, строк] | null, …] (×10000), v: {стих: [кол., строка, кол., строка]}}}.
+// Лист есть в файле, только если число строк на снимке сошлось с расшифровкой INTF; иначе — снимок без отметки.
+final _markMaps = <int, Future<Map<String, dynamic>>>{};
+Future<Map<String, dynamic>> _pageMarks(int doc) => _markMaps[doc] ??= http.get(Uri.parse('$_site/manuscripts/marks/$doc.json')).timeout(const Duration(seconds: 20)).then((r) {
+      if (r.statusCode == 404) return <String, dynamic>{}; // у рукописи нет отметок (палимпсест, папирус)
+      if (r.statusCode != 200) throw Exception('${r.statusCode}');
+      return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    }).catchError((Object _) {
+      _markMaps.remove(doc);
+      return <String, dynamic>{};
+    });
+
+/// Прямоугольники стиха на снимке листа — по одному на колонку; нет отметки — null (markRects в manuscripts.js)
+List<List<double>>? markRects(Map? pg, String key) {
+  final v = (pg?['v'] as Map?)?[key] as List?;
+  if (v == null) return null;
+  final c1 = v[0] as int, l1 = v[1] as int, c2 = v[2] as int, l2 = v[3] as int;
+  final grid = pg!['g'] as List;
+  final out = <List<double>>[];
+  for (var c = c1; c <= c2; c++) {
+    if (c - 1 >= grid.length) return null;
+    final g = grid[c - 1] as List?;
+    if (g == null) continue; // колонка не сошлась с расшифровкой — эта часть стиха без отметки
+    final x0 = (g[0] as num).toDouble(), x1 = (g[1] as num).toDouble(), y0 = (g[2] as num).toDouble(), p = (g[3] as num).toDouble();
+    final skip = (g[4] as num).toInt(), n = (g[5] as num).toInt();
+    final a = math.max(skip + 1, c == c1 ? l1 : 1), b = math.min(n, c == c2 ? l2 : n);
+    if (b < a) continue;
+    final pad = (x1 - x0) * 0.05;
+    final top = y0 + (a - 1 - skip) * p - 0.6 * p, bot = y0 + (b - 1 - skip) * p + 0.48 * p;
+    out.add([(x0 - pad) / 1e4, top / 1e4, (x1 - x0 + 2 * pad) / 1e4, (bot - top) / 1e4]);
+  }
+  return out.isEmpty ? null : out;
+}
+
+/// Дописать снимки к рукописям НЗ (и место стиха на снимке); у кого снимка нет — останется ссылка
 Future<List<Manuscript>> withImages(List<Manuscript> items) => Future.wait(items.map((m) async {
       if (m.doc == null || !m.hasImg) return m;
-      final hit = (await _pageImages(m.doc!))['${m.page}'] as List?;
-      return hit != null ? m.copy(img: hit[0] as String, folio: hit[1] as String) : m.copy(hasImg: false);
+      final r = await Future.wait([_pageImages(m.doc!), if (m.vk.isNotEmpty) _pageMarks(m.doc!)]);
+      final hit = r[0]['${m.page}'] as List?;
+      final mark = r.length > 1 ? markRects(r[1]['${m.page}'] as Map?, m.vk) : null;
+      return hit != null ? m.copy(img: hit[0] as String, folio: hit[1] as String, mark: mark) : m.copy(hasImg: false);
     }));
 
 // Отвечает ли сайт Синайского кодекса; ответ помним 5 минут
@@ -238,18 +278,20 @@ Map<String, dynamic> _viewerItem(Manuscript m, {required String img, required St
       'srcLabel': t('на сайте библиотеки'),
       'error': t('Снимок не загрузился: сервер библиотеки не отвечает или нет интернета.'),
       'noShare': true,
+      if (m.mark != null) 'marks': m.mark,
     };
 
 Future<void> _verseViewer(BuildContext context, VerseRef at, List<Manuscript> shown, {int start = 0}) {
   final r = fmtRef(at);
   final note = t('{ref} — на этом листе; место стиха на снимке не отмечено', {'ref': r});
+  final marked = t('{ref} — отмечено жёлтым на снимке', {'ref': r});
   return openImageViewer(context,
       at: at,
       heading: t('Рукописи: {ref}', {'ref': r}),
       start: start,
       prevLabel: t('Предыдущая рукопись'),
       nextLabel: t('Следующая рукопись'),
-      items: [for (final m in shown) _viewerItem(m, img: m.img!, folio: m.folio, url: m.url, note: note)]);
+      items: [for (final m in shown) _viewerItem(m, img: m.img!, folio: m.folio, url: m.url, note: m.mark != null ? marked : note)]);
 }
 
 Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -313,7 +355,7 @@ Widget _row(Palette pal, {String? sign, required String name, required String su
 
 Widget _note(Palette pal) => Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Text(t('Снимки показываются с сайтов библиотек, которые их хранят. Место стиха на снимке не отмечено: источники его не указывают.'), style: TextStyle(color: pal.muted, fontSize: 14.7, height: 1.5)),
+      child: Text(t('Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.'), style: TextStyle(color: pal.muted, fontSize: 14.7, height: 1.5)),
     );
 
 class ManuscriptsSheet extends ConsumerStatefulWidget {

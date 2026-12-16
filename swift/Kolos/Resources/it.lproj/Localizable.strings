@@ -2001,3 +2001,13 @@
 "Рукописи: %@" = "Manoscritti: %1$@";
 "%@ в." = "sec. %1$@";
 "%@ г." = "anno %1$@";
+"снимок: %@; INTF, Мюнстер" = "immagine: %1$@; INTF, Münster";
+"л. %@ об." = "f. %1$@v";
+"л. %@" = "f. %1$@r";
+"с. %@" = "p. %1$@";
+"Скрыть отметку стиха" = "Nascondi l’evidenziazione del versetto";
+"Показать отметку стиха" = "Mostra l’evidenziazione del versetto";
+"%@ — отмечено жёлтым на снимке" = "%1$@ — evidenziato in giallo sull’immagine";
+"%@ — на этом листе; место стиха на снимке не отмечено" = "%1$@ è su questo foglio; il punto del versetto non è segnato sull’immagine";
+"на сайте библиотеки" = "sul sito della biblioteca";
+"Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым." = "Le immagini sono mostrate dai siti delle biblioteche che le custodiscono. Dove il punto del versetto è stato trovato con esattezza dalla trascrizione del foglio, è evidenziato in giallo.";

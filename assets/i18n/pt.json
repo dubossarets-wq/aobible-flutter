@@ -1616,5 +1616,9 @@
   "пропущено": "omitido",
   "с. {n}": "p. {n}",
   "снимок: West Semitic Research, РНБ; Sefaria": "imagem: West Semitic Research, BNR; Sefaria",
-  "снимок: {lib}; INTF, Мюнстер": "imagem: {lib}; INTF, Münster"
+  "снимок: {lib}; INTF, Мюнстер": "imagem: {lib}; INTF, Münster",
+ "{ref} — отмечено жёлтым на снимке": "{ref} — marcado em amarelo na imagem",
+ "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "As imagens são exibidas a partir dos sites das bibliotecas que as guardam. Onde o lugar do versículo pôde ser encontrado com exatidão pela transcrição da folha, ele está marcado em amarelo.",
+ "Скрыть отметку стиха": "Ocultar a marcação do versículo",
+ "Показать отметку стиха": "Mostrar a marcação do versículo"
 }

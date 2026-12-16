@@ -1622,5 +1622,9 @@
   "пропущено": "omis",
   "с. {n}": "p. {n}",
   "снимок: West Semitic Research, РНБ; Sefaria": "imagine: West Semitic Research, BNR; Sefaria",
-  "снимок: {lib}; INTF, Мюнстер": "imagine: {lib}; INTF, Münster"
+  "снимок: {lib}; INTF, Мюнстер": "imagine: {lib}; INTF, Münster",
+ "{ref} — отмечено жёлтым на снимке": "{ref} — marcat cu galben pe imagine",
+ "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Imaginile sunt afișate de pe site-urile bibliotecilor care le păstrează. Unde locul versetului a putut fi găsit exact după transcrierea filei, este marcat cu galben.",
+ "Скрыть отметку стиха": "Ascunde marcajul versetului",
+ "Показать отметку стиха": "Arată marcajul versetului"
 }

@@ -1634,5 +1634,9 @@
   "пропущено": "pominięte",
   "с. {n}": "s. {n}",
   "снимок: West Semitic Research, РНБ; Sefaria": "zdjęcie: West Semitic Research, RBN; Sefaria",
-  "снимок: {lib}; INTF, Мюнстер": "zdjęcie: {lib}; INTF, Münster"
+  "снимок: {lib}; INTF, Мюнстер": "zdjęcie: {lib}; INTF, Münster",
+ "{ref} — отмечено жёлтым на снимке": "{ref} — zaznaczono na żółto na zdjęciu",
+ "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Zdjęcia są wyświetlane ze stron bibliotek, które je przechowują. Tam, gdzie miejsce wersetu udało się dokładnie ustalić na podstawie transkrypcji karty, jest zaznaczone na żółto.",
+ "Скрыть отметку стиха": "Ukryj zaznaczenie wersetu",
+ "Показать отметку стиха": "Pokaż zaznaczenie wersetu"
 }

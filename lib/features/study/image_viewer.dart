@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/books.dart';
 import '../../core/i18n.dart';
+import '../../core/settings.dart' show prefs;
 import '../../ui/kit.dart' show LucideIcons, Spinner;
 import 'share_image.dart';
 import 'study_data.dart';
@@ -130,17 +131,18 @@ class _ViewerState extends State<_Viewer> {
 }
 
 class _RoundBtn extends StatelessWidget {
-  const _RoundBtn({required this.icon, required this.label, required this.onTap});
+  const _RoundBtn({required this.icon, required this.label, required this.onTap, this.on = false});
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+  final bool on; // включённая кнопка (маркер на снимке) — жёлтой плашкой
   @override
   Widget build(BuildContext context) => Opacity(
         opacity: onTap == null ? 0.3 : 1,
         child: Material(
-          color: const Color(0x14FFFFFF),
+          color: on ? const Color(0x52FFD600) : const Color(0x14FFFFFF),
           shape: const CircleBorder(),
-          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: Tooltip(message: label, child: SizedBox(width: 44, height: 44, child: AIcon(ico(icon), size: 24, color: const Color(0xFFF2EFE9))))),
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: Tooltip(message: label, child: SizedBox(width: 44, height: 44, child: AIcon(ico(icon), size: 24, color: on ? const Color(0xFFFFE066) : const Color(0xFFF2EFE9))))),
         ),
       );
 }
@@ -172,6 +174,54 @@ class _ZoomableState extends State<_Zoomable> {
   final _pts = <int, Offset>{};
   _G? _g;
   ({Offset p, int at})? _tap;
+
+  // Место стиха на снимке рукописи (item['marks'] — доли снимка): слой поверх картинки; размер снимка — из его потока
+  late final NetworkImage _img = NetworkImage(widget.item['img'] as String, headers: const {'User-Agent': 'Kolos/1.0 (https://aobible.app)'});
+  Size? _natural;
+  ImageStream? _stream;
+  ImageStreamListener? _lis;
+  bool _showMarks = prefs.getBool('ivMarks') ?? true; // маркер можно скрыть — выбор запоминается
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.item['marks'] == null) return;
+    _lis = ImageStreamListener((info, _) {
+      if (mounted) setState(() => _natural = Size(info.image.width.toDouble(), info.image.height.toDouble()));
+    });
+    _stream = _img.resolve(ImageConfiguration.empty)..addListener(_lis!);
+  }
+
+  @override
+  void dispose() {
+    if (_lis != null) _stream?.removeListener(_lis!);
+    super.dispose();
+  }
+
+  Widget _picture(Widget img) {
+    final marks = widget.item['marks'] as List?;
+    final nat = _natural;
+    if (marks == null || nat == null || nat.isEmpty) return img;
+    return Center(
+      child: AspectRatio(
+        aspectRatio: nat.width / nat.height,
+        child: LayoutBuilder(
+          builder: (c, bc) => Stack(fit: StackFit.expand, children: [
+            img,
+            if (_showMarks)
+              for (final r in marks.cast<List>())
+                Positioned(
+                  left: (r[0] as num) * bc.maxWidth,
+                  top: (r[1] as num) * bc.maxHeight,
+                  width: (r[2] as num) * bc.maxWidth,
+                  height: (r[3] as num) * bc.maxHeight,
+                  child: const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(color: Color(0x3DFFD600), borderRadius: BorderRadius.all(Radius.circular(4))))),
+                ),
+          ]),
+        ),
+      ),
+    );
+  }
 
   Size get _size => (_box.currentContext?.findRenderObject() as RenderBox?)?.size ?? Size.zero;
   Offset get _origin => (_box.currentContext?.findRenderObject() as RenderBox?)?.localToGlobal(Offset.zero) ?? Offset.zero;
@@ -287,13 +337,12 @@ class _ZoomableState extends State<_Zoomable> {
             transform: Matrix4.identity()
               ..translateByDouble(_x, _y + _pull, 0, 1)
               ..scaleByDouble(scale, scale, 1, 1),
-            child: Image.network(
-              item['img'] as String,
+            child: _picture(Image(
+              image: _img,
               fit: BoxFit.contain,
-              headers: const {'User-Agent': 'Kolos/1.0 (https://aobible.app)'},
               loadingBuilder: (c, child, p) => p == null ? child : const Center(child: Spinner(size: 28, color: Color(0xCCF2EFE9))),
               errorBuilder: (c, e, st) => Center(child: Padding(padding: const EdgeInsets.all(20), child: Text((item['error'] as String?) ?? t('Картинка не загрузилась. Проверьте интернет.'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCF2EFE9))))),
-            ),
+            )),
           ),
         ),
       ),
@@ -301,6 +350,18 @@ class _ZoomableState extends State<_Zoomable> {
         right: 10,
         bottom: 10,
         child: Row(children: [
+          if (item['marks'] != null) ...[
+            _RoundBtn(
+              icon: LucideIcons.highlighter,
+              label: _showMarks ? t('Скрыть отметку стиха') : t('Показать отметку стиха'),
+              on: _showMarks,
+              onTap: () {
+                setState(() => _showMarks = !_showMarks);
+                prefs.setBool('ivMarks', _showMarks);
+              },
+            ),
+            const SizedBox(width: 8),
+          ],
           _RoundBtn(icon: LucideIcons.zoomOut, label: t('Уменьшить'), onTap: _s <= 1 ? null : () => _set(_clamp(math.max(1.0, _s / 1.6), _x, _y))),
           const SizedBox(width: 8),
           _RoundBtn(

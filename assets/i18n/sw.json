@@ -1610,5 +1610,9 @@
   "пропущено": "imeachwa",
   "с. {n}": "uk. {n}",
   "снимок: West Semitic Research, РНБ; Sefaria": "picha: West Semitic Research, Maktaba ya Taifa ya Urusi; Sefaria",
-  "снимок: {lib}; INTF, Мюнстер": "picha: {lib}; INTF, Münster"
+  "снимок: {lib}; INTF, Мюнстер": "picha: {lib}; INTF, Münster",
+ "{ref} — отмечено жёлтым на снимке": "{ref} — imewekwa alama ya njano kwenye picha",
+ "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Picha zinaonyeshwa kutoka tovuti za maktaba zinazozihifadhi. Mahali pa mstari palipoweza kupatikana kwa usahihi kutokana na unukuzi wa ukurasa, pamewekwa alama ya njano.",
+ "Скрыть отметку стиха": "Ficha alama ya mstari",
+ "Показать отметку стиха": "Onyesha alama ya mstari"
 }

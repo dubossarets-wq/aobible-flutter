@@ -1,8 +1,8 @@
 import Foundation
 
 /// «Рукописи» (manuscripts.js и sinaiticus.js веб-версии, manuscripts.dart Flutter): в каких древних рукописях есть
-/// стих, у каждой — ссылка на страницу этого стиха на сайте владельца снимков. Сами снимки приложение не хранит и не
-/// показывает: права у библиотек, они разрешают смотреть снимки только на своих сайтах.
+/// стих. Снимок листа НЗ открывается в самом приложении (картинку грузим прямо с сервера библиотеки, копий нет;
+/// место стиха на снимке — жёлтым, где оно проверено), остальные — ссылка на страницу стиха у владельца снимков.
 /// Таблицы — копии из веб-версии (src/core/manuscripts.json, sinaiticus.json → Resources/):
 ///   nt — рукописи НЗ у INTF (Мюнстер) и отрезки стихов на одной странице: книга → [[рукопись, с гл., с ст., по гл., по ст., страница]];
 ///   ot — Ленинградский кодекс: ok — главы со ссылкой, m — где нумерация расходится с еврейской (Псалтирь, Иоиль,
@@ -16,6 +16,15 @@ struct Manuscript: Identifiable {
     let name: String
     let sub: String
     let url: URL
+    /// Рукописи НЗ: документ и страница INTF, стих «Книга.гл.ст», подпись снимка
+    var doc: Int? = nil
+    var page: Int? = nil
+    var vk = ""
+    var credit = ""
+    /// Снимок листа (после Manuscripts.withImages), лист («200r») и место стиха на снимке — [x, y, ш, в] в долях снимка
+    var img: URL? = nil
+    var folio = ""
+    var mark: [[Double]]? = nil
 }
 
 enum Manuscripts {
@@ -100,12 +109,16 @@ enum Manuscripts {
                 if out.contains(where: { $0.id == n }) { continue } // страница одна: рукопись может быть двумя отрезками
                 guard let url = URL(string: "\(ntvmr)?docID=\((d["id"] as? NSNumber)?.intValue ?? 0)&pageID=\(r[5])") else { continue }
                 let c = d["c"] as? String ?? ""
+                let lib = (ru ? d["lib"] : d["le"]) as? String ?? ""
+                let hasImg = ((d["im"] as? NSNumber)?.intValue ?? 0) > 0
                 out.append(Manuscript(
                     id: n, sign: n, year: (d["y"] as? NSNumber)?.intValue ?? 0,
                     when: String(localized: "\(c) в."),
                     name: (ru ? d["name"] : d["ne"]) as? String ?? n,
-                    sub: (ru ? d["lib"] : d["le"]) as? String ?? "",
-                    url: url))
+                    sub: lib,
+                    url: url,
+                    doc: hasImg ? (d["id"] as? NSNumber)?.intValue : nil, page: r[5], vk: "\(book).\(chapter).\(verse)",
+                    credit: String(localized: "снимок: \(lib); INTF, Мюнстер")))
             }
         } else if let url = leningradURL(book, chapter, verse) {
             out.append(Manuscript(
@@ -114,7 +127,7 @@ enum Manuscripts {
                 sub: ru ? "Российская национальная библиотека, Санкт-Петербург" : "National Library of Russia, Saint Petersburg",
                 url: url))
         }
-        if let url = sinaiticusURL(book, chapter, verse) {
+        if !out.contains(where: { $0.id == "01" }), let url = sinaiticusURL(book, chapter, verse) {
             out.append(Manuscript(
                 id: "01", sign: "01", year: 330, when: String(localized: "\("IV") в."),
                 name: ru ? "Синайский кодекс" : "Codex Sinaiticus",
@@ -129,6 +142,74 @@ enum Manuscripts {
     /// Все рукописи НЗ с этим стихом — список у INTF
     static func allURL(_ book: String, _ chapter: Int, _ verse: Int) -> URL? {
         isNT(book) ? URL(string: "\(ntvmr)?indexContent=\(book).\(chapter).\(verse)") : nil
+    }
+
+    // ——— Снимки листов НЗ в самом приложении (как на сайте и во Flutter) ———
+    // Адреса снимков — aobible.app/manuscripts/<docID>.json ({страница: [адрес, лист]}); отметки стихов —
+    // aobible.app/manuscripts/marks/<docID>.json (scripts/build_manuscript_marks.py веб-версии): лист есть там, только
+    // если строки на снимке сошлись с расшифровкой INTF. Картинку грузим прямо с сервера библиотеки.
+    @MainActor private static var cache: [String: [String: Any]] = [:]
+    @MainActor private static func json(_ path: String) async -> [String: Any] {
+        if let c = cache[path] { return c }
+        guard let u = URL(string: "https://aobible.app/\(path)") else { return [:] }
+        let req = URLRequest(url: u, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20)
+        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return [:] } // нет сети — в следующий раз
+        if (resp as? HTTPURLResponse)?.statusCode != 200 {
+            cache[path] = [:] // у рукописи нет отметок (палимпсест, папирус)
+            return [:]
+        }
+        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        cache[path] = obj
+        return obj
+    }
+
+    /// Дописать снимки листов (и место стиха на снимке) к рукописям НЗ
+    @MainActor static func withImages(_ items: [Manuscript]) async -> [Manuscript] {
+        var out = items
+        for i in out.indices {
+            guard let doc = out[i].doc, let page = out[i].page else { continue }
+            let imgs = await json("manuscripts/\(doc).json")
+            guard let hit = imgs[String(page)] as? [Any], let s = hit.first as? String, let u = URL(string: s) else { continue }
+            out[i].img = u
+            out[i].folio = hit.count > 1 ? (hit[1] as? String ?? "") : ""
+            let marks = await json("manuscripts/marks/\(doc).json")
+            out[i].mark = markRects(marks[String(page)] as? [String: Any], out[i].vk)
+        }
+        return out
+    }
+
+    /// Прямоугольники стиха на снимке, по одному на колонку (markRects в manuscripts.js); нет отметки — nil.
+    /// g: [[x0, x1, y0, шаг, строк заголовка, строк] | null, …] (×10000), v: {стих: [кол., строка, кол., строка]}
+    static func markRects(_ pg: [String: Any]?, _ key: String) -> [[Double]]? {
+        guard let pg, let v = (pg["v"] as? [String: Any])?[key], let grid = pg["g"] as? [Any] else { return nil }
+        let r = ints(v)
+        guard r.count == 4, r[2] >= r[0] else { return nil }
+        var out: [[Double]] = []
+        for c in r[0]...r[2] {
+            guard c >= 1, c - 1 < grid.count else { return nil }
+            // колонка не сошлась с расшифровкой (null) — эта часть стиха без отметки
+            guard let g = (grid[c - 1] as? [Any])?.compactMap({ ($0 as? NSNumber)?.doubleValue }), g.count == 6 else { continue }
+            let skip = Int(g[4]), n = Int(g[5])
+            let a = max(skip + 1, c == r[0] ? r[1] : 1)
+            let b = min(n, c == r[2] ? r[3] : n)
+            if b < a { continue }
+            let pad = (g[1] - g[0]) * 0.05
+            let top = g[2] + Double(a - 1 - skip) * g[3] - 0.6 * g[3]
+            let bot = g[2] + Double(b - 1 - skip) * g[3] + 0.48 * g[3]
+            out.append([(g[0] - pad) / 1e4, top / 1e4, (g[1] - g[0] + 2 * pad) / 1e4, (bot - top) / 1e4])
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// Подпись листа: «л. 12 об.», «с. 1235» (folioLabel в manuscripts.js)
+    static func folioLabel(_ f: String) -> String {
+        if f.isEmpty { return "" }
+        if let m = f.wholeMatch(of: /0*(\d+)([rvRV])/) {
+            let n = String(Int(m.1) ?? 0)
+            return m.2.lowercased() == "v" ? String(localized: "л. \(n) об.") : String(localized: "л. \(n)")
+        }
+        if f.allSatisfy(\.isNumber) { return String(localized: "с. \(String(Int(f) ?? 0))") }
+        return f
     }
 
     // Отвечает ли сайт Синайского кодекса; ответ помним 5 минут

@@ -2001,3 +2001,13 @@
 "Рукописи: %@" = "Naskah: %1$@";
 "%@ в." = "abad ke-%1$@";
 "%@ г." = "tahun %1$@";
+"снимок: %@; INTF, Мюнстер" = "foto: %1$@; INTF, Münster";
+"л. %@ об." = "lbr. %1$@v";
+"л. %@" = "lbr. %1$@r";
+"с. %@" = "hlm. %1$@";
+"Скрыть отметку стиха" = "Sembunyikan tanda ayat";
+"Показать отметку стиха" = "Tampilkan tanda ayat";
+"%@ — отмечено жёлтым на снимке" = "%1$@ — ditandai kuning pada gambar";
+"%@ — на этом листе; место стиха на снимке не отмечено" = "%1$@ ada di lembar ini; letak ayat tidak ditandai pada foto";
+"на сайте библиотеки" = "di situs perpustakaan";
+"Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым." = "Gambar ditampilkan dari situs perpustakaan yang menyimpannya. Jika letak ayat dapat ditemukan dengan tepat dari transkripsi halaman, letaknya ditandai kuning.";

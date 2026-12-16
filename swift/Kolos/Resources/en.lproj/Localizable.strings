@@ -2012,3 +2012,13 @@
 "Рукописи: %@" = "Manuscripts: %1$@";
 "%@ в." = "%1$@th c.";
 "%@ г." = "%1$@";
+"снимок: %@; INTF, Мюнстер" = "image: %1$@; INTF, Münster";
+"л. %@ об." = "fol. %1$@v";
+"л. %@" = "fol. %1$@r";
+"с. %@" = "p. %1$@";
+"Скрыть отметку стиха" = "Hide verse marking";
+"Показать отметку стиха" = "Show verse marking";
+"%@ — отмечено жёлтым на снимке" = "%1$@ is marked in yellow on the image";
+"%@ — на этом листе; место стиха на снимке не отмечено" = "%1$@ is on this leaf; the place of the verse is not marked on the image";
+"на сайте библиотеки" = "on the library website";
+"Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым." = "Images are shown from the websites of the libraries that hold them. Where the place of the verse could be found exactly from the transcription of the leaf, it is marked in yellow.";

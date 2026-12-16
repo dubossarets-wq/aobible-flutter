@@ -1601,5 +1601,9 @@
   "пропущено": "dihilangkan",
   "с. {n}": "hlm. {n}",
   "снимок: West Semitic Research, РНБ; Sefaria": "foto: West Semitic Research, Perpustakaan Nasional Rusia; Sefaria",
-  "снимок: {lib}; INTF, Мюнстер": "foto: {lib}; INTF, Münster"
+  "снимок: {lib}; INTF, Мюнстер": "foto: {lib}; INTF, Münster",
+ "{ref} — отмечено жёлтым на снимке": "{ref} — ditandai kuning pada gambar",
+ "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Gambar ditampilkan dari situs perpustakaan yang menyimpannya. Jika letak ayat dapat ditemukan dengan tepat dari transkripsi halaman, letaknya ditandai kuning.",
+ "Скрыть отметку стиха": "Sembunyikan tanda ayat",
+ "Показать отметку стиха": "Tampilkan tanda ayat"
 }
