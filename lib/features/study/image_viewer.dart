@@ -114,7 +114,7 @@ class _ViewerState extends State<_Viewer> {
                     WidgetSpan(
                       alignment: PlaceholderAlignment.middle,
                       child: GestureDetector(
-                        onTap: () => launchUrl(Uri.parse(src), mode: LaunchMode.externalApplication),
+                        onTap: () => launchUrl(Uri.parse(src), mode: LaunchMode.inAppBrowserView),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [Text((item['srcLabel'] as String?) ?? t('источник'), style: const TextStyle(fontSize: 13, decoration: TextDecoration.underline)), const SizedBox(width: 3), AIcon(ico(LucideIcons.externalLink), size: 12)]),
                       ),
                     ),

@@ -1,11 +1,10 @@
 import SwiftUI
 
 /// «Рукописи»: в каких древних рукописях есть стих (как ManuscriptsSheet.jsx в вебе и manuscripts.dart во Flutter).
-/// У рукописи НЗ со снимком — снимок листа в приложении (ManuscriptViewer), у остальных — страница стиха на сайте
-/// владельца. Данные — Core/Manuscripts.swift
+/// У рукописи НЗ со снимком — снимок листа в приложении (ManuscriptViewer), у остальных — страница стиха на сайте владельца во встроенном браузере (InAppBrowser).
+/// Данные — Core/Manuscripts.swift
 struct ManuscriptsSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     let book: String
     let chapter: Int
     let verse: Int
@@ -68,7 +67,7 @@ struct ManuscriptsSheet: View {
     }
 
     private func row(sign: String?, name: String, sub: String, url: URL, off: Bool, image: (() -> Void)?) -> some View {
-        Button { if let image { image() } else { openURL(url) } } label: {
+        Button { if let image { image() } else { InAppBrowser.open(url) } } label: {
             HStack(spacing: 12) {
                 if let sign {
                     Text(verbatim: sign)
@@ -95,7 +94,6 @@ struct ManuscriptsSheet: View {
 /// (кнопка-маркер скрывает и показывает его, выбор запоминается — как на сайте и во Flutter)
 struct ManuscriptViewer: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     let items: [Manuscript]
     let ref: String
     @State var current: String
@@ -145,7 +143,7 @@ struct ManuscriptViewer: View {
             Text(verbatim: title).font(.headline).multilineTextAlignment(.center)
             Text(verbatim: note(m)).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text(verbatim: "\(m.when), \(m.credit)").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("на сайте библиотеки") { openURL(m.url) }.font(.footnote)
+            Button("на сайте библиотеки") { InAppBrowser.open(m.url) }.font(.footnote)
         }
         .padding()
     }

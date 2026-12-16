@@ -294,7 +294,7 @@ Future<void> _verseViewer(BuildContext context, VerseRef at, List<Manuscript> sh
       items: [for (final m in shown) _viewerItem(m, img: m.img!, folio: m.folio, url: m.url, note: m.mark != null ? marked : note)]);
 }
 
-Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView);
 
 /// Меню стиха «Рукописи»: одна рукопись со снимком — сразу снимок, несколько — окно со списком.
 /// Синайский кодекс (только ссылка) не считаем, если его сайт не отвечает.
