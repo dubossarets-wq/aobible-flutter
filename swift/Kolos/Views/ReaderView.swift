@@ -2280,7 +2280,7 @@ struct ChapterText: View {
             add(ReaderStyle.xrefText(xrefs), [.font: ReaderStyle.markFont(fontSize), .foregroundColor: UIColor(pal.accent), .aobURL: URL(string: "aobxref:\(v.num)")!])
         }
         if illus > 0 {
-            // иллюстрации к стиху: значок «фото» и число, цвета акцента — как у параллельных мест; нажатие открывает их
+            // иллюстрации к стиху: значок «фото» без числа (как в вебе), цвета акцента — как у параллельных мест; нажатие открывает их
             let url = URL(string: "aobillus:\(v.num)")!
             let small = UIFont.systemFont(ofSize: fontSize * 0.62, weight: .medium)
             add(" ", [.font: small, .aobURL: url])
@@ -2292,7 +2292,6 @@ struct ChapterText: View {
                 a.addAttributes([.aobURL: url, .aobVerse: v.num], range: NSRange(location: 0, length: a.length))
                 out.append(a)
             }
-            add("\u{2009}\(illus)", [.font: small, .foregroundColor: UIColor(pal.accent), .aobURL: url])
         }
         if continuous && continuousComments && !module.interlinear {
             // сплошной текст: толкования к стиху — значком «книга» с числом, как параллельные места; нажатие открывает их
