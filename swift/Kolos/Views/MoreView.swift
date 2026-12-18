@@ -108,6 +108,11 @@ struct MoreView: View {
                         IconLabel(title: "Оформление", symbol: "paintbrush.fill", color: .purple)
                     }
                     NavigationLink {
+                        AppIconView()
+                    } label: {
+                        IconLabel(title: "Значок приложения", symbol: "app.badge.fill", color: .blue)
+                    }
+                    NavigationLink {
                         SettingsView()
                     } label: {
                         IconLabel(title: "Настройки", symbol: "gearshape.fill", color: .gray)

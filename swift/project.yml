@@ -12,6 +12,9 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    # значки на выбор (Ещё → «Значок приложения», AppIconView.swift)
+    ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconClassic AppIconGraphite AppIconBlue AppIconGraphiteSolid AppIconLight AppIconLightGraphite"
+    ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 targets:
   Kolos:

@@ -1625,5 +1625,11 @@
  "Переход…": "Wird geöffnet…",
  "{name} привязан — теперь можно входить и через него.": "{name} ist verknüpft — Sie können sich jetzt auch damit anmelden.",
  "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.": "Dieses Dienstkonto ist bereits mit einem anderen Kolos-Konto verbunden. Melden Sie sich damit an, löschen Sie jenes Konto und verknüpfen Sie erneut.",
- "Это единственный способ входа — сначала привяжите другой.": "Das ist Ihre einzige Anmeldemethode — verknüpfen Sie zuerst eine andere."
+ "Это единственный способ входа — сначала привяжите другой.": "Das ist Ihre einzige Anmeldemethode — verknüpfen Sie zuerst eine andere.",
+ "Значок приложения": "App-Symbol",
+ "Новый": "Neu",
+ "Прежний": "Bisherig",
+ "Графит без градиента": "Graphit ohne Verlauf",
+ "Светлый графит": "Hell Graphit",
+ "Значок сменится на главном экране, когда вы выйдете из приложения.": "Das Symbol auf dem Startbildschirm ändert sich, wenn Sie die App verlassen."
 }

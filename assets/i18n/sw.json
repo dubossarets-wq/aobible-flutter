@@ -1625,5 +1625,11 @@
  "Переход…": "Inafungua…",
  "{name} привязан — теперь можно входить и через него.": "{name} imeunganishwa — sasa unaweza kuingia nayo pia.",
  "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.": "Akaunti hii ya huduma tayari imeunganishwa na akaunti nyingine ya Kolos. Ingia nayo, futa akaunti hiyo kisha unganisha tena.",
- "Это единственный способ входа — сначала привяжите другой.": "Hii ndiyo njia yako pekee ya kuingia — unganisha nyingine kwanza."
+ "Это единственный способ входа — сначала привяжите другой.": "Hii ndiyo njia yako pekee ya kuingia — unganisha nyingine kwanza.",
+ "Значок приложения": "Aikoni ya programu",
+ "Новый": "Mpya",
+ "Прежний": "Ya awali",
+ "Графит без градиента": "Grafiti bila mteremko wa rangi",
+ "Светлый графит": "Grafiti nyepesi",
+ "Значок сменится на главном экране, когда вы выйдете из приложения.": "Aikoni kwenye skrini kuu itabadilika utakapotoka kwenye programu."
 }

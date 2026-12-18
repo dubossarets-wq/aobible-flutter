@@ -46,7 +46,7 @@ class VerseWidget : HomeWidgetProvider() {
         v.setTextViewText(R.id.widget_title, if (title.isEmpty()) ctx.getString(R.string.widget_title) else title)
         v.setTextViewText(R.id.widget_text, text)
         v.setTextViewText(R.id.widget_ref, ref)
-        val open = Intent(ctx, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val open = Intent(ctx, KolosActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         v.setOnClickPendingIntent(R.id.widget_root, pi)
         return v

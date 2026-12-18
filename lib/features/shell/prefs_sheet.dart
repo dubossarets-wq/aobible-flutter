@@ -13,6 +13,7 @@ import '../../ui/ios_style.dart';
 import '../../ui/kit.dart';
 import '../hub.dart';
 import 'about_sheet.dart';
+import 'app_icon.dart';
 import 'appearance_sheet.dart';
 import 'colors.dart';
 import 'flags.dart';
@@ -87,10 +88,14 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
   late String? _page = widget.page;
   bool _checking = false;
   bool _available = false;
+  String _icon = 'default'; // выбранный значок приложения (Android)
 
   @override
   void initState() {
     super.initState();
+    currentAppIcon().then((k) {
+      if (mounted) setState(() => _icon = k);
+    });
     if (Platform.isAndroid) {
       // Тихая проверка: если Google Play знает о новой версии, строка покажет «новая»
       InAppUpdate.checkForUpdate().then((i) {
@@ -124,7 +129,7 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
     final lang = langs.firstWhere((l) => l.code == currentLang, orElse: () => langs.first);
     // на широком экране это меню ⋮ в шапке, на телефоне — лист «Ещё» (usePhoneLayout в веб-версии)
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final title = switch (_page) { 'lang' => t('Язык'), 'menu' => wide ? t('Меню ⋮') : t('Меню «Ещё»'), 'audio' => t('Аудио'), _ => t('Настройки') };
+    final title = switch (_page) { 'lang' => t('Язык'), 'menu' => wide ? t('Меню ⋮') : t('Меню «Ещё»'), 'audio' => t('Аудио'), 'icon' => t('Значок приложения'), _ => t('Настройки') };
     final myData = Hub.moreItems.where((m) => m.id == 'mydata').firstOrNull;
 
     List<Widget> body;
@@ -163,6 +168,43 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
       case 'audio':
         // диктор и книги без интернета — от функции аудио (audioSettingsExtras)
         body = [for (final b in audioSettingsExtras) b(context, ref)];
+      case 'icon':
+        // значки сеткой; выбранный — плашкой акцента (без галочек)
+        body = [
+          Text(t('Значок сменится на главном экране, когда вы выйдете из приложения.'), style: TextStyle(fontSize: 14.7, height: 1.5, color: pal.muted)),
+          const SizedBox(height: 14),
+          LayoutBuilder(builder: (context, c) {
+            final cols = c.maxWidth >= 520 ? 4 : 3;
+            final w = (c.maxWidth - (cols - 1) * 10) / cols;
+            return Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final (key, name) in appIcons)
+                GestureDetector(
+                  onTap: () {
+                    setState(() => _icon = key);
+                    setAppIcon(key);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: w,
+                    padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
+                    decoration: BoxDecoration(
+                      color: _icon == key ? mix(pal.accent, 0.14, pal.bg) : Colors.transparent,
+                      border: Border.all(color: _icon == key ? pal.accent : pal.line, width: _icon == key ? 1.5 : 1),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(children: [
+                      Container(
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .14), blurRadius: 10, offset: const Offset(0, 3))]),
+                        child: Image.asset(appIconAsset(key), width: 64, height: 64),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(t(name), textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 13.5, height: 1.25, fontWeight: _icon == key ? FontWeight.w600 : FontWeight.w400, color: _icon == key ? pal.text : pal.muted)),
+                    ]),
+                  ),
+                ),
+            ]);
+          }),
+        ];
       default:
         final rows = <Widget Function(bool last)>[
           // быстрые настройки — первой строкой: какие переключатели держать в «Ещё» под рукой
@@ -186,6 +228,17 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
               ),
           (last) => PrefRow(icon: LucideIcons.bookOpenCheck, title: t('Инструкция'), sub: t('Пошаговые подсказки'), onTap: () => openHelp(context), last: last),
           (last) => PrefRow(icon: LucideIcons.palette, title: t('Оформление'), sub: t('Тема, шрифт, размер букв'), onTap: () => openAppearance(context), last: last),
+          if (appIconSupported)
+            (last) => PrefRow(
+                  icon: LucideIcons.appWindow,
+                  // значком строки — сам выбранный значок
+                  leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.asset(appIconAsset(_icon), width: 38, height: 38)),
+                  title: t('Значок приложения'),
+                  sub: t(appIcons.firstWhere((x) => x.$1 == _icon, orElse: () => appIcons.first).$2),
+                  value: t(appIcons.firstWhere((x) => x.$1 == _icon, orElse: () => appIcons.first).$2),
+                  onTap: () => setState(() => _page = 'icon'),
+                  last: last,
+                ),
           (last) => PrefRow(icon: LucideIcons.ellipsisVertical, title: wide ? t('Меню ⋮') : t('Меню «Ещё»'), sub: wide ? t('Выбрать пункты меню') : t('Что показывать в разделе «Ещё»'), onTap: () => setState(() => _page = 'menu'), last: last),
           (last) => PrefRow(icon: LucideIcons.headphones, title: t('Аудио'), sub: t('Книги без интернета'), onTap: () => setState(() => _page = 'audio'), last: last),
           (last) => PrefRow(icon: LucideIcons.library, title: t('Библиотека модулей'), sub: t('Переводы, словари, аудиокниги'), onTap: () => openLibrary(context), last: last),

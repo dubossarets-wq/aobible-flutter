@@ -2064,3 +2064,9 @@
 "%@ привязан — теперь можно входить и через него." = "%@ este conectat — acum vă puteți autentifica și prin el.";
 "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "Acest cont al serviciului este deja legat de alt cont Kolos. Autentificați-vă prin el, ștergeți acel cont și conectați din nou.";
 "Это единственный способ входа — сначала привяжите другой." = "Aceasta este singura metodă de conectare — conectați mai întâi alta.";
+"Значок приложения" = "Pictograma aplicației";
+"Новый" = "Nouă";
+"Прежний" = "Anterioară";
+"Графит без градиента" = "Grafit fără degrade";
+"Светлый графит" = "Grafit deschis";
+"Значок сменится на главном экране, когда вы выйдете из приложения." = "Pictograma de pe ecranul principal se schimbă când ieșiți din aplicație.";

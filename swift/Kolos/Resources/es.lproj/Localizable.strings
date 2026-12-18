@@ -2064,3 +2064,9 @@
 "%@ привязан — теперь можно входить и через него." = "%@ está vinculado: ahora también puede iniciar sesión con él.";
 "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "Esta cuenta del servicio ya está conectada a otra cuenta de Kolos. Inicie sesión con ella, elimine esa cuenta y vincule de nuevo.";
 "Это единственный способ входа — сначала привяжите другой." = "Es su único método de inicio de sesión: vincule otro primero.";
+"Значок приложения" = "Icono de la app";
+"Новый" = "Nuevo";
+"Прежний" = "Anterior";
+"Графит без градиента" = "Grafito sin degradado";
+"Светлый графит" = "Grafito claro";
+"Значок сменится на главном экране, когда вы выйдете из приложения." = "El icono de la pantalla de inicio cambiará cuando salga de la app.";

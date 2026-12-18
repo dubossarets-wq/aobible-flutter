@@ -2075,3 +2075,9 @@
 "%@ привязан — теперь можно входить и через него." = "%@ is linked — you can now sign in with it too.";
 "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "This service account is already connected to another Kolos account. Sign in with it, delete that account and link again.";
 "Это единственный способ входа — сначала привяжите другой." = "This is your only sign-in method — link another one first.";
+"Значок приложения" = "App icon";
+"Новый" = "New";
+"Прежний" = "Classic";
+"Графит без градиента" = "Flat graphite";
+"Светлый графит" = "Light graphite";
+"Значок сменится на главном экране, когда вы выйдете из приложения." = "The icon on the home screen changes when you leave the app.";
