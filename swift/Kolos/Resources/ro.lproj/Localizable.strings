@@ -2053,3 +2053,14 @@
 "Другие слова: %@" = "Alte cuvinte: %1$@";
 "На листе: %@" = "Pe această filă: %1$@";
 "листов: %lld" = "file: %1$lld";
+"Способы входа" = "Metode de conectare";
+"Логин и пароль" = "Utilizator și parolă";
+"Привязать %@" = "Conectează %@";
+"Отвязать" = "Deconectează";
+"Точно отвязать?" = "Sigur deconectezi?";
+"Привязан сегодня" = "Conectat azi";
+"Привязан %@" = "Conectat pe %@";
+"Переход…" = "Se deschide…";
+"%@ привязан — теперь можно входить и через него." = "%@ este conectat — acum vă puteți autentifica și prin el.";
+"Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "Acest cont al serviciului este deja legat de alt cont Kolos. Autentificați-vă prin el, ștergeți acel cont și conectați din nou.";
+"Это единственный способ входа — сначала привяжите другой." = "Aceasta este singura metodă de conectare — conectați mai întâi alta.";

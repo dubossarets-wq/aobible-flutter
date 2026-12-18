@@ -1626,5 +1626,16 @@
  "{ref} — отмечено жёлтым на снимке": "{ref} — marcat cu galben pe imagine",
  "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Imaginile sunt afișate de pe site-urile bibliotecilor care le păstrează. Unde locul versetului a putut fi găsit exact după transcrierea filei, este marcat cu galben.",
  "Скрыть отметку стиха": "Ascunde marcajul versetului",
- "Показать отметку стиха": "Arată marcajul versetului"
+ "Показать отметку стиха": "Arată marcajul versetului",
+ "Способы входа": "Metode de conectare",
+ "Логин и пароль": "Utilizator și parolă",
+ "Привязать {name}": "Conectează {name}",
+ "Отвязать": "Deconectează",
+ "Точно отвязать?": "Sigur deconectezi?",
+ "Привязан сегодня": "Conectat azi",
+ "Привязан {date}": "Conectat pe {date}",
+ "Переход…": "Se deschide…",
+ "{name} привязан — теперь можно входить и через него.": "{name} este conectat — acum vă puteți autentifica și prin el.",
+ "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.": "Acest cont al serviciului este deja legat de alt cont Kolos. Autentificați-vă prin el, ștergeți acel cont și conectați din nou.",
+ "Это единственный способ входа — сначала привяжите другой.": "Aceasta este singura metodă de conectare — conectați mai întâi alta."
 }

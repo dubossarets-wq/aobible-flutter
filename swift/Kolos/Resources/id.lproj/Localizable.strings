@@ -2053,3 +2053,14 @@
 "Другие слова: %@" = "Kata lain: %1$@";
 "На листе: %@" = "Di lembar ini: %1$@";
 "листов: %lld" = "lembar: %1$lld";
+"Способы входа" = "Metode masuk";
+"Логин и пароль" = "Login dan kata sandi";
+"Привязать %@" = "Tautkan %@";
+"Отвязать" = "Lepaskan";
+"Точно отвязать?" = "Yakin lepaskan?";
+"Привязан сегодня" = "Ditautkan hari ini";
+"Привязан %@" = "Ditautkan %@";
+"Переход…" = "Membuka…";
+"%@ привязан — теперь можно входить и через него." = "%@ tertaut — sekarang Anda juga bisa masuk dengannya.";
+"Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "Akun layanan ini sudah terhubung ke akun Kolos lain. Masuk dengannya, hapus akun itu, lalu tautkan lagi.";
+"Это единственный способ входа — сначала привяжите другой." = "Ini satu-satunya metode masuk Anda — tautkan yang lain terlebih dahulu.";

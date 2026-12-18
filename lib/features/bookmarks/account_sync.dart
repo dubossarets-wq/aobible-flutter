@@ -378,6 +378,59 @@ Future<String?> signInProvider(String name) async {
   }
 }
 
+// ---- способы входа: привязать к аккаунту ещё один сервис, отвязать ----
+
+/// Привязанный сервис: provider, почта (если сервис её дал), когда привязан (мс)
+typedef SignInMethod = ({String provider, String? email, int? created});
+
+/// Способы входа в аккаунт с сервера; error — не удалось узнать ('path' — сервер ещё без привязки)
+typedef AccountMethods = ({List<SignInMethod> methods, String? login, List<String> available, String? error});
+
+Future<AccountMethods> accountMethods() async {
+  final st = accountState.value;
+  if (st.token == null) return (methods: <SignInMethod>[], login: null, available: <String>[], error: 'auth');
+  try {
+    final r = await _call('GET', '/methods', token: st.token);
+    return (
+      methods: [
+        for (final m in (r['methods'] as List? ?? const []))
+          if (m is Map) (provider: '${m['provider']}', email: m['email'] as String?, created: (m['created'] as num?)?.toInt()),
+      ],
+      login: r['login'] as String?,
+      available: [for (final p in (r['available'] as List? ?? const [])) '$p'],
+      error: null,
+    );
+  } catch (e) {
+    return (methods: <SignInMethod>[], login: null, available: <String>[], error: _failed(e));
+  }
+}
+
+/// Привязать сервис к аккаунту, где уже вошли: страница сервиса, затем возврат kolos://auth?linked=…
+/// null — привязан; иначе код ошибки ('link-taken' — у этого аккаунта сервиса свой аккаунт Колоса)
+Future<String?> linkProvider(String name) async {
+  try {
+    final r = await _call('POST', '/link', token: accountState.value.token, body: {'provider': name, 'ret': 'kolos://auth'});
+    final back = Uri.parse(await FlutterWebAuth2.authenticate(url: '${r['url']}', callbackUrlScheme: 'kolos'));
+    if (back.queryParameters['linked'] != null) return null;
+    final e = back.queryParameters['linkerror'];
+    return e == 'taken' ? 'link-taken' : (e ?? 'provider');
+  } on PlatformException catch (e) {
+    return e.code == 'CANCELED' ? 'canceled' : 'provider';
+  } catch (e) {
+    return _failed(e);
+  }
+}
+
+/// Отвязать сервис. Последний способ входа сервер не отвязывает ('last')
+Future<String?> unlinkProvider(String name) async {
+  try {
+    await _call('DELETE', '/methods/$name', token: accountState.value.token);
+    return null;
+  } catch (e) {
+    return _failed(e);
+  }
+}
+
 /// Выйти на этом телефоне: данные остаются и здесь, и в аккаунте
 Future<void> signOut() async {
   final st = accountState.value;

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/i18n.dart';
 import '../../core/settings.dart' show Palette;
@@ -41,6 +42,8 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   final _code = TextEditingController();
   String? _accError, _recovery;
   bool _working = false, _changing = false, _copied = false;
+  AccountMethods? _signIns; // способы входа вошедшего (привязанные сервисы)
+  String? _linking, _unlinkAsk; // идёт привязка этого сервиса; «Отвязать» нажато один раз
 
   @override
   void initState() {
@@ -48,10 +51,55 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     authMethods().then((m) {
       if (mounted) setState(() => _methods = m);
     });
+    accountState.addListener(_onAccount);
+    _onAccount();
+  }
+
+  // вошли (или вышли) — заново узнать способы входа
+  String? _forToken;
+  void _onAccount() {
+    final token = accountState.value.token;
+    if (token == _forToken) return;
+    _forToken = token;
+    _signIns = null;
+    if (token != null) _loadSignIns();
+  }
+
+  Future<void> _loadSignIns() async {
+    final m = await accountMethods();
+    if (mounted) setState(() => _signIns = m);
+  }
+
+  Future<void> _linkService(String p) async {
+    setState(() {
+      _linking = p;
+      _accError = null;
+    });
+    final e = await linkProvider(p);
+    if (!mounted) return;
+    setState(() => _linking = null);
+    if (e == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t('{name} привязан — теперь можно входить и через него.', {'name': _names[p] ?? p}))));
+    } else {
+      _show(e);
+    }
+    await _loadSignIns();
+  }
+
+  Future<void> _unlink(String p) async {
+    setState(() {
+      _unlinkAsk = null;
+      _accError = null;
+    });
+    final e = await unlinkProvider(p);
+    if (!mounted) return;
+    if (e != null) _show(e);
+    await _loadSignIns();
   }
 
   @override
   void dispose() {
+    accountState.removeListener(_onAccount);
     for (final c in [_login, _password, _email, _code]) {
       c.dispose();
     }
@@ -73,6 +121,8 @@ class _AccountPageState extends ConsumerState<AccountPage> {
         'recovery' => t('Код восстановления не подходит.'),
         'code' => t('Код из письма не подходит или устарел.'),
         'too-often' => t('Слишком много попыток. Подождите немного.'),
+        'link-taken' => t('Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.'),
+        'last' => t('Это единственный способ входа — сначала привяжите другой.'),
         _ => t('Не удалось: {error}', {'error': e}),
       };
 
@@ -261,6 +311,113 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     ]);
   }
 
+  // ---- способы входа: привязанные сервисы, «Привязать …», «Отвязать» ----
+
+  static const _logos = {
+    'google': '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>',
+    'telegram': '<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg"><circle cx="120" cy="120" r="120" fill="#2AABEE"/><path fill="#fff" d="M54.3 118.8c35-15.2 58.3-25.3 70-30.2 33.3-13.9 40.3-16.3 44.8-16.4 1 0 3.2.2 4.7 1.4 1.2 1 1.5 2.3 1.7 3.3s.4 3.1.2 4.7c-1.8 19-9.6 65.1-13.6 86.3-1.7 9-5 12-8.2 12.3-7 .6-12.3-4.6-19-9-10.6-6.9-16.5-11.2-26.8-18-11.9-7.8-4.2-12.1 2.6-19.1 1.8-1.8 32.5-29.8 33.1-32.3.1-.3.1-1.5-.6-2.1-.7-.6-1.7-.4-2.5-.2-1.1.2-17.9 11.4-50.6 33.5-4.8 3.3-9.1 4.9-13 4.8-4.3-.1-12.5-2.4-18.7-4.4-7.5-2.4-13.5-3.7-13-7.9.3-2.2 3.3-4.4 8.9-6.7z"/></svg>',
+    // Wikimedia Commons, File:Yandex_icon.svg
+    'yandex': '<svg viewBox="2.04 2 20 20" xmlns="http://www.w3.org/2000/svg"><path fill="#FC3F1D" d="M2.04 12c0-5.523 4.476-10 10-10 5.522 0 10 4.477 10 10s-4.478 10-10 10c-5.524 0-10-4.477-10-10z"/><path fill="#fff" d="M13.32 7.666h-.924c-1.694 0-2.585.858-2.585 2.123 0 1.43.616 2.1 1.881 2.959l1.045.704-3.003 4.487H7.49l2.695-4.014c-1.55-1.111-2.42-2.19-2.42-4.015 0-2.288 1.595-3.85 4.62-3.85h3.003v11.868H13.32V7.666z"/></svg>',
+  };
+
+  // круглый значок сервиса: Telegram и Яндекс — свои круги, остальные — значок на светлом круге
+  Widget _logo(Palette pal, String p) {
+    const size = 32.0;
+    final svg = _logos[p];
+    if (p == 'telegram' || p == 'yandex') return SvgPicture.string(svg!, width: size, height: size);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: pal.line.withValues(alpha: .55)),
+      child: svg != null
+          ? SvgPicture.string(svg, width: 17, height: 17)
+          : Icon(p == 'password' ? LucideIcons.keyRound : p == 'apple' ? LucideIcons.apple : LucideIcons.logIn, size: 16, color: pal.muted),
+    );
+  }
+
+  Widget _signInRow(Palette pal, String p, String title, String? sub, {Widget? trailing, VoidCallback? onTap, bool add = false}) => InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(children: [
+              _logo(pal, p),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(title, style: TextStyle(fontSize: 15.5, fontWeight: add ? FontWeight.w500 : FontWeight.w600, color: add ? pal.muted : pal.text)),
+                  if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: pal.muted)),
+                ]),
+              ),
+              ?trailing,
+            ]),
+          ),
+        ),
+      );
+
+  Widget _signInsView(Palette pal) {
+    final m = _signIns;
+    if (m == null || m.error == 'path') return const SizedBox.shrink(); // ещё не узнали или сервер без привязки
+    final total = m.methods.length + (m.login != null ? 1 : 0);
+    final free = [for (final p in m.available) if (p != 'apple' && !m.methods.any((x) => x.provider == p)) p];
+    String? since(int? ms) => ms == null
+        ? null
+        : DateUtils.isSameDay(DateTime.fromMillisecondsSinceEpoch(ms), DateTime.now())
+            ? t('Привязан сегодня')
+            : t('Привязан {date}', {'date': fmtDate(ms, year: false)});
+    final rows = <Widget>[
+      if (m.login != null) _signInRow(pal, 'password', t('Логин и пароль'), m.login),
+      for (final x in m.methods)
+        _signInRow(
+          pal,
+          x.provider,
+          _names[x.provider] ?? x.provider,
+          x.email ?? since(x.created),
+          trailing: total > 1
+              ? TextButton(
+                  onPressed: () => _unlinkAsk == x.provider ? _unlink(x.provider) : setState(() => _unlinkAsk = x.provider),
+                  child: Text(_unlinkAsk == x.provider ? t('Точно отвязать?') : t('Отвязать'),
+                      style: TextStyle(fontSize: 14, color: _unlinkAsk == x.provider ? _errorStyle.color : pal.muted)),
+                )
+              : null,
+        ),
+      for (final p in free)
+        _signInRow(
+          pal,
+          p,
+          _linking == p ? t('Переход…') : t('Привязать {name}', {'name': _names[p] ?? p}),
+          null,
+          add: true,
+          trailing: Icon(LucideIcons.plus, size: 18, color: pal.muted),
+          onTap: _linking != null ? null : () => _linkService(p),
+        ),
+    ];
+    if (m.error != null) {
+      return Padding(padding: const EdgeInsets.only(top: 12), child: Text(_errorText(m.error!), style: _note(pal)));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 8),
+        child: Text(t('Способы входа').toUpperCase(), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: .7, color: pal.muted)),
+      ),
+      Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(border: Border.all(color: pal.line), borderRadius: BorderRadius.circular(14)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) Divider(height: 1, thickness: 1, color: pal.line),
+              rows[i],
+            ],
+          ]),
+        ),
+      ),
+    ]);
+  }
+
   Widget _signed(Palette pal, SyncState st, bool busy) {
     final when = st.lastSync == null ? null : DateTime.fromMillisecondsSinceEpoch(st.lastSync!);
     final status = busy
@@ -280,7 +437,8 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       Text(st.login ?? st.email ?? st.name ?? '', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: pal.text)),
       const SizedBox(height: 4),
       if (status.isNotEmpty) Text(status, style: _note(pal)),
-      const SizedBox(height: 10),
+      _signInsView(pal),
+      const SizedBox(height: 14),
       btns([
         AobButton(wide: true, icon: LucideIcons.refreshCw, label: t('Синхронизировать'), onTap: busy
             ? null

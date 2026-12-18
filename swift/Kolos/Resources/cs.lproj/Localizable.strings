@@ -2053,3 +2053,14 @@
 "Другие слова: %@" = "Jiná slova: %1$@";
 "На листе: %@" = "Na tomto listu: %1$@";
 "листов: %lld" = "listů: %1$lld";
+"Способы входа" = "Způsoby přihlášení";
+"Логин и пароль" = "Přihlašovací jméno a heslo";
+"Привязать %@" = "Připojit %@";
+"Отвязать" = "Odpojit";
+"Точно отвязать?" = "Opravdu odpojit?";
+"Привязан сегодня" = "Připojeno dnes";
+"Привязан %@" = "Připojeno %@";
+"Переход…" = "Otevírám…";
+"%@ привязан — теперь можно входить и через него." = "%@ je připojen — nyní se můžete přihlásit i přes něj.";
+"Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "Tento účet služby je už spojen s jiným účtem Kolos. Přihlaste se přes něj, smažte ten účet a připojte znovu.";
+"Это единственный способ входа — сначала привяжите другой." = "Toto je váš jediný způsob přihlášení — nejprve připojte jiný.";

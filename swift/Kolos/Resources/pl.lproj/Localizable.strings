@@ -2053,3 +2053,14 @@
 "Другие слова: %@" = "Inne słowa: %1$@";
 "На листе: %@" = "Na tej karcie: %1$@";
 "листов: %lld" = "kart: %1$lld";
+"Способы входа" = "Sposoby logowania";
+"Логин и пароль" = "Login i hasło";
+"Привязать %@" = "Połącz %@";
+"Отвязать" = "Odłącz";
+"Точно отвязать?" = "Na pewno odłączyć?";
+"Привязан сегодня" = "Połączono dziś";
+"Привязан %@" = "Połączono %@";
+"Переход…" = "Otwieranie…";
+"%@ привязан — теперь можно входить и через него." = "%@ połączono — teraz możesz logować się również przez niego.";
+"Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "To konto usługi jest już połączone z innym kontem Kolos. Zaloguj się przez nie, usuń tamto konto i połącz ponownie.";
+"Это единственный способ входа — сначала привяжите другой." = "To jedyny sposób logowania — najpierw połącz inny.";

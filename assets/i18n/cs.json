@@ -1638,5 +1638,16 @@
  "{ref} — отмечено жёлтым на снимке": "{ref} — vyznačeno žlutě na snímku",
  "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Snímky se zobrazují z webů knihoven, které je uchovávají. Kde se místo verše podařilo přesně najít podle přepisu listu, je na snímku vyznačeno žlutě.",
  "Скрыть отметку стиха": "Skrýt vyznačení verše",
- "Показать отметку стиха": "Zobrazit vyznačení verše"
+ "Показать отметку стиха": "Zobrazit vyznačení verše",
+ "Способы входа": "Způsoby přihlášení",
+ "Логин и пароль": "Přihlašovací jméno a heslo",
+ "Привязать {name}": "Připojit {name}",
+ "Отвязать": "Odpojit",
+ "Точно отвязать?": "Opravdu odpojit?",
+ "Привязан сегодня": "Připojeno dnes",
+ "Привязан {date}": "Připojeno {date}",
+ "Переход…": "Otevírám…",
+ "{name} привязан — теперь можно входить и через него.": "{name} je připojen — nyní se můžete přihlásit i přes něj.",
+ "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.": "Tento účet služby je už spojen s jiným účtem Kolos. Přihlaste se přes něj, smažte ten účet a připojte znovu.",
+ "Это единственный способ входа — сначала привяжите другой.": "Toto je váš jediný způsob přihlášení — nejprve připojte jiný."
 }

@@ -2053,3 +2053,14 @@
 "Другие слова: %@" = "Maneno mengine: %1$@";
 "На листе: %@" = "Kwenye ukurasa huu: %1$@";
 "листов: %lld" = "kurasa: %1$lld";
+"Способы входа" = "Njia za kuingia";
+"Логин и пароль" = "Jina la kuingia na nenosiri";
+"Привязать %@" = "Unganisha %@";
+"Отвязать" = "Tenganisha";
+"Точно отвязать?" = "Tenganisha kweli?";
+"Привязан сегодня" = "Imeunganishwa leo";
+"Привязан %@" = "Imeunganishwa %@";
+"Переход…" = "Inafungua…";
+"%@ привязан — теперь можно входить и через него." = "%@ imeunganishwa — sasa unaweza kuingia nayo pia.";
+"Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "Akaunti hii ya huduma tayari imeunganishwa na akaunti nyingine ya Kolos. Ingia nayo, futa akaunti hiyo kisha unganisha tena.";
+"Это единственный способ входа — сначала привяжите другой." = "Hii ndiyo njia yako pekee ya kuingia — unganisha nyingine kwanza.";

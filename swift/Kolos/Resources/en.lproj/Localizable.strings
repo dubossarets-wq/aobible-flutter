@@ -2064,3 +2064,14 @@
 "Другие слова: %@" = "Other words: %1$@";
 "На листе: %@" = "On this leaf: %1$@";
 "листов: %lld" = "leaves: %1$lld";
+"Способы входа" = "Sign-in methods";
+"Логин и пароль" = "Login and password";
+"Привязать %@" = "Link %@";
+"Отвязать" = "Unlink";
+"Точно отвязать?" = "Unlink for sure?";
+"Привязан сегодня" = "Linked today";
+"Привязан %@" = "Linked %@";
+"Переход…" = "Opening…";
+"%@ привязан — теперь можно входить и через него." = "%@ is linked — you can now sign in with it too.";
+"Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова." = "This service account is already connected to another Kolos account. Sign in with it, delete that account and link again.";
+"Это единственный способ входа — сначала привяжите другой." = "This is your only sign-in method — link another one first.";

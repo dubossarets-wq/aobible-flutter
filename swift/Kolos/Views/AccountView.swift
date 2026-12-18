@@ -23,6 +23,11 @@ struct AccountView: View {
     @State private var shownRecovery: String?
     @State private var changing = false
     @State private var copied = false
+    /// Способы входа вошедшего (привязанные сервисы)
+    @State private var signIns: AccountSync.SignIns?
+    @State private var linking: String?
+    @State private var unlinkAsk: String?
+    @State private var linkedNote: String?
 
     private func errorText(_ e: String) -> String {
         switch e {
@@ -40,6 +45,8 @@ struct AccountView: View {
         case "recovery": return String(localized: "Код восстановления не подходит.")
         case "code": return String(localized: "Код из письма не подходит или устарел.")
         case "too-often": return String(localized: "Слишком много попыток. Подождите немного.")
+        case "link-taken": return String(localized: "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.")
+        case "last": return String(localized: "Это единственный способ входа — сначала привяжите другой.")
         default: return String(localized: "Не удалось: \(e)")
         }
     }
@@ -304,6 +311,114 @@ struct AccountView: View {
         }
     }
 
+    // MARK: - Способы входа
+
+    /// Круглый значок сервиса: Telegram и Яндекс — свои круги, остальные — значок на светлом круге
+    @ViewBuilder private func logo(_ p: String) -> some View {
+        switch p {
+        case "telegram": Image("LogoTelegram").resizable().frame(width: 30, height: 30)
+        case "yandex": Image("LogoYandex").resizable().frame(width: 30, height: 30)
+        default:
+            ZStack {
+                Circle().fill(Color.secondary.opacity(0.14))
+                if p == "google" {
+                    Image("LogoGoogle").resizable().frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: p == "password" ? "key.fill" : p == "apple" ? "applelogo" : "person.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 30, height: 30)
+        }
+    }
+
+    private func methodRow(_ p: String, _ title: String, _ sub: String?) -> some View {
+        HStack(spacing: 12) {
+            logo(p)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body.weight(.semibold))
+                if let sub { Text(sub).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func linkedSince(_ ms: Double?) -> String? {
+        guard let ms else { return nil }
+        let d = Date(timeIntervalSince1970: ms / 1000)
+        if Calendar.current.isDateInToday(d) { return String(localized: "Привязан сегодня") }
+        let f = DateFormatter()
+        f.locale = Locale.current
+        f.setLocalizedDateFormatFromTemplate("d MMMM")
+        return String(localized: "Привязан \(f.string(from: d))")
+    }
+
+    private func reloadSignIns() async { signIns = await account.signIns() }
+
+    /// Привязанные сервисы, «Привязать …», «Отвязать» (последний способ входа не отвязывается)
+    @ViewBuilder private var signInsSection: some View {
+        if let m = signIns, m.error != "path" {
+            let total = m.methods.count + (m.login == nil ? 0 : 1)
+            let free = m.available.filter { p in p != "apple" && !m.methods.contains { $0.provider == p } }
+            Section {
+                if let e = m.error {
+                    Text(errorText(e)).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    if let login = m.login { methodRow("password", String(localized: "Логин и пароль"), login) }
+                    ForEach(m.methods) { x in
+                        HStack {
+                            methodRow(x.provider, Self.names[x.provider] ?? x.provider, x.email ?? linkedSince(x.created))
+                            Spacer()
+                            if total > 1 {
+                                Button(unlinkAsk == x.provider ? String(localized: "Точно отвязать?") : String(localized: "Отвязать")) {
+                                    if unlinkAsk == x.provider {
+                                        unlinkAsk = nil
+                                        Task {
+                                            show(await account.unlink(provider: x.provider))
+                                            await reloadSignIns()
+                                        }
+                                    } else {
+                                        unlinkAsk = x.provider
+                                    }
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(unlinkAsk == x.provider ? Color.red : Color.secondary)
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                    ForEach(free, id: \.self) { p in
+                        Button {
+                            accountError = nil
+                            linkedNote = nil
+                            linking = p
+                            Task {
+                                let e = await account.link(provider: p)
+                                linking = nil
+                                if e == nil { linkedNote = String(localized: "\(Self.names[p] ?? p) привязан — теперь можно входить и через него.") } else { show(e) }
+                                await reloadSignIns()
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                logo(p)
+                                Text(linking == p ? String(localized: "Переход…") : String(localized: "Привязать \(Self.names[p] ?? p)"))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Image(systemName: "plus").foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(linking != nil)
+                    }
+                }
+            } header: {
+                Text("Способы входа")
+            } footer: {
+                if let linkedNote { Text(linkedNote) }
+            }
+        }
+    }
+
     private func day(_ ms: Double) -> String {
         let f = DateFormatter()
         f.locale = Locale.current
@@ -317,6 +432,7 @@ struct AccountView: View {
                 recoverySection(value)
             } else if account.signedIn {
                 signedSection
+                signInsSection
             } else {
                 signInSections
             }
@@ -324,6 +440,7 @@ struct AccountView: View {
         .navigationTitle("Аккаунт")
         .navigationBarTitleDisplayMode(.inline)
         .task { methods = await account.methods() }
+        .task(id: account.state.token) { if account.signedIn { await reloadSignIns() } else { signIns = nil } }
     }
 }
 

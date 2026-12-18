@@ -1614,5 +1614,16 @@
  "{ref} — отмечено жёлтым на снимке": "{ref} — imewekwa alama ya njano kwenye picha",
  "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Picha zinaonyeshwa kutoka tovuti za maktaba zinazozihifadhi. Mahali pa mstari palipoweza kupatikana kwa usahihi kutokana na unukuzi wa ukurasa, pamewekwa alama ya njano.",
  "Скрыть отметку стиха": "Ficha alama ya mstari",
- "Показать отметку стиха": "Onyesha alama ya mstari"
+ "Показать отметку стиха": "Onyesha alama ya mstari",
+ "Способы входа": "Njia za kuingia",
+ "Логин и пароль": "Jina la kuingia na nenosiri",
+ "Привязать {name}": "Unganisha {name}",
+ "Отвязать": "Tenganisha",
+ "Точно отвязать?": "Tenganisha kweli?",
+ "Привязан сегодня": "Imeunganishwa leo",
+ "Привязан {date}": "Imeunganishwa {date}",
+ "Переход…": "Inafungua…",
+ "{name} привязан — теперь можно входить и через него.": "{name} imeunganishwa — sasa unaweza kuingia nayo pia.",
+ "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.": "Akaunti hii ya huduma tayari imeunganishwa na akaunti nyingine ya Kolos. Ingia nayo, futa akaunti hiyo kisha unganisha tena.",
+ "Это единственный способ входа — сначала привяжите другой.": "Hii ndiyo njia yako pekee ya kuingia — unganisha nyingine kwanza."
 }

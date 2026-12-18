@@ -1605,5 +1605,16 @@
  "{ref} — отмечено жёлтым на снимке": "{ref} — ditandai kuning pada gambar",
  "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "Gambar ditampilkan dari situs perpustakaan yang menyimpannya. Jika letak ayat dapat ditemukan dengan tepat dari transkripsi halaman, letaknya ditandai kuning.",
  "Скрыть отметку стиха": "Sembunyikan tanda ayat",
- "Показать отметку стиха": "Tampilkan tanda ayat"
+ "Показать отметку стиха": "Tampilkan tanda ayat",
+ "Способы входа": "Metode masuk",
+ "Логин и пароль": "Login dan kata sandi",
+ "Привязать {name}": "Tautkan {name}",
+ "Отвязать": "Lepaskan",
+ "Точно отвязать?": "Yakin lepaskan?",
+ "Привязан сегодня": "Ditautkan hari ini",
+ "Привязан {date}": "Ditautkan {date}",
+ "Переход…": "Membuka…",
+ "{name} привязан — теперь можно входить и через него.": "{name} tertaut — sekarang Anda juga bisa masuk dengannya.",
+ "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.": "Akun layanan ini sudah terhubung ke akun Kolos lain. Masuk dengannya, hapus akun itu, lalu tautkan lagi.",
+ "Это единственный способ входа — сначала привяжите другой.": "Ini satu-satunya metode masuk Anda — tautkan yang lain terlebih dahulu."
 }

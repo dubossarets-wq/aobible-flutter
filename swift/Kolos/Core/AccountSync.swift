@@ -451,6 +451,67 @@ final class AccountSync: ObservableObject {
         }
     }
 
+    // MARK: - Способы входа: привязать к аккаунту ещё один сервис, отвязать
+
+    struct SignInMethod: Identifiable {
+        var provider: String
+        var email: String?
+        var created: Double?
+        var id: String { provider }
+    }
+
+    /// Привязанные сервисы, логин с паролем и какие сервисы можно привязать; error — не удалось узнать
+    struct SignIns {
+        var methods: [SignInMethod] = []
+        var login: String?
+        var available: [String] = []
+        var error: String?
+    }
+
+    func signIns() async -> SignIns {
+        guard let t = state.token else { return SignIns(error: "auth") }
+        do {
+            let j = try await call("GET", "/methods", token: t)
+            let list = (j["methods"] as? [[String: Any]]) ?? []
+            return SignIns(
+                methods: list.map { SignInMethod(provider: ($0["provider"] as? String) ?? "", email: $0["email"] as? String, created: ($0["created"] as? NSNumber)?.doubleValue) },
+                login: j["login"] as? String,
+                available: (j["available"] as? [String]) ?? []
+            )
+        } catch {
+            return SignIns(error: Self.errorCode(error))
+        }
+    }
+
+    /// Привязать сервис к аккаунту, где уже вошли. nil — привязан; "link-taken" — у этого аккаунта сервиса свой аккаунт Колоса
+    func link(provider: String) async -> String? {
+        do {
+            let r = try await call("POST", "/link", token: state.token, body: ["provider": provider, "ret": "kolos://auth"])
+            guard let s = r["url"] as? String, let url = URL(string: s) else { return "provider" }
+            let back = try await WebAuth().open(url)
+            let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if items.contains(where: { $0.name == "linked" }) { return nil }
+            let e = items.first(where: { $0.name == "linkerror" })?.value
+            return e == "taken" ? "link-taken" : (e ?? "provider")
+        } catch WebAuth.Failure.canceled {
+            return "canceled"
+        } catch WebAuth.Failure.provider {
+            return "provider"
+        } catch {
+            return Self.errorCode(error)
+        }
+    }
+
+    /// Отвязать сервис. Последний способ входа сервер не отвязывает ("last")
+    func unlink(provider: String) async -> String? {
+        do {
+            _ = try await call("DELETE", "/methods/\(provider)", token: state.token)
+            return nil
+        } catch {
+            return Self.errorCode(error)
+        }
+    }
+
     /// Выйти на этом телефоне: данные остаются и здесь, и в аккаунте
     func signOut() async {
         if let t = state.token { _ = try? await call("POST", "/logout", token: t) }
@@ -504,7 +565,15 @@ final class WebAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
             URLQueryItem(name: "cc", value: Self.b64url(Data(SHA256.hash(data: Data(verifier.utf8))))),
         ]
         guard let start = c?.url else { throw Failure.provider }
-        let callback: URL = try await withCheckedThrowingContinuation { cont in
+        let callback = try await open(start)
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let code = items.first(where: { $0.name == "auth" })?.value { return (code, verifier) }
+        throw items.first(where: { $0.name == "autherror" })?.value == "canceled" ? Failure.canceled : Failure.provider
+    }
+
+    /// Страница сервиса в системном окне → адрес возврата kolos://auth?…
+    func open(_ start: URL) async throws -> URL {
+        try await withCheckedThrowingContinuation { cont in
             let s = ASWebAuthenticationSession(url: start, callbackURLScheme: "kolos") { url, error in
                 if let url {
                     cont.resume(returning: url)
@@ -518,8 +587,5 @@ final class WebAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
             session = s
             if !s.start() { cont.resume(throwing: Failure.provider) } // окна-якоря нет — иначе вход завис бы навсегда
         }
-        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        if let code = items.first(where: { $0.name == "auth" })?.value { return (code, verifier) }
-        throw items.first(where: { $0.name == "autherror" })?.value == "canceled" ? Failure.canceled : Failure.provider
     }
 }

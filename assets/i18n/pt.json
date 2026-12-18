@@ -1620,5 +1620,16 @@
  "{ref} — отмечено жёлтым на снимке": "{ref} — marcado em amarelo na imagem",
  "Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.": "As imagens são exibidas a partir dos sites das bibliotecas que as guardam. Onde o lugar do versículo pôde ser encontrado com exatidão pela transcrição da folha, ele está marcado em amarelo.",
  "Скрыть отметку стиха": "Ocultar a marcação do versículo",
- "Показать отметку стиха": "Mostrar a marcação do versículo"
+ "Показать отметку стиха": "Mostrar a marcação do versículo",
+ "Способы входа": "Métodos de entrada",
+ "Логин и пароль": "Login e senha",
+ "Привязать {name}": "Vincular {name}",
+ "Отвязать": "Desvincular",
+ "Точно отвязать?": "Desvincular mesmo?",
+ "Привязан сегодня": "Vinculado hoje",
+ "Привязан {date}": "Vinculado em {date}",
+ "Переход…": "Abrindo…",
+ "{name} привязан — теперь можно входить и через него.": "{name} vinculado — agora você também pode entrar com ele.",
+ "Этот аккаунт сервиса уже связан с другим аккаунтом Колоса. Войдите через него, удалите тот аккаунт и привяжите снова.": "Esta conta do serviço já está ligada a outra conta Kolos. Entre com ela, exclua essa conta e vincule novamente.",
+ "Это единственный способ входа — сначала привяжите другой.": "Este é o seu único método de entrada — vincule outro primeiro."
 }
