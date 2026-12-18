@@ -12,6 +12,7 @@ const mirror = 'https://dubossarets-wq.github.io/ao-bible/';
 
 HttpClient? _client;
 bool _useMirror = false;
+DateTime _mirrorSince = DateTime.fromMillisecondsSinceEpoch(0);
 SecurityContext? _context;
 
 /// Подпись запросов как у браузера на Android: «Dart/3.x (dart:io)» защита сайта (Cloudflare) с некоторых мобильных сетей
@@ -66,15 +67,32 @@ Future<Uint8List> download(String path, {void Function(double)? onProgress}) asy
     return builder.takeBytes();
   }
 
-  if (_useMirror) return get(mirror);
+  // aobible.app недавно не ответил — сначала зеркало. Но не насовсем: через 5 минут снова основной адрес, а файла,
+  // которого на зеркале нет (модули только из R2 — например, перевод ИПБ Кулакова и его озвучка), — сразу с aobible.app
+  if (_useMirror && DateTime.now().difference(_mirrorSince) < const Duration(minutes: 5)) {
+    try {
+      return await get(mirror);
+    } catch (m) {
+      try {
+        final bytes = await get(remote);
+        _useMirror = false;
+        return bytes;
+      } catch (r) {
+        throw NetError('github.io: $m; aobible.app: $r');
+      }
+    }
+  }
   try {
-    return await get(remote);
+    final bytes = await get(remote);
+    _useMirror = false;
+    return bytes;
   } catch (first) {
     // aobible.app недоступен, ответил ошибкой или оборвал загрузку — тот же файл с зеркала на GitHub Pages;
     // не вышло и там — наружу обе причины (их видно на экране первой загрузки)
     try {
       final bytes = await get(mirror);
       _useMirror = true;
+      _mirrorSince = DateTime.now();
       return bytes;
     } catch (second) {
       throw NetError('aobible.app: $first; github.io: $second');
