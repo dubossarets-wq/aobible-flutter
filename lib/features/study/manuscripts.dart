@@ -620,7 +620,7 @@ class _ManuscriptsBrowserState extends ConsumerState<ManuscriptsBrowser> {
       } else {
         for (final m in list) {
           final n = m.leaves.where((l) => l.img != null).length;
-          final line = [m.when, m.sub, if (n > 0) t('листов: {n}', {'n': '$n'})].join(' · ');
+          final line = [m.when, m.sub, if (n > 0) t('листов: {n}', {'n': '$n'})].join(', ');
           children.add(_row(pal, sign: m.sign, name: m.name, sub: line, image: n > 0, onTap: () => n > 0 ? _viewer(m, _chapter!) : _open(m.url)));
         }
         children.add(_note(pal));

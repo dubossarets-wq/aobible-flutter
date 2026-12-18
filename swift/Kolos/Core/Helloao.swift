@@ -9,6 +9,7 @@ enum Versification {
     private struct Tables {
         let k2s: [String: [String: [[Int]]]]
         let western: [String: [Int]]
+        var synodal: [String: [Int]] = [:]
     }
 
     private static let tables: Tables = {
@@ -19,8 +20,12 @@ enum Versification {
         }
         let k = (j["k2s"] as? [String: [String: [[Int]]]]) ?? [:]
         let w = (j["western"] as? [String: [Int]]) ?? [:]
-        return Tables(k2s: k, western: w)
+        let s = (j["synodal"] as? [String: [Int]]) ?? [:]
+        return Tables(k2s: k, western: w, synodal: s)
     }()
+
+    /// Число стихов в главах книги по синодальной нумерации (у книг без отличий — западная)
+    static func synodalVerses(_ book: String) -> [Int] { tables.synodal[book] ?? tables.western[book] ?? [] }
 
     /// Стих KJV → (глава, стих) синодальной нумерации
     static func toSynodal(_ book: String, _ c: Int, _ v: Int) -> (Int, Int) {

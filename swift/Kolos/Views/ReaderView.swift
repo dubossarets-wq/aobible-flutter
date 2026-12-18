@@ -889,6 +889,7 @@ enum StudyPanel: Identifiable {
     case collect(Int)
     case guide(Int)
     case manuscripts(Int)
+    case variants(Int)
 
     var id: String {
         switch self {
@@ -901,6 +902,7 @@ enum StudyPanel: Identifiable {
         case .collect(let v): return "k\(v)"
         case .guide(let v): return "g\(v)"
         case .manuscripts(let v): return "m\(v)"
+        case .variants(let v): return "r\(v)"
         }
     }
 }
@@ -1277,6 +1279,8 @@ struct ChapterText: View {
                 }
             case .manuscripts(let v):
                 ManuscriptsSheet(book: book, chapter: chapter, verse: v)
+            case .variants(let v):
+                VariantsSheet(book: book, chapter: chapter, verse: v)
             }
         }
     }
@@ -2703,6 +2707,10 @@ struct ChapterText: View {
                     if Manuscripts.has(book, chapter, first) {
                         Button { panel = .manuscripts(first) } label: { Label("Рукописи", systemImage: "scroll") }
                     }
+                    // «Разночтения»: стих НЗ в девяти печатных изданиях греческого текста
+                    if Books.info(book)?.t == "NT" {
+                        Button { panel = .variants(first) } label: { Label("Разночтения", systemImage: "arrow.left.arrow.right") }
+                    }
                 }
                 Button { panel = .commentary(first) } label: { Label("Толкования", systemImage: "text.book.closed") }
                 if selected.count == 1 {
@@ -2821,13 +2829,13 @@ struct CompareSheet: View {
 
 // MARK: - Навигатор
 
-private struct BookCategory {
+struct BookCategory {
     let title: String
     let color: Color
     let ids: [String]
 }
 
-private let bookCategories: [BookCategory] = [
+let bookCategories: [BookCategory] = [
     BookCategory(title: "Пятикнижие", color: Color(red: 0.69, green: 0.48, blue: 0.18), ids: ["Gen", "Exod", "Lev", "Num", "Deut"]),
     BookCategory(title: "Исторические книги", color: Color(red: 0.42, green: 0.56, blue: 0.31), ids: ["Josh", "Judg", "Ruth", "1Sam", "2Sam", "1Kgs", "2Kgs", "1Chr", "2Chr", "Ezra", "Neh", "Esth"]),
     BookCategory(title: "Поэтические книги", color: Color(red: 0.25, green: 0.5, blue: 0.65), ids: ["Job", "Ps", "Prov", "Eccl", "Song"]),

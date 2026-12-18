@@ -56,8 +56,12 @@ struct ManuscriptsSheet: View {
             }
         }
         .task {
-            loaded = await Manuscripts.withImages(Manuscripts.list(book, chapter, verse))
-            if items.contains(where: { $0.id == "01" && $0.doc == nil }) { sinaiUp = await Manuscripts.sinaiticusUp() }
+            let all = await Manuscripts.withImages(Manuscripts.list(book, chapter, verse))
+            loaded = all
+            if all.contains(where: { $0.id == "01" && $0.img == nil }) { sinaiUp = await Manuscripts.sinaiticusUp() }
+            // одна рукопись со снимком — сразу снимок (Синайский-ссылку не считаем, если его сайт не отвечает)
+            let usable = all.filter { $0.id != "01" || $0.img != nil || sinaiUp }
+            if usable.count == 1, let m = usable.first, m.img != nil { viewing = ViewerStart(id: m.id) }
         }
         .sheet(item: $viewing) { v in
             ManuscriptViewer(items: (loaded ?? []).filter { $0.img != nil }, ref: title, current: v.id)
@@ -132,7 +136,8 @@ struct ManuscriptViewer: View {
     }
 
     private func note(_ m: Manuscript) -> String {
-        m.mark != nil ? String(localized: "\(ref) — отмечено жёлтым на снимке") : String(localized: "\(ref) — на этом листе; место стиха на снимке не отмечено")
+        if let n = m.note { return n }
+        return m.mark != nil ? String(localized: "\(ref) — отмечено жёлтым на снимке") : String(localized: "\(ref) — на этом листе; место стиха на снимке не отмечено")
     }
 
     private func page(_ m: Manuscript) -> some View {
@@ -146,5 +151,152 @@ struct ManuscriptViewer: View {
             Button("на сайте библиотеки") { InAppBrowser.open(m.url) }.font(.footnote)
         }
         .padding()
+    }
+}
+
+// MARK: - Раздел «Рукописи» в «Ещё»: книги → главы → листы (как на сайте и во Flutter)
+
+struct ManuscriptsBrowser: View {
+    @State private var tab = "OT"
+    @State private var sinaiUp = true
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Picker("", selection: $tab) {
+                    Text("Ветхий Завет").tag("OT")
+                    Text("Новый Завет").tag("NT")
+                }
+                .pickerStyle(.segmented)
+                Text("Выберите книгу и главу — откроются снимки листов древних рукописей. Бледные книги и главы — без рукописей.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                ForEach(bookCategories.filter { cat in cat.ids.contains { Books.info($0)?.t == tab } }, id: \.title) { cat in
+                    let ids = cat.ids.filter { Books.info($0)?.t == tab }
+                    HStack(spacing: 8) {
+                        Circle().fill(cat.color).frame(width: 7, height: 7)
+                        Text(LocalizedStringKey(cat.title)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                        ForEach(ids, id: \.self) { id in bookCell(id) }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .navigationTitle("Рукописи")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { sinaiUp = await Manuscripts.sinaiticusUp() }
+    }
+
+    private func bookCell(_ id: String) -> some View {
+        let on = Manuscripts.bookHas(id, sinaiUp: sinaiUp)
+        let b = Books.info(id)
+        return NavigationLink {
+            ManuscriptChapters(book: id, sinaiUp: sinaiUp)
+        } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: (b?.short ?? id).replacingOccurrences(of: ".", with: "")).font(.headline)
+                Text(verbatim: b?.name ?? id).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .padding(.horizontal, 11).padding(.vertical, 6)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(.primary)
+        }
+        .disabled(!on)
+        .opacity(on ? 1 : 0.35)
+    }
+}
+
+private struct ManuscriptChapters: View {
+    let book: String
+    let sinaiUp: Bool
+
+    var body: some View {
+        let n = Versification.synodalVerses(book).count
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], spacing: 8) {
+                ForEach(Array(stride(from: 1, through: max(1, n), by: 1)), id: \.self) { c in
+                    let on = Manuscripts.chapterHas(book, c, sinaiUp: sinaiUp)
+                    NavigationLink {
+                        ManuscriptChapterView(book: book, chapter: c, sinaiUp: sinaiUp)
+                    } label: {
+                        Text(verbatim: "\(c)").font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                            .foregroundStyle(.primary)
+                    }
+                    .disabled(!on)
+                    .opacity(on ? 1 : 0.35)
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .navigationTitle(Books.info(book)?.name ?? book)
+        .navigationSubtitle(String(localized: "Рукописи"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ManuscriptChapterView: View {
+    let book: String
+    let chapter: Int
+    let sinaiUp: Bool
+    @State private var list: [ChapterManuscript]?
+    @State private var viewing: ChapterManuscript?
+
+    private var title: String { "\(Books.info(book)?.name ?? book) \(chapter)" }
+
+    var body: some View {
+        List {
+            if let list {
+                Section {
+                    ForEach(list) { x in
+                        Button {
+                            if x.leaves.isEmpty { InAppBrowser.open(x.m.url) } else { viewing = x }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(verbatim: x.m.sign)
+                                    .font(.footnote.weight(.bold))
+                                    .frame(minWidth: 44)
+                                    .padding(.horizontal, 6).padding(.vertical, 3)
+                                    .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 6))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(verbatim: x.m.name).font(.body.weight(.semibold))
+                                    Text(verbatim: line(x)).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: x.leaves.isEmpty ? "arrow.up.right.square" : "photo").foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(.primary)
+                            .contentShape(Rectangle())
+                        }
+                    }
+                } footer: {
+                    Text("Снимки показываются с сайтов библиотек, которые их хранят. Где место стиха удалось точно найти по расшифровке листа, оно отмечено на снимке жёлтым.")
+                }
+            } else {
+                HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 24).listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle(title)
+        .navigationSubtitle(String(localized: "Рукописи"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            let all = await Manuscripts.chapter(book, chapter).filter { $0.m.id != "01" || !$0.leaves.isEmpty || sinaiUp }
+            list = all
+            if all.count == 1, let one = all.first, !one.leaves.isEmpty { viewing = one }
+        }
+        .sheet(item: $viewing) { x in
+            ManuscriptViewer(items: x.leaves, ref: "\(Books.info(book)?.short ?? book) \(chapter)", current: x.leaves.first?.id ?? "")
+        }
+    }
+
+    private func line(_ x: ChapterManuscript) -> String {
+        var parts = [x.m.when, x.m.sub].filter { !$0.isEmpty }
+        if !x.leaves.isEmpty { parts.append(String(localized: "листов: \(x.leaves.count)")) }
+        return parts.joined(separator: ", ")
     }
 }

@@ -78,6 +78,11 @@ struct MoreView: View {
                     } label: {
                         IconLabel(title: "Карты", symbol: "map.fill", color: .green)
                     }
+                    NavigationLink {
+                        ManuscriptsBrowser()
+                    } label: {
+                        IconLabel(title: "Рукописи", symbol: "scroll.fill", color: .brown)
+                    }
                 }
                 Section {
                     NavigationLink {
