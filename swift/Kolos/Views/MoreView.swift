@@ -78,6 +78,19 @@ struct MoreView: View {
                     } label: {
                         IconLabel(title: "Карты", symbol: "map.fill", color: .green)
                     }
+                }
+                // изучение Писания: темы, слова и древние рукописи — одним разделом
+                Section {
+                    NavigationLink {
+                        GuideView()
+                    } label: {
+                        IconLabel(title: "Путеводитель", symbol: "signpost.right.fill", color: .orange)
+                    }
+                    NavigationLink {
+                        SymphonyView()
+                    } label: {
+                        IconLabel(title: "Симфония", symbol: "character.book.closed.fill", color: .indigo)
+                    }
                     NavigationLink {
                         ManuscriptsBrowser()
                     } label: {
