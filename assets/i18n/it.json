@@ -1647,5 +1647,20 @@
  "Добавить на панель": "Aggiungi alla barra",
  "Все действия — в меню «⋯»": "Tutte le azioni sono nel menu «⋯»",
  "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Trascina per cambiare l’ordine. Sulla barra stanno fino a cinque pulsanti. «Parte del versetto», «Tutto sul versetto» e pochi altri compaiono solo quando è selezionato un solo versetto.",
- "Настроить кнопки…": "Personalizza pulsanti…"
+ "Настроить кнопки…": "Personalizza pulsanti…",
+ "Путеводитель": "Guida tematica",
+ "Симфония": "Concordanza",
+ "Найти тему": "Cerca un tema",
+ "Найти слово": "Cerca una parola",
+ "По смыслу": "Per tema",
+ "Книга": "Libro",
+ "Тексты стихов": "Testo dei versetti",
+ "Исполнение": "Adempimento",
+ "Темы этой главы: {ref}": "Temi di questo capitolo: {ref}",
+ "Нет такой темы": "Nessun tema con questo nome",
+ "Нет такого слова": "Parola non trovata",
+ "Показать ещё": "Mostra altro",
+ "Синодальный перевод (RST+)": "Traduzione sinodale (RST+)",
+ "Не удалось загрузить путеводитель. Проверьте связь.": "Impossibile caricare la guida. Controlla la connessione.",
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Impossibile caricare la concordanza. Controlla la connessione."
 }

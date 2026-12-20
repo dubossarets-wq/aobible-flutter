@@ -7,6 +7,7 @@ import 'compare_sheet.dart';
 import 'concordance_sheet.dart';
 import 'decorators.dart';
 import 'dictionary_sheet.dart';
+import 'guide_sheet.dart';
 import 'commentary_sheet.dart';
 import 'interlinear_sheet.dart';
 import 'manuscripts.dart';
@@ -36,6 +37,9 @@ void register() {
   Hub.hasManuscripts = hasManuscripts;
   Hub.openManuscripts = openManuscripts;
   Hub.openVariants = openVariants;
+  // «Путеводитель», «Симфония» и «Рукописи» — рядом в «Ещё» (как в Swift)
+  Hub.moreItems.add(MoreItem(id: 'guide', icon: LucideIcons.signpost, label: t('Путеводитель'), order: 60, run: openGuide));
+  Hub.moreItems.add(MoreItem(id: 'symphony', icon: LucideIcons.bookA, label: t('Симфония'), order: 61, run: openSymphony));
   // раздел «Рукописи» в «Ещё»: книги → главы → листы (как на сайте)
   Hub.moreItems.add(MoreItem(
     id: 'manuscripts',

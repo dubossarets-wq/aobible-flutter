@@ -1653,5 +1653,20 @@
  "Добавить на панель": "Adaugă pe bară",
  "Все действия — в меню «⋯»": "Toate acțiunile sunt în meniul „⋯”",
  "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Trageți pentru a schimba ordinea. Pe bară încap până la cinci butoane. „Parte de verset”, „Totul despre verset” și altele câteva apar doar când este selectat un singur verset.",
- "Настроить кнопки…": "Personalizează butoanele…"
+ "Настроить кнопки…": "Personalizează butoanele…",
+ "Путеводитель": "Ghid tematic",
+ "Симфония": "Concordanță",
+ "Найти тему": "Caută o temă",
+ "Найти слово": "Caută un cuvânt",
+ "По смыслу": "După teme",
+ "Книга": "Carte",
+ "Тексты стихов": "Textul versetelor",
+ "Исполнение": "Împlinire",
+ "Темы этой главы: {ref}": "Temele acestui capitol: {ref}",
+ "Нет такой темы": "Nu există un astfel de subiect",
+ "Нет такого слова": "Nu există acest cuvânt",
+ "Показать ещё": "Arată mai multe",
+ "Синодальный перевод (RST+)": "Traducerea sinodală (RST+)",
+ "Не удалось загрузить путеводитель. Проверьте связь.": "Ghidul nu s-a încărcat. Verificați conexiunea.",
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Concordanța nu s-a încărcat. Verificați conexiunea."
 }

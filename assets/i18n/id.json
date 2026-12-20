@@ -1632,5 +1632,20 @@
  "Добавить на панель": "Tambah ke bilah",
  "Все действия — в меню «⋯»": "Semua tindakan ada di menu “⋯”",
  "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Seret untuk mengubah urutan. Bilah memuat hingga lima tombol. “Bagian ayat”, “Semua tentang ayat”, dan beberapa lainnya hanya muncul saat satu ayat dipilih.",
- "Настроить кнопки…": "Atur tombol…"
+ "Настроить кнопки…": "Atur tombol…",
+ "Путеводитель": "Panduan topik",
+ "Симфония": "Konkordansi",
+ "Найти тему": "Cari topik",
+ "Найти слово": "Cari kata",
+ "По смыслу": "Menurut tema",
+ "Книга": "Kitab",
+ "Тексты стихов": "Teks ayat",
+ "Исполнение": "Penggenapan",
+ "Темы этой главы: {ref}": "Topik pasal ini: {ref}",
+ "Нет такой темы": "Topik tidak ditemukan",
+ "Нет такого слова": "Kata tidak ditemukan",
+ "Показать ещё": "Tampilkan lagi",
+ "Синодальный перевод (RST+)": "Terjemahan Sinodal (RST+)",
+ "Не удалось загрузить путеводитель. Проверьте связь.": "Panduan tidak dapat dimuat. Periksa koneksi.",
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Konkordansi tidak dapat dimuat. Periksa koneksi."
 }

@@ -1665,5 +1665,20 @@
  "Добавить на панель": "Dodaj do paska",
  "Все действия — в меню «⋯»": "Wszystkie działania są w menu „⋯”",
  "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Przeciągnij, aby zmienić kolejność. Na pasku mieści się do pięciu przycisków. „Fragment wersetu”, „Wszystko o wersecie” i kilka innych widać tylko przy jednym zaznaczonym wersecie.",
- "Настроить кнопки…": "Dostosuj przyciski…"
+ "Настроить кнопки…": "Dostosuj przyciski…",
+ "Путеводитель": "Przewodnik",
+ "Симфония": "Konkordancja",
+ "Найти тему": "Znajdź temat",
+ "Найти слово": "Znajdź słowo",
+ "По смыслу": "Według treści",
+ "Книга": "Księga",
+ "Тексты стихов": "Teksty wersetów",
+ "Исполнение": "Wypełnienie",
+ "Темы этой главы: {ref}": "Tematy tego rozdziału: {ref}",
+ "Нет такой темы": "Nie ma takiego tematu",
+ "Нет такого слова": "Nie ma takiego słowa",
+ "Показать ещё": "Pokaż więcej",
+ "Синодальный перевод (RST+)": "Przekład synodalny (RST+)",
+ "Не удалось загрузить путеводитель. Проверьте связь.": "Nie udało się wczytać przewodnika. Sprawdź połączenie.",
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Nie udało się wczytać konkordancji. Sprawdź połączenie."
 }

@@ -1641,5 +1641,20 @@
  "Добавить на панель": "Zur Leiste hinzufügen",
  "Все действия — в меню «⋯»": "Alle Aktionen sind im Menü „⋯“",
  "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Ziehen, um die Reihenfolge zu ändern. In die Leiste passen bis zu fünf Schaltflächen. „Versteil“, „Alles zum Vers“ und einige andere erscheinen nur, wenn ein einzelner Vers markiert ist.",
- "Настроить кнопки…": "Schaltflächen anpassen…"
+ "Настроить кнопки…": "Schaltflächen anpassen…",
+ "Путеводитель": "Themenführer",
+ "Симфония": "Konkordanz",
+ "Найти тему": "Thema suchen",
+ "Найти слово": "Wort suchen",
+ "По смыслу": "Nach Inhalt",
+ "Книга": "Buch",
+ "Тексты стихов": "Verstexte",
+ "Исполнение": "Erfüllung",
+ "Темы этой главы: {ref}": "Themen dieses Kapitels: {ref}",
+ "Нет такой темы": "Kein solches Thema",
+ "Нет такого слова": "Dieses Wort gibt es nicht",
+ "Показать ещё": "Mehr anzeigen",
+ "Синодальный перевод (RST+)": "Synodalübersetzung (RST+)",
+ "Не удалось загрузить путеводитель. Проверьте связь.": "Der Führer konnte nicht geladen werden. Prüfen Sie die Verbindung.",
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Die Konkordanz konnte nicht geladen werden. Prüfen Sie die Verbindung."
 }

@@ -496,7 +496,6 @@ class ManuscriptsBrowser extends ConsumerStatefulWidget {
 }
 
 class _ManuscriptsBrowserState extends ConsumerState<ManuscriptsBrowser> {
-  String _tab = 'OT';
   String? _book;
   int? _chapter;
   List<Manuscript>? _list;
@@ -541,14 +540,22 @@ class _ManuscriptsBrowserState extends ConsumerState<ManuscriptsBrowser> {
         }
       });
 
-  Widget _cell(Palette pal, {required Widget child, required bool on, required VoidCallback onTap, double height = 62}) => Opacity(
+  Widget _cell(Palette pal, {required Widget child, required bool on, required VoidCallback onTap, double height = 62, Color? color}) => Opacity(
         opacity: on ? 1 : 0.35,
         child: Material(
-          color: tint(pal.text, pal.panel, 0.055),
+          // цвет раздела книг (как в окне выбора книги); у глав — цвет раздела их книги
+          color: color != null ? Color.alphaBlend(color.withValues(alpha: 0.14), pal.bg) : tint(pal.text, pal.panel, 0.055),
           borderRadius: BorderRadius.circular(14),
           child: InkWell(borderRadius: BorderRadius.circular(14), onTap: on ? onTap : null, child: SizedBox(height: height, child: child)),
         ),
       );
+
+  Color? _bookColor(String id) {
+    for (final (name, color, books) in bookCategories) {
+      if (books.contains(id) || (name == 'Неканонические книги' && isDcBook(id))) return Color(color);
+    }
+    return null;
+  }
 
   Widget _grid(List<Widget> cells, double min) => LayoutBuilder(builder: (c, box) {
         final cols = math.max(1, ((box.maxWidth + 8) / (min + 8)).floor());
@@ -563,26 +570,25 @@ class _ManuscriptsBrowserState extends ConsumerState<ManuscriptsBrowser> {
     String title = t('Рукописи');
     String sub = t('Снимки листов древних рукописей');
     if (_book == null) {
-      children
-        ..add(Segmented<String>(options: [('OT', t('Ветхий Завет')), ('NT', t('Новый Завет'))], value: _tab, onChanged: (v) => setState(() => _tab = v)))
-        ..add(Text(t('Выберите книгу и главу — откроются снимки листов древних рукописей. Бледные книги и главы — без рукописей.'), style: TextStyle(color: pal.muted, fontSize: 14, height: 1.45)));
-      final ids = [for (final b in Books.instance.all) if ((_tab == 'NT') == (b.testament == 'NT')) b.id];
+      // все книги одним списком по разделам, плашками цвета раздела — как в окне выбора книги (и в Swift)
+      children.add(Text(t('Выберите книгу и главу — откроются снимки листов древних рукописей. Бледные книги и главы — без рукописей.'), style: TextStyle(color: pal.muted, fontSize: 14, height: 1.45)));
+      final ids = [for (final b in Books.instance.all) b.id];
       final cats = <(String, int, List<String>)>[];
       for (final (name, color, books) in bookCategories) {
         final list = name == 'Неканонические книги' ? ids.where(isDcBook).toList() : books.where(ids.contains).toList();
         if (list.isNotEmpty) cats.add((name, color, list));
       }
       for (final (name, color, books) in cats) {
-        children.add(Row(children: [
-          Container(width: 7, height: 7, decoration: BoxDecoration(color: Color(color), shape: BoxShape.circle)),
-          const SizedBox(width: 8),
-          Text(t(name), style: TextStyle(color: pal.muted, fontSize: 14, fontWeight: FontWeight.w600)),
-        ]));
+        children.add(Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(t(name), style: TextStyle(color: pal.muted, fontSize: 14, fontWeight: FontWeight.w600)),
+        ));
         children.add(_grid([
           for (final id in books)
             () {
               final m = Books.instance.meta(id);
               return _cell(pal,
+                  color: Color(color),
                   on: bookHasManuscripts(id, _sinaiUp),
                   onTap: () => setState(() => _book = id),
                   child: Padding(
@@ -606,6 +612,7 @@ class _ManuscriptsBrowserState extends ConsumerState<ManuscriptsBrowser> {
             final cc = c;
             return _cell(pal,
                 height: 52,
+                color: _bookColor(_book!),
                 on: chapterHasManuscripts(_book!, cc, _sinaiUp),
                 onTap: () => _openChapter(cc),
                 child: Center(child: Text('$cc', style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w600))));

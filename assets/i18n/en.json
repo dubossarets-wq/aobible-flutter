@@ -1641,5 +1641,20 @@
  "Добавить на панель": "Add to bar",
  "Все действия — в меню «⋯»": "All actions are in the “⋯” menu",
  "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Drag to change the order. Up to five buttons fit on the bar. “Part of verse”, “All about this verse” and a few others appear only when one verse is selected.",
- "Настроить кнопки…": "Customize buttons…"
+ "Настроить кнопки…": "Customize buttons…",
+ "Путеводитель": "Topical guide",
+ "Симфония": "Concordance",
+ "Найти тему": "Find a topic",
+ "Найти слово": "Find a word",
+ "По смыслу": "By theme",
+ "Книга": "Book",
+ "Тексты стихов": "Verse texts",
+ "Исполнение": "Fulfilment",
+ "Темы этой главы: {ref}": "Topics in this chapter: {ref}",
+ "Нет такой темы": "No such topic",
+ "Нет такого слова": "No such word",
+ "Показать ещё": "Show more",
+ "Синодальный перевод (RST+)": "Synodal translation (RST+)",
+ "Не удалось загрузить путеводитель. Проверьте связь.": "Could not load the guide. Check your connection.",
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Could not load the concordance. Check your connection."
 }

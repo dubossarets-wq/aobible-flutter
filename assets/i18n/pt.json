@@ -1647,5 +1647,20 @@
  "Добавить на панель": "Adicionar à barra",
  "Все действия — в меню «⋯»": "Todas as ações estão no menu “⋯”",
  "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Arraste para mudar a ordem. Na barra cabem até cinco botões. “Parte do versículo”, “Tudo sobre o versículo” e alguns outros só aparecem quando um único versículo está selecionado.",
- "Настроить кнопки…": "Personalizar botões…"
+ "Настроить кнопки…": "Personalizar botões…",
+ "Путеводитель": "Guia temático",
+ "Симфония": "Concordância",
+ "Найти тему": "Procurar um tema",
+ "Найти слово": "Procurar uma palavra",
+ "По смыслу": "Por tema",
+ "Книга": "Livro",
+ "Тексты стихов": "Texto dos versículos",
+ "Исполнение": "Cumprimento",
+ "Темы этой главы: {ref}": "Temas deste capítulo: {ref}",
+ "Нет такой темы": "Não há esse tema",
+ "Нет такого слова": "Essa palavra não existe",
+ "Показать ещё": "Mostrar mais",
+ "Синодальный перевод (RST+)": "Tradução sinodal (RST+)",
+ "Не удалось загрузить путеводитель. Проверьте связь.": "Não foi possível carregar o guia. Verifique a ligação.",
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Não foi possível carregar a concordância. Verifique a ligação."
 }
