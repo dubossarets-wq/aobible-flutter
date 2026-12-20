@@ -2095,3 +2095,5 @@
 "Не удалось загрузить путеводитель. Проверьте связь." = "Der Führer konnte nicht geladen werden. Prüfen Sie die Verbindung.";
 "Не удалось загрузить Симфонию. Проверьте связь." = "Die Konkordanz konnte nicht geladen werden. Prüfen Sie die Verbindung.";
 "Нужен Синодальный перевод (RST+): добавьте его в библиотеке модулей." = "Die Synodalübersetzung (RST+) wird benötigt: Fügen Sie sie in der Modulbibliothek hinzu.";
+
+"Показать" = "Anzeigen";

@@ -151,7 +151,7 @@ class MoreSheet extends ConsumerWidget {
       _Entry(icon: LucideIcons.slidersHorizontal, label: t('Быстрые настройки'), extra: t('выбрать'), keep: true, order: 560, run: (c, r) => openPrefs(c, page: 'menu')),
       // Свои пункты — после остальных, отдельной группой
       // модули — сразу из «Ещё» (по просьбе владельца), а не только через «Настройки»
-      _Entry(icon: LucideIcons.bookA, label: t('Словарь'), keep: true, order: 885, run: (c, r) => openDictionarySearch(c)),
+      _Entry(icon: LucideIcons.bookA, label: t('Словарь'), keep: true, order: 62, run: (c, r) => openDictionarySearch(c)),
       _Entry(icon: LucideIcons.library, label: t('Библиотека модулей'), keep: true, order: 890, run: (c, r) => openLibrary(c)),
       _Entry(icon: LucideIcons.palette, label: t('Оформление'), keep: true, order: 900, run: (c, r) => openAppearance(c)),
       _Entry(icon: LucideIcons.settings, label: t('Настройки'), keep: true, order: 910, run: (c, r) => openPrefs(c)),

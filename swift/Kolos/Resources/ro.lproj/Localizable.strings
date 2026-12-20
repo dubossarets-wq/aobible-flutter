@@ -2095,3 +2095,5 @@
 "Не удалось загрузить путеводитель. Проверьте связь." = "Ghidul nu s-a încărcat. Verificați conexiunea.";
 "Не удалось загрузить Симфонию. Проверьте связь." = "Concordanța nu s-a încărcat. Verificați conexiunea.";
 "Нужен Синодальный перевод (RST+): добавьте его в библиотеке модулей." = "Este nevoie de traducerea sinodală (RST+): adăugați-o în biblioteca de module.";
+
+"Показать" = "Afișează";

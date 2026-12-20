@@ -79,7 +79,7 @@ struct MoreView: View {
                         IconLabel(title: "Карты", symbol: "map.fill", color: .green)
                     }
                 }
-                // изучение Писания: темы, слова и древние рукописи — одним разделом
+                // изучение Писания: темы, слова, словарь и древние рукописи — одним разделом
                 Section {
                     NavigationLink {
                         GuideView()
@@ -89,7 +89,12 @@ struct MoreView: View {
                     NavigationLink {
                         SymphonyView()
                     } label: {
-                        IconLabel(title: "Симфония", symbol: "character.book.closed.fill", color: .indigo)
+                        IconLabel(title: "Симфония", symbol: "text.magnifyingglass", color: .indigo)
+                    }
+                    NavigationLink {
+                        DictionaryView()
+                    } label: {
+                        IconLabel(title: "Словарь", symbol: "character.book.closed.fill", color: .green)
                     }
                     NavigationLink {
                         ManuscriptsBrowser()
@@ -107,11 +112,6 @@ struct MoreView: View {
                         AudioSettingsView()
                     } label: {
                         IconLabel(title: "Аудио", symbol: "waveform", color: Color(red: 1.0, green: 0.18, blue: 0.33))
-                    }
-                    NavigationLink {
-                        DictionaryView()
-                    } label: {
-                        IconLabel(title: "Словарь", symbol: "character.book.closed.fill", color: .brown)
                     }
                 }
                 Section {

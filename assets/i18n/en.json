@@ -1656,5 +1656,6 @@
  "Показать ещё": "Show more",
  "Синодальный перевод (RST+)": "Synodal translation (RST+)",
  "Не удалось загрузить путеводитель. Проверьте связь.": "Could not load the guide. Check your connection.",
- "Не удалось загрузить Симфонию. Проверьте связь.": "Could not load the concordance. Check your connection."
+ "Не удалось загрузить Симфонию. Проверьте связь.": "Could not load the concordance. Check your connection.",
+ "Показать": "Show"
 }

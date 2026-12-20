@@ -143,6 +143,23 @@ Widget _list(List<Widget Function()> rows) {
 
 Widget _failedText(Palette pal, String text) => Padding(padding: const EdgeInsets.all(24), child: Text(text, style: TextStyle(color: pal.muted, fontSize: 15)));
 
+/// Выпадающий выбор (как «Книга» в теме)
+Widget _menu(Palette pal, String label, String value, List<(String, String)> options, ValueChanged<String> onChanged) => DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      dropdownColor: pal.panel,
+      style: TextStyle(color: pal.text, fontSize: 15),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: label,
+        filled: true,
+        fillColor: tint(pal.text, pal.panel, 0.06),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      ),
+      items: [for (final o in options) DropdownMenuItem(value: o.$1, child: Text(o.$2))],
+      onChanged: (v) => v == null ? null : onChanged(v),
+    );
+
 const _loading = Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: Spinner(size: 24)));
 
 // ---- Путеводитель ----
@@ -159,8 +176,6 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
   String _tab = 'sections';
   String _q = '';
   List<(String, String, String)> _names = []; // id, название, для поиска — по алфавиту
-  List<String> _here = [];
-  bool _allHere = false;
   // экран темы или книги; null — главный
   final _stack = <(String, String, int?)>[]; // ('topic', id, null) / ('book', книга, глава)
   Map<String, dynamic>? _data; // тема или книга на экране
@@ -181,34 +196,9 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
       _names = [for (final e in topics.entries) (e.key, _said(e.value['ru'], e.value['en']), _fold(_said(e.value['ru'], e.value['en'])))]..sort((a, b) => a.$2.compareTo(b.$2));
       if (!mounted) return;
       setState(() => _ix = ix);
-      final p = ref.read(panesProvider).first;
-      if ((ix['books'] as Map).containsKey(p.ref.book)) {
-        final b = (await _json('guide/book/${p.ref.book}.json')) as Map<String, dynamic>;
-        if (mounted) setState(() => _here = _rank((b['${p.ref.chapter}'] as List?) ?? const [], topics));
-      }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
-  }
-
-  /// Темы главы по важности: много мест именно здесь и мало за её пределами; в первую тройку — не почти одинаковые
-  static List<String> _rank(List items, Map<String, dynamic> topics) {
-    final places = <String, Set<String>>{};
-    for (final x in items) {
-      if (topics.containsKey(x['t'])) (places[x['t'] as String] ??= {}).add(x['r'] as String);
-    }
-    double score(String id) {
-      final n = ((topics[id]?['n'] as num?) ?? 1).toDouble();
-      return places[id]!.length / math.sqrt(n + 8) * (1 + 0.3 * math.log(n + 1));
-    }
-
-    final ranked = places.keys.toList()..sort((a, b) => score(b).compareTo(score(a)));
-    String name(String id) => ((topics[id]?['ru'] as String?) ?? '').toLowerCase();
-    final main = <String>[];
-    for (final id in ranked) {
-      if (main.length < 3 && !main.any((m) => name(id).contains(name(m)) || name(m).contains(name(id)))) main.add(id);
-    }
-    return [...main, ...ranked.where((id) => !main.contains(id))];
   }
 
   String _name(String id) {
@@ -283,38 +273,9 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
       }
       return _list(rows);
     }
-    final p = ref.read(panesProvider).first.ref;
-    if (_here.isNotEmpty) {
-      final shown = _allHere ? _here : _here.take(3).toList();
-      rows.add(() => Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Material(
-              color: tint(pal.accent, pal.panel, 0.08),
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => _show(('book', p.book, p.chapter)),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(t('Темы этой главы: {ref}', {'ref': '${Books.instance.meta(p.book).short} ${p.chapter}'}), style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 3),
-                        Text(shown.map(_name).join(', '), style: TextStyle(color: pal.muted, fontSize: 14)),
-                      ]),
-                    ),
-                    if (_here.length > 3)
-                      TextButton(onPressed: () => setState(() => _allHere = !_allHere), child: Text(_allHere ? '−' : '+${_here.length - 3}', style: TextStyle(color: pal.accent, fontSize: 15))),
-                  ]),
-                ),
-              ),
-            ),
-          ));
-    }
     rows.add(() => Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Segmented<String>(options: [('sections', t('Разделы')), ('books', t('По книгам')), ('abc', t('По алфавиту'))], value: _tab, onChanged: (v) => setState(() => _tab = v)),
+          child: _menu(pal, t('Показать'), _tab, [('sections', t('Разделы')), ('books', t('По книгам')), ('abc', t('По алфавиту'))], (v) => setState(() => _tab = v)),
         ));
     if (_tab == 'books') {
       final books = (ix['books'] as Map).cast<String, dynamic>();
@@ -682,12 +643,12 @@ class _SymphonySheetState extends ConsumerState<SymphonySheet> {
 
   final _scroll = ScrollController();
 
+  /// Поиск, лента букв и лента слогов — всегда на виду сверху; под ними — слова буквы по слогам или найденные
   Widget _home(Palette pal) {
     final q = _fold(_q.trim());
-    final rows = <Widget Function()>[() => _search(pal, t('Найти слово'), (v) => setState(() {
-          _q = v;
-          _limit = 300;
-        }))];
+    final rows = <Widget Function()>[];
+    final at = <String, int>{};
+    var groups = <(String, List<(String, int)>)>[];
     if (q.isNotEmpty) {
       final all = _words!;
       final found = <(String, int)>[];
@@ -702,79 +663,99 @@ class _SymphonySheetState extends ConsumerState<SymphonySheet> {
         rows.add(() => _row(pal, w));
       }
       if (found.length > _limit) rows.add(() => TextButton(onPressed: () => setState(() => _limit += 600), child: Text('${t('Показать ещё')} (${found.length - _limit})')));
-      return _list(rows);
+    } else {
+      // слова буквы — группами по первым двум буквам («На», «Не», «Ни»…)
+      for (final w in _byLetter[_letter] ?? const <(String, int)>[]) {
+        final s = _fold(w.$1);
+        final key = s.substring(0, 1).toUpperCase() + (s.length > 1 ? s.substring(1, 2) : '');
+        if (groups.isEmpty || groups.last.$1 != key) groups.add((key, []));
+        groups.last.$2.add(w);
+      }
+      for (final g in groups) {
+        at[g.$1] = rows.length;
+        rows.add(() => _header(pal, '${g.$1}  ${g.$2.length}'));
+        for (final w in g.$2) {
+          rows.add(() => _row(pal, w));
+        }
+      }
     }
-    // слова буквы — группами по первым двум буквам («На», «Не», «Ни»…)
-    final groups = <(String, List<(String, int)>)>[];
-    for (final w in _byLetter[_letter] ?? const <(String, int)>[]) {
-      final s = _fold(w.$1);
-      final key = s.substring(0, 1).toUpperCase() + (s.length > 1 ? s.substring(1, 2) : '');
-      if (groups.isEmpty || groups.last.$1 != key) groups.add((key, []));
-      groups.last.$2.add(w);
+    _total = math.max(1, rows.length);
+    void jump(String key) {
+      final i = at[key];
+      if (i == null || !_scroll.hasClients) return;
+      final c = _keys[i]?.currentContext;
+      if (c != null) {
+        Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 250));
+        return;
+      }
+      _scroll.jumpTo((_scroll.position.maxScrollExtent * i / _total).clamp(0, _scroll.position.maxScrollExtent));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c2 = _keys[i]?.currentContext;
+        if (c2 != null) Scrollable.ensureVisible(c2);
+      });
     }
-    rows.add(() => Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final l in _letters)
+
+    Widget strip(double h, List<Widget> items) => SizedBox(
+          height: h,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (_, i) => items[i],
+          ),
+        );
+    final bottom = MediaQuery.of(context).padding.bottom;
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: _search(pal, t('Найти слово'), (v) => setState(() {
+              _q = v;
+              _limit = 300;
+            })),
+      ),
+      if (q.isEmpty) ...[
+        strip(40, [
+          for (final l in _letters)
+            Material(
+              color: l == _letter ? pal.accent : tint(pal.text, pal.panel, 0.07),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() {
+                  _letter = l;
+                  if (_scroll.hasClients) _scroll.jumpTo(0);
+                }),
+                child: SizedBox(width: 40, child: Center(child: Text(l, style: TextStyle(color: l == _letter ? pal.onAccent : pal.text, fontSize: 16, fontWeight: FontWeight.w600)))),
+              ),
+            ),
+        ]),
+        if (groups.length > 1) ...[
+          const SizedBox(height: 8),
+          strip(32, [
+            for (final g in groups)
               Material(
-                color: l == _letter ? pal.accent : tint(pal.text, pal.panel, 0.07),
-                borderRadius: BorderRadius.circular(10),
+                color: pal.accent.withValues(alpha: 0.12),
+                shape: const StadiumBorder(),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => setState(() {
-                    _letter = l;
-                    if (_scroll.hasClients) _scroll.jumpTo(0);
-                  }),
-                  child: SizedBox(width: 38, height: 38, child: Center(child: Text(l, style: TextStyle(color: l == _letter ? pal.onAccent : pal.text, fontSize: 16, fontWeight: FontWeight.w600)))),
+                  customBorder: const StadiumBorder(),
+                  onTap: () => jump(g.$1),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Center(child: Text(g.$1, style: TextStyle(color: pal.accent, fontSize: 14, fontWeight: FontWeight.w600)))),
                 ),
               ),
           ]),
-        ));
-    final at = <String, int>{};
-    if (groups.length > 1) {
-      rows.add(() => Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final g in groups)
-                Material(
-                  color: pal.accent.withValues(alpha: 0.1),
-                  shape: const StadiumBorder(),
-                  child: InkWell(
-                    customBorder: const StadiumBorder(),
-                    onTap: () {
-                      final i = at[g.$1];
-                      final c = i == null ? null : _keys[i]?.currentContext;
-                      if (c != null) {
-                        Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 250));
-                      } else if (i != null && _scroll.hasClients) {
-                        _scroll.jumpTo((_scroll.position.maxScrollExtent * i / _total).clamp(0, _scroll.position.maxScrollExtent));
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          final c2 = _keys[i]?.currentContext;
-                          if (c2 != null) Scrollable.ensureVisible(c2);
-                        });
-                      }
-                    },
-                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), child: Text(g.$1, style: TextStyle(color: pal.accent, fontSize: 14, fontWeight: FontWeight.w600))),
-                  ),
-                ),
-            ]),
-          ));
-    }
-    for (final g in groups) {
-      at[g.$1] = rows.length;
-      rows.add(() => _header(pal, '${g.$1}  ${g.$2.length}'));
-      for (final w in g.$2) {
-        rows.add(() => _row(pal, w));
-      }
-    }
-    _total = rows.length;
-    final bottom = MediaQuery.of(context).padding.bottom;
-    return ListView.builder(
-      controller: _scroll,
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + bottom),
-      itemCount: rows.length,
-      itemBuilder: (_, i) => at.containsValue(i) ? KeyedSubtree(key: _keys.putIfAbsent(i, GlobalKey.new), child: rows[i]()) : rows[i](),
-    );
+        ],
+        const SizedBox(height: 4),
+      ],
+      Expanded(
+        child: ListView.builder(
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + bottom),
+          itemCount: rows.length,
+          itemBuilder: (_, i) => at.containsValue(i) ? KeyedSubtree(key: _keys.putIfAbsent(i, GlobalKey.new), child: rows[i]()) : rows[i](),
+        ),
+      ),
+    ]);
   }
 
   int _total = 1;

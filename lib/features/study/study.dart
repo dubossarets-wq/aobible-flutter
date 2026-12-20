@@ -39,13 +39,13 @@ void register() {
   Hub.openVariants = openVariants;
   // «Путеводитель», «Симфония» и «Рукописи» — рядом в «Ещё» (как в Swift)
   Hub.moreItems.add(MoreItem(id: 'guide', icon: LucideIcons.signpost, label: t('Путеводитель'), order: 60, run: openGuide));
-  Hub.moreItems.add(MoreItem(id: 'symphony', icon: LucideIcons.bookA, label: t('Симфония'), order: 61, run: openSymphony));
+  Hub.moreItems.add(MoreItem(id: 'symphony', icon: LucideIcons.textSearch, label: t('Симфония'), order: 61, run: openSymphony));
   // раздел «Рукописи» в «Ещё»: книги → главы → листы (как на сайте)
   Hub.moreItems.add(MoreItem(
     id: 'manuscripts',
     icon: LucideIcons.bookImage,
     label: t('Рукописи'),
-    order: 62,
+    order: 63,
     run: openManuscriptsBrowser,
     visible: (ref) => menuFlag(ref.watch(settingsProvider), 'manuscripts'),
   ));

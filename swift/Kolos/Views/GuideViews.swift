@@ -69,9 +69,6 @@ struct GuideView: View {
     @State private var query = ""
     /// Все темы: название и написание для поиска; по алфавиту
     @State private var names: [(id: String, name: String, key: String)] = []
-    /// Темы открытой главы — по важности для неё
-    @State private var here: [String] = []
-    @State private var allHere = false
 
     var body: some View {
         Group {
@@ -85,11 +82,9 @@ struct GuideView: View {
         }
         .navigationTitle("Путеводитель")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: Text("Найти тему"))
+        .bottomSearch($query, prompt: "Найти тему", isOn: index != nil)
         .task { await load() }
     }
-
-    private var current: PaneState? { panes.panes.first }
 
     private func load() async {
         guard index == nil else { return }
@@ -98,29 +93,9 @@ struct GuideView: View {
             names = ix.topics.keys.map { ($0, ix.name($0), GuideData.fold(ix.name($0))) }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             index = ix
-            if let p = current, ix.books[p.book] != nil, let b = try? await GuideData.book(p.book) {
-                here = Self.rank(b[String(p.chapter)] ?? [], ix)
-            }
         } catch {
             failed = true
         }
-    }
-
-    /// Темы главы по важности: много мест именно здесь и мало за её пределами; в первую тройку — не почти одинаковые
-    static func rank(_ items: [GuideBookItem], _ ix: GuideIndex) -> [String] {
-        var places: [String: Set<String>] = [:]
-        for x in items where ix.topics[x.t] != nil { places[x.t, default: []].insert(x.r) }
-        func score(_ id: String) -> Double {
-            let n = Double(ix.topics[id]?.n ?? 1)
-            return Double(places[id]?.count ?? 0) / (n + 8).squareRoot() * (1 + 0.3 * log(n + 1))
-        }
-        let ranked = places.keys.sorted { score($0) > score($1) }
-        let name = { (id: String) in (ix.topics[id]?.ru ?? "").lowercased() }
-        var main: [String] = []
-        for id in ranked where main.count < 3 && !main.contains(where: { name(id).contains(name($0)) || name($0).contains(name(id)) }) {
-            main.append(id)
-        }
-        return main + ranked.filter { !main.contains($0) }
     }
 
     private func topicRow(_ ix: GuideIndex, _ id: String) -> some View {
@@ -131,30 +106,13 @@ struct GuideView: View {
         let q = GuideData.fold(query.trimmingCharacters(in: .whitespaces))
         List {
             if q.isEmpty {
-                if let p = current, !here.isEmpty {
-                    let shown = allHere ? here : Array(here.prefix(3))
-                    let ref = "\(Books.info(p.book)?.short ?? p.book) \(p.chapter)"
-                    Section {
-                        NavigationLink { GuideBookView(book: p.book, chapter: p.chapter, index: ix) } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Темы этой главы: \(ref)").font(.subheadline.weight(.semibold))
-                                Text(verbatim: shown.map { ix.name($0) }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                        if here.count > 3 {
-                            Button { withAnimation { allHere.toggle() } } label: { allHere ? Text("Свернуть") : Text("Ещё \(here.count - 3)") }
-                        }
-                    }
-                }
                 Section {
-                    Picker("Путеводитель", selection: $tab) {
+                    Picker("Показать", selection: $tab) {
                         Text("Разделы").tag("sections")
                         Text("По книгам").tag("books")
                         Text("По алфавиту").tag("abc")
                     }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                    .pickerStyle(.menu)
                 }
                 switch tab {
                 case "books":
@@ -459,7 +417,7 @@ struct SymphonyView: View {
         }
         .navigationTitle("Симфония")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: Text("Найти слово"))
+        .bottomSearch($query, prompt: "Найти слово", isOn: words != nil)
         .onChange(of: query) { _, _ in limit = 300 }
         .task { await load() }
     }
@@ -501,42 +459,23 @@ struct SymphonyView: View {
         return out
     }
 
+    /// Сверху — лента букв и под ней лента слогов (обе листаются вбок и всегда на виду), ниже — слова буквы по слогам
     @ViewBuilder private func list(_ all: [SymWord]) -> some View {
         let q = GuideData.fold(query.trimmingCharacters(in: .whitespaces))
+        let gs = groups(byLetter[letter] ?? [])
         ScrollViewReader { proxy in
             List {
                 if q.isEmpty {
-                    let gs = groups(byLetter[letter] ?? [])
-                    Section {
-                        FlowLayout(spacing: 6) {
-                            ForEach(letters, id: \.self) { l in
-                                Button { letter = l; if let first = byLetter[l]?.first { proxy.scrollTo(first.word, anchor: .top) } } label: {
-                                    Text(verbatim: l).font(.headline).frame(minWidth: 36, minHeight: 36)
-                                        .foregroundStyle(l == letter ? Color.white : Color.primary)
-                                        .background(l == letter ? Color.accentColor : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        if gs.count > 1 {
-                            FlowLayout(spacing: 6) {
-                                ForEach(gs, id: \.key) { g in
-                                    Button { withAnimation { proxy.scrollTo(g.words[0].word, anchor: .top) } } label: {
-                                        Text(verbatim: g.key).font(.subheadline.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 5)
-                                            .background(Color.accentColor.opacity(0.1), in: Capsule())
-                                            .foregroundStyle(Color.accentColor)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
                     ForEach(gs, id: \.key) { g in
                         Section {
                             ForEach(g.words, id: \.word) { row($0) }
                         } header: {
-                            Text(verbatim: "\(g.key)  \(g.words.count)")
+                            HStack(spacing: 6) {
+                                Text(verbatim: g.key)
+                                Text(verbatim: "\(g.words.count)").foregroundStyle(.tertiary).monospacedDigit()
+                            }
                         }
+                        .id("g:" + g.key)
                     }
                 } else {
                     let found = Self.search(q, all, folded)
@@ -552,7 +491,56 @@ struct SymphonyView: View {
                     }
                 }
             }
+            .listSectionSpacing(.compact)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaBar(edge: .top, spacing: 0) {
+                if q.isEmpty { strips(gs, proxy) }
+            }
         }
+    }
+
+    private func strips(_ gs: [(key: String, words: [SymWord])], _ proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 8) {
+            ScrollViewReader { bar in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(letters, id: \.self) { l in
+                            Button {
+                                letter = l
+                                if let g = groups(byLetter[l] ?? []).first { proxy.scrollTo("g:" + g.key, anchor: .top) }
+                            } label: {
+                                Text(verbatim: l).font(.headline)
+                                    .frame(width: 40, height: 40)
+                                    .foregroundStyle(l == letter ? Color.white : Color.primary)
+                                    .background(l == letter ? Color.accentColor : Color.secondary.opacity(0.12),
+                                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .id(l)
+                        }
+                    }
+                    .padding(.horizontal, Chrome.barInset)
+                }
+                .onAppear { bar.scrollTo(letter, anchor: .center) }
+            }
+            if gs.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(gs, id: \.key) { g in
+                            Button { withAnimation { proxy.scrollTo("g:" + g.key, anchor: .top) } } label: {
+                                Text(verbatim: g.key).font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 12).frame(height: 32)
+                                    .foregroundStyle(Color.accentColor)
+                                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, Chrome.barInset)
+                }
+            }
+        }
+        .padding(.vertical, 6)
     }
 
     /// Сначала слова с этого начала, потом — где оно внутри
