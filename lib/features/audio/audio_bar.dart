@@ -53,7 +53,6 @@ class AudioBar extends ConsumerStatefulWidget {
 }
 
 class _AudioBarState extends ConsumerState<AudioBar> with SingleTickerProviderStateMixin {
-  bool _opts = false;
   bool _optsShown = false; // панель настроек на экране (в том числе пока уезжает)
   Timer? _tick;
   // Раскрытие настроек: высота проигрывателя меняется один раз (в начале раскрытия / в конце скрытия), а плавно
@@ -64,17 +63,8 @@ class _AudioBarState extends ConsumerState<AudioBar> with SingleTickerProviderSt
   late final _ov = CurvedAnimation(parent: _oc, curve: Curves.fastOutSlowIn);
   final _panelH = _Height(); // высота панели настроек — пишется при раскладке, читается при рисовании
 
-  void _toggleOpts() {
-    if (!_opts) {
-      setState(() => _opts = _optsShown = true);
-      _oc.forward();
-    } else {
-      setState(() => _opts = false);
-      _oc.reverse().then((_) {
-        if (mounted && !_opts) setState(() => _optsShown = false);
-      });
-    }
-  }
+  // панель скорости и таймера раскрывалась кнопкой на панели; кнопка убрана (всё это — в полном проигрывателе)
+
 
   // стрелки глав едут вместе с фоном проигрывателя (BarShiftDown)
   void _bindShift() {
@@ -119,7 +109,6 @@ class _AudioBarState extends ConsumerState<AudioBar> with SingleTickerProviderSt
             : [if (left != null) t('сон через {n} мин', {'n': '$left'}) else if (a.sleep?.kind == 'chapter') t('до конца главы')].join(', ');
         final r = a.ref;
         void expand() => a.canExpand ? openAudioPlayer(context) : null;
-        final recorded = a.source != null && r != null;
         // появился — выезжает снизу и проявляется, а не возникает рывком
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
@@ -219,10 +208,8 @@ class _AudioBarState extends ConsumerState<AudioBar> with SingleTickerProviderSt
                               ]),
                             ),
                           ),
-                          if (recorded) DownloadButton(audioId: a.source!, book: r.book, pal: pal),
-                          const SizedBox(width: 2),
-                          _Btn(icon: LucideIcons.slidersHorizontal, label: t('Настройки чтения вслух'), onTap: _toggleOpts, pal: pal, on: _opts, size: 19),
-                          const SizedBox(width: 2),
+                          // скачивание и настройки (скорость, таймер) — в полном проигрывателе по нажатию на панель:
+                          // на узких телефонах они не оставляли места месту чтения и «Слушать отсюда»
                           _Btn(icon: LucideIcons.x, label: t('Закрыть аудио'), onTap: e.stop, pal: pal, size: 20),
                         ]),
                       ),
@@ -373,15 +360,14 @@ class _RenderMeasure extends RenderProxyBox {
 RRect _barRect(Size size, double top, double t) =>
     RRect.fromRectAndRadius(Rect.fromLTRB(0, top, size.width, size.height), Radius.circular(lerpDouble(32, 16, t)!));
 
-/// .audio-btn: круглая 40×40; включённая — фон accent 12 % и цвет accent
+/// .audio-btn: круглая 40×40
 class _Btn extends StatelessWidget {
-  const _Btn({required this.icon, required this.label, required this.onTap, required this.pal, this.size = 20, this.on = false});
+  const _Btn({required this.icon, required this.label, required this.onTap, required this.pal, this.size = 20});
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final Palette pal;
   final double size;
-  final bool on;
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
@@ -392,8 +378,7 @@ class _Btn extends StatelessWidget {
           child: Container(
             width: 40,
             height: 40,
-            decoration: on ? BoxDecoration(shape: BoxShape.circle, color: pal.accent.withValues(alpha: 0.12)) : null,
-            child: AIcon(ico(icon), size: size, color: on ? pal.accent : pal.text),
+            child: AIcon(ico(icon), size: size, color: pal.text),
           ),
         ),
       );

@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Главная картинка Google Play 1024×500: знак, название, строка о приложении и два телефона. Параметры — window.FRAME (gen_store.mjs) -->
+<html>
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,650&family=Manrope:wght@500;800&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1024px; height: 500px; overflow: hidden; position: relative; color: #fff; font-family: Manrope, sans-serif;
+    background: radial-gradient(70% 90% at 92% 110%, rgba(242, 196, 107, .38), transparent 60%),
+      radial-gradient(60% 80% at 0% 0%, rgba(120, 180, 255, .5), transparent 60%),
+      linear-gradient(160deg, #2f86ff 0%, #0a62ef 45%, #0a2e8a 100%); }
+  .mark { position: absolute; width: 760px; left: -230px; top: 40px; opacity: .07; transform: rotate(-12deg); color: #fff; }
+  .grain { position: absolute; inset: 0; opacity: .16; mix-blend-mode: overlay; }
+  .text { position: absolute; left: 64px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
+  .brand { display: flex; align-items: center; gap: 22px; }
+  .brand img { width: 104px; height: 104px; border-radius: 24px; box-shadow: 0 14px 34px rgba(0, 20, 80, .4), 0 0 0 2px rgba(255, 255, 255, .3); }
+  .brand b { font-family: Literata, serif; font-weight: 650; font-size: 84px; letter-spacing: -.02em; line-height: 1; }
+  .rule { width: 72px; height: 5px; border-radius: 9px; background: #f2c46b; margin: 30px 0 22px; }
+  p { font-size: 27px; line-height: 1.3; font-weight: 500; color: rgba(255, 255, 255, .88); text-wrap: balance; }
+  .phone { position: absolute; width: 250px; border-radius: 40px; padding: 7px; background: linear-gradient(145deg, #eef1f5, #9aa1ab 22%, #d8dce2 48%, #7d848e 74%, #e3e6ea);
+    filter: drop-shadow(0 30px 34px rgba(0, 18, 70, .5)); }
+  .phone::before { content: ''; position: absolute; inset: 3px; border-radius: 37px; background: #0b0c0e; }
+  .phone div { position: relative; border-radius: 34px; overflow: hidden; height: 520px; background: #fff; }
+  .phone img { width: 100%; display: block; }
+  .a { left: 560px; top: 60px; transform: rotate(-7deg); }
+  .b { left: 750px; top: 30px; transform: rotate(6deg); }
+</style>
+</head>
+<body>
+<svg class="grain" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
+<div class="phone a"><div><img id="s1"></div></div>
+<div class="phone b"><div><img id="s2"></div></div>
+<div class="text"><div class="brand"><img id="icon"><b id="name"></b></div><div class="rule"></div><p id="sub"></p></div>
+<script>
+  const F = window.FRAME;
+  document.body.insertAdjacentHTML('afterbegin', F.glyph.replace('<svg ', '<svg class="mark" '));
+  icon.src = F.icon; s1.src = F.shots[0]; s2.src = F.shots[1];
+  document.getElementById('name').textContent = F.name;
+  document.getElementById('sub').textContent = F.sub;
+  document.fonts.ready.then(() => { document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

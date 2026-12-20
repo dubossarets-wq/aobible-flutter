@@ -78,30 +78,45 @@ class OfflineAudio {
           bytes += await target.length();
         } else {
           final part = File('${target.path}.part');
-          final req = await client.getUrl(Uri.parse(urls[i]));
-          final res = await req.close();
-          if (res.statusCode != 200) {
-            await res.drain<void>();
-            throw Exception(t('Запись не скачалась (ошибка {status}). Проверьте интернет.', {'status': '${res.statusCode}'}));
-          }
-          final sink = part.openWrite();
-          try {
-            await for (final chunk in res) {
-              if (cancel?.cancelled ?? false) throw Exception(t('Остановлено'));
-              sink.add(chunk);
+          // Каждый файл — по новому соединению и с повтором: сервер записей (mave/kinescope) закрывает простаивающее
+          // соединение, и следующий файл по нему падал «Connection closed before full header was received»
+          for (var attempt = 1;; attempt++) {
+            try {
+              final req = await client.getUrl(Uri.parse(urls[i]));
+              req.persistentConnection = false;
+              final res = await req.close();
+              if (res.statusCode != 200) {
+                await res.drain<void>();
+                throw _Status(res.statusCode);
+              }
+              final sink = part.openWrite();
+              try {
+                await for (final chunk in res.timeout(const Duration(seconds: 30))) {
+                  if (cancel?.cancelled ?? false) throw Exception(t('Остановлено'));
+                  sink.add(chunk);
+                }
+              } finally {
+                await sink.close();
+              }
+              break;
+            } catch (e) {
+              if (await part.exists()) await part.delete();
+              final network = e is HttpException || e is SocketException || e is TimeoutException || e is HandshakeException;
+              if (!network || attempt >= 3) rethrow;
+              await Future<void>.delayed(Duration(seconds: attempt * 2));
             }
-          } catch (_) {
-            await sink.close();
-            if (await part.exists()) await part.delete();
-            rethrow;
           }
-          await sink.close();
           await part.rename(target.path);
           bytes += await target.length();
         }
         onProgress?.call(i + 1, urls.length, bytes);
       }
-    } on SocketException {
+    } on _Status catch (e) {
+      throw Exception(t('Запись не скачалась (ошибка {status}). Проверьте интернет.', {'status': '${e.code}'}));
+    } on IOException {
+      // обрыв связи, тайм-аут, закрытое соединение — без технического текста
+      throw Exception(t('Запись не скачалась (ошибка {status}). Проверьте интернет.', {'status': '0'}));
+    } on TimeoutException {
       throw Exception(t('Запись не скачалась (ошибка {status}). Проверьте интернет.', {'status': '0'}));
     } finally {
       client.close();
@@ -129,4 +144,10 @@ class OfflineAudio {
       if (await f.exists()) await f.delete();
     }
   }
+}
+
+/// Сервер ответил не 200 — повторять бессмысленно
+class _Status implements Exception {
+  _Status(this.code);
+  final int code;
 }
