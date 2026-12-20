@@ -2070,3 +2070,13 @@
 "Графит без градиента" = "Graphit ohne Verlauf";
 "Светлый графит" = "Hell Graphit";
 "Значок сменится на главном экране, когда вы выйдете из приложения." = "Das Symbol auf dem Startbildschirm ändert sich, wenn Sie die App verlassen.";
+"Кнопки выделения" = "Auswahl-Schaltflächen";
+"На панели" = "In der Leiste";
+"В меню «⋯»" = "Im Menü „⋯“";
+"Как было" = "Standard wiederherstellen";
+"Убрать с панели" = "Aus der Leiste entfernen";
+"Добавить на панель" = "Zur Leiste hinzufügen";
+"Все действия — в меню «⋯»" = "Alle Aktionen sind im Menü „⋯“";
+"Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих." = "Ziehen, um die Reihenfolge zu ändern. In die Leiste passen bis zu fünf Schaltflächen. „Versteil“, „Alles zum Vers“ und einige andere erscheinen nur, wenn ein einzelner Vers markiert ist.";
+"Настроить кнопки…" = "Schaltflächen anpassen…";
+"Выделено: %lld" = "Markiert: %lld";

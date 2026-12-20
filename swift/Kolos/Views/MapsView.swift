@@ -240,9 +240,12 @@ struct MapImageView: View {
     }
 }
 
-/// Картинка с настоящим масштабом (UIScrollView): щипок до 8×, двойное касание — 3× в этой точке и обратно
+/// Картинка с настоящим масштабом (UIScrollView): щипок до 8× — от точки между пальцами, двойное касание — 3× в этой
+/// точке и обратно. Картинка ровно по своим пропорциям и по центру, за её край не утащить. marks — места стиха на снимке
+/// рукописи ([x, y, ширина, высота] в долях снимка): еле заметным жёлтым, увеличиваются вместе со снимком
 struct ZoomScrollImage: UIViewRepresentable {
     let url: URL?
+    var marks: [[Double]]? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -256,6 +259,7 @@ struct ZoomScrollImage: UIViewRepresentable {
         sv.showsHorizontalScrollIndicator = false
         sv.showsVerticalScrollIndicator = false
         sv.contentInsetAdjustmentBehavior = .never
+        sv.decelerationRate = .fast
         sv.backgroundColor = .clear
         let iv = UIImageView()
         iv.contentMode = .scaleAspectFit
@@ -270,26 +274,83 @@ struct ZoomScrollImage: UIViewRepresentable {
         double.numberOfTapsRequired = 2
         sv.addGestureRecognizer(double)
         c.scroll = sv
+        sv.marks = marks
         c.load(url, into: sv)
         return sv
     }
 
     func updateUIView(_ sv: FitScroll, context: Context) {
+        sv.marks = marks
         context.coordinator.load(url, into: sv)
     }
 
-    /// Прокрутка, которая держит картинку по размеру окна, пока не увеличена
+    /// Прокрутка, которая держит картинку по размеру окна (пока не увеличена) и по центру
     final class FitScroll: UIScrollView {
         var imageView: UIImageView?
         var spinner: UIActivityIndicatorView?
+        var marks: [[Double]]? {
+            didSet { if oldValue != marks { rebuildMarks() } }
+        }
+        private var markViews: [UIView] = []
+        /// Под какой размер окна картинка уложена; другой — уложить заново
+        private var fitted: CGSize = .zero
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            spinner?.center = CGPoint(x: bounds.midX, y: bounds.midY)
-            guard let iv = imageView, zoomScale == 1 else { return }
-            if iv.frame.size != bounds.size {
-                iv.frame = CGRect(origin: .zero, size: bounds.size)
-                contentSize = bounds.size
+            spinner?.center = CGPoint(x: contentOffset.x + bounds.width / 2, y: contentOffset.y + bounds.height / 2)
+            if zoomScale <= 1.001, fitted != bounds.size { fit() }
+        }
+
+        /// Снимок загрузился — уложить его заново
+        func refit() {
+            setZoomScale(1, animated: false)
+            fitted = .zero
+            setNeedsLayout()
+        }
+
+        private func fit() {
+            guard let iv = imageView, bounds.width > 0, bounds.height > 0 else { return }
+            fitted = bounds.size
+            var size = bounds.size
+            if let s = iv.image?.size, s.width > 0, s.height > 0 {
+                let k = min(bounds.width / s.width, bounds.height / s.height)
+                size = CGSize(width: (s.width * k).rounded(), height: (s.height * k).rounded())
+            }
+            iv.transform = .identity
+            iv.frame = CGRect(origin: .zero, size: size)
+            contentSize = size
+            layoutMarks()
+            center()
+            contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+        }
+
+        /// Картинка меньше окна — по центру (поля вместо пустой области, в которую можно было уехать)
+        func center() {
+            guard let iv = imageView else { return }
+            let x = max(0, (bounds.width - iv.frame.width) / 2)
+            let y = max(0, (bounds.height - iv.frame.height) / 2)
+            contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        }
+
+        private func rebuildMarks() {
+            markViews.forEach { $0.removeFromSuperview() }
+            markViews = (marks ?? []).filter { $0.count == 4 }.map { _ in
+                let v = UIView()
+                v.backgroundColor = UIColor(red: 1, green: 0.84, blue: 0, alpha: 0.3)
+                v.layer.cornerRadius = 4
+                v.layer.compositingFilter = "multiplyBlendMode"
+                v.isUserInteractionEnabled = false
+                imageView?.addSubview(v)
+                return v
+            }
+            layoutMarks()
+        }
+
+        /// Пометки — в координатах картинки без масштаба: увеличиваются вместе с ней
+        private func layoutMarks() {
+            guard let b = imageView?.bounds.size else { return }
+            for (v, r) in zip(markViews, (marks ?? []).filter { $0.count == 4 }) {
+                v.frame = CGRect(x: r[0] * b.width, y: r[1] * b.height, width: r[2] * b.width, height: r[3] * b.height)
             }
         }
     }
@@ -309,10 +370,13 @@ struct ZoomScrollImage: UIViewRepresentable {
                 sv.spinner?.stopAnimating()
                 if let data, let img = UIImage(data: data) {
                     self.imageView?.image = img
-                    sv.setZoomScale(1, animated: false)
-                    sv.setNeedsLayout()
+                    sv.refit()
                 }
             }
+        }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            (scrollView as? FitScroll)?.center()
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }

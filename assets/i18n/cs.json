@@ -1655,5 +1655,15 @@
  "Прежний": "Původní",
  "Графит без градиента": "Grafit bez přechodu",
  "Светлый графит": "Světlý grafit",
- "Значок сменится на главном экране, когда вы выйдете из приложения.": "Ikona na ploše se změní, až aplikaci opustíte."
+ "Значок сменится на главном экране, когда вы выйдете из приложения.": "Ikona na ploše se změní, až aplikaci opustíte.",
+ "Кнопки выделения": "Tlačítka výběru",
+ "Какие кнопки под выделенным стихом": "Která tlačítka jsou pod vybraným veršem",
+ "На панели": "Na liště",
+ "В меню «⋯»": "V nabídce „⋯“",
+ "Как было": "Výchozí",
+ "Убрать с панели": "Odebrat z lišty",
+ "Добавить на панель": "Přidat na lištu",
+ "Все действия — в меню «⋯»": "Všechny akce jsou v nabídce „⋯“",
+ "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Přetažením změníte pořadí. Na lištu se vejde až pět tlačítek. „Část verše“, „Vše o verši“ a některá další jsou vidět, jen když je vybrán jeden verš.",
+ "Настроить кнопки…": "Upravit tlačítka…"
 }

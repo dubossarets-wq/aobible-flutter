@@ -5,14 +5,21 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/books.dart';
 import '../../core/i18n.dart';
+import '../../core/settings.dart';
 import '../../ui/kit.dart';
 import '../hub.dart';
 import '../../ui/ios_style.dart';
 import '../shell/tour_targets.dart' show tourKey;
+import 'marks.dart';
+import 'sel_actions.dart';
+import 'sheets.dart';
+import 'ui.dart' show toast;
 
 /// onDone — снять выделение; onPart — начать выбор части стиха (если читалка это умеет, иначе кнопки нет)
 Widget buildSelectionInline(BuildContext context, WidgetRef ref, {required int pane, required String moduleId, required List<VerseRef> refs, required VoidCallback onDone, VoidCallback? onPart}) {
@@ -20,22 +27,94 @@ Widget buildSelectionInline(BuildContext context, WidgetRef ref, {required int p
   final first = refs.first;
   final scale = MediaQuery.textScalerOf(context);
 
-  // действия — одной капсулой: «Слушать» (круг цвета акцента) │ «В проповедь» │ «Часть стиха» │ «Подстрочник»;
-  // у всех подписей один размер шрифта; значки — если помещаются
-  final acts = <(IconData, String, VoidCallback, Key?)>[
-    if (Hub.addToSermon != null)
-      (LucideIcons.scrollText, t('В проповедь'), () {
-        Hub.addToSermon!(context, ref, refs, moduleId);
-        onDone();
-      }, pane == 0 ? tourKey('sel-sermon') : null), // цель инструкции
-    if (refs.length == 1 && onPart != null) (LucideIcons.scanText, t('Часть стиха'), onPart, null),
-    if (Hub.openInterlinear != null)
-      (LucideIcons.letterText, t('Подстрочник'), () {
-        Hub.openInterlinear!(context, ref, first, moduleId);
-        onDone();
-      }, null),
-  ];
-  final listen = Hub.listenFrom != null;
+  // действия — по настройке «Кнопки выделения» (sel_actions.dart), в выбранном порядке; «Слушать» — квадрат цвета
+  // акцента без подписи; у остальных один размер шрифта; значки — если помещаются
+  final marks = ref.read(marksProvider);
+  final fav = refs.every(marks.isFavorite);
+  final bm = marks.isBookmarked(first);
+  void run(VoidCallback f) {
+    f();
+    onDone();
+  }
+
+  (IconData, String, VoidCallback, Key?)? act(String id) {
+    final (icon, title) = selActionLook(id);
+    final label = t(title);
+    switch (id) {
+      case 'listen':
+        if (Hub.listenFrom == null) return null;
+        return (icon, label, () => run(() => Hub.listenFrom!(context, ref, pane, first)), null);
+      case 'sermon':
+        if (Hub.addToSermon == null) return null;
+        return (icon, label, () => run(() => Hub.addToSermon!(context, ref, refs, moduleId)), pane == 0 ? tourKey('sel-sermon') : null); // цель инструкции
+      case 'part':
+        if (refs.length != 1 || onPart == null) return null;
+        return (icon, label, onPart, null);
+      case 'interlinear':
+        if (Hub.openInterlinear == null) return null;
+        return (icon, label, () => run(() => Hub.openInterlinear!(context, ref, first, moduleId)), null);
+      case 'favorite':
+        return (icon, fav ? t('Убрать из любимых') : label, () => run(() => ref.read(marksProvider.notifier).setFavorites([for (final x in refs) (x, selectionText(moduleId, [x]))], !fav)), null);
+      case 'bookmark':
+        final text = selectionText(moduleId, [first]);
+        return (bm ? LucideIcons.bookmarkCheck : icon, bm ? t('Убрать закладку') : label,
+            () => run(() => ref.read(marksProvider.notifier).toggleBookmark(first, bm ? '' : (text.length <= 160 ? text : text.substring(0, 160)))), null);
+      case 'note':
+        return (icon, label, () => run(() => showNoteSheet(context, refs, moduleId, pane: pane)), null);
+      case 'copy':
+        return (icon, label, () => run(() {
+              Clipboard.setData(ClipboardData(text: quoteText(moduleId, refs)));
+              toast(context, refs.length > 1 ? t('Скопировано стихов: {n}', {'n': '${refs.length}'}) : t('Стих скопирован'));
+            }), null);
+      case 'share':
+        return (icon, label, () async {
+          final text = quoteText(moduleId, refs);
+          try {
+            await SharePlus.instance.share(ShareParams(text: text));
+          } catch (_) {
+            Clipboard.setData(ClipboardData(text: text));
+            if (context.mounted) toast(context, t('Поделиться нельзя — текст скопирован'));
+          }
+          onDone();
+        }, null);
+      case 'collect':
+        return (icon, label, () => run(() => showCollectSheet(context, refs, moduleId)), null);
+      case 'guide':
+        if (refs.length != 1 || Hub.openVerseGuide == null) return null;
+        return (icon, label, () => run(() => Hub.openVerseGuide!(context, ref, pane, first, moduleId)), null);
+      case 'manuscripts':
+        if (refs.length != 1 || Hub.openManuscripts == null || !(Hub.hasManuscripts?.call(first) ?? false)) return null;
+        return (icon, label, () => run(() => Hub.openManuscripts!(context, first)), null);
+      case 'variants':
+        if (refs.length != 1 || Hub.openVariants == null || Books.instance.meta(first.book).testament != 'NT') return null;
+        return (icon, label, () => run(() => Hub.openVariants!(context, first)), null);
+      case 'commentary':
+        if (Hub.openCommentary == null) return null;
+        return (icon, label, () => run(() => Hub.openCommentary!(context, ref, pane, first)), null);
+      case 'xrefs':
+        if (refs.length != 1 || Hub.openXrefs == null) return null;
+        return (icon, label, () => run(() => Hub.openXrefs!(context, ref, pane, first)), null);
+      case 'compare':
+        if (Hub.compareTranslations == null) return null;
+        return (icon, label, () => run(() => Hub.compareTranslations!(context, ref, refs, moduleId)), null);
+      case 'image':
+        if (Hub.openVerseImage == null) return null;
+        return (icon, label, () => run(() => Hub.openVerseImage!(context, ref, refs, moduleId)), null);
+    }
+    return null;
+  }
+
+  final ids = <String>[];
+  final all = <(IconData, String, VoidCallback, Key?)>[];
+  for (final id in selActionsOf(ref.read(settingsProvider))) {
+    final x = act(id);
+    if (x == null) continue;
+    ids.add(id);
+    all.add(x);
+  }
+  if (all.isEmpty) return const SizedBox(height: 8);
+  final listen = ids.contains('listen');
+  final acts = [for (var k = 0; k < all.length; k++) if (ids[k] != 'listen') all[k]];
   // мерить тем же шрифтом, каким рисуется подпись (шрифт темы), иначе расчёт ширины врёт
   final baseStyle = DefaultTextStyle.of(context).style;
   double textW(String s, double fs) {
@@ -44,16 +123,6 @@ Widget buildSelectionInline(BuildContext context, WidgetRef ref, {required int p
     tp.dispose();
     return w;
   }
-
-  // все действия одним списком: «Слушать» — первая, главная
-  final all = <(IconData, String, VoidCallback, Key?)>[
-    if (listen)
-      (LucideIcons.headphones, t('Слушать'), () {
-        Hub.listenFrom!(context, ref, pane, first);
-        onDone();
-      }, null),
-    ...acts,
-  ];
 
   return Padding(
     // margin: .2em 0 1em
@@ -75,7 +144,7 @@ Widget buildSelectionInline(BuildContext context, WidgetRef ref, {required int p
 
       Widget cellOf(int k) {
         final (icon, text, onTap, key) = all[k];
-        final main = listen && k == 0;
+        final main = ids[k] == 'listen';
         if (main) {
           return SizedBox(
             width: listenW,

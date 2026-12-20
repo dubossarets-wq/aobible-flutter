@@ -2070,3 +2070,13 @@
 "Графит без градиента" = "Grafit bez gradientu";
 "Светлый графит" = "Jasny grafit";
 "Значок сменится на главном экране, когда вы выйдете из приложения." = "Ikona na ekranie głównym zmieni się, gdy wyjdziesz z aplikacji.";
+"Кнопки выделения" = "Przyciski zaznaczenia";
+"На панели" = "Na pasku";
+"В меню «⋯»" = "W menu „⋯”";
+"Как было" = "Przywróć";
+"Убрать с панели" = "Usuń z paska";
+"Добавить на панель" = "Dodaj do paska";
+"Все действия — в меню «⋯»" = "Wszystkie działania są w menu „⋯”";
+"Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих." = "Przeciągnij, aby zmienić kolejność. Na pasku mieści się do pięciu przycisków. „Fragment wersetu”, „Wszystko o wersecie” i kilka innych widać tylko przy jednym zaznaczonym wersecie.";
+"Настроить кнопки…" = "Dostosuj przyciski…";
+"Выделено: %lld" = "Zaznaczono: %lld";

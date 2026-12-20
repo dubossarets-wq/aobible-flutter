@@ -2070,3 +2070,13 @@
 "Графит без градиента" = "Grafit tanpa gradien";
 "Светлый графит" = "Grafit terang";
 "Значок сменится на главном экране, когда вы выйдете из приложения." = "Ikon di layar utama berubah saat Anda keluar dari aplikasi.";
+"Кнопки выделения" = "Tombol pilihan";
+"На панели" = "Di bilah";
+"В меню «⋯»" = "Di menu “⋯”";
+"Как было" = "Kembalikan";
+"Убрать с панели" = "Hapus dari bilah";
+"Добавить на панель" = "Tambah ke bilah";
+"Все действия — в меню «⋯»" = "Semua tindakan ada di menu “⋯”";
+"Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих." = "Seret untuk mengubah urutan. Bilah memuat hingga lima tombol. “Bagian ayat”, “Semua tentang ayat”, dan beberapa lainnya hanya muncul saat satu ayat dipilih.";
+"Настроить кнопки…" = "Atur tombol…";
+"Выделено: %lld" = "Dipilih: %lld";

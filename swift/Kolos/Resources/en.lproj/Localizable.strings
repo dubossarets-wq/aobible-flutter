@@ -2081,3 +2081,13 @@
 "Графит без градиента" = "Flat graphite";
 "Светлый графит" = "Light graphite";
 "Значок сменится на главном экране, когда вы выйдете из приложения." = "The icon on the home screen changes when you leave the app.";
+"Кнопки выделения" = "Selection buttons";
+"На панели" = "On the bar";
+"В меню «⋯»" = "In the “⋯” menu";
+"Как было" = "Restore defaults";
+"Убрать с панели" = "Remove from bar";
+"Добавить на панель" = "Add to bar";
+"Все действия — в меню «⋯»" = "All actions are in the “⋯” menu";
+"Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих." = "Drag to change the order. Up to five buttons fit on the bar. “Part of verse”, “All about this verse” and a few others appear only when one verse is selected.";
+"Настроить кнопки…" = "Customize buttons…";
+"Выделено: %lld" = "Selected: %lld";

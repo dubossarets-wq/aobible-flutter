@@ -14,6 +14,7 @@ import '../../ui/kit.dart';
 import '../hub.dart';
 import 'about_sheet.dart';
 import 'app_icon.dart';
+import '../bookmarks/sel_actions.dart' show SelActionsEditor;
 import 'appearance_sheet.dart';
 import 'colors.dart';
 import 'flags.dart';
@@ -129,7 +130,7 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
     final lang = langs.firstWhere((l) => l.code == currentLang, orElse: () => langs.first);
     // на широком экране это меню ⋮ в шапке, на телефоне — лист «Ещё» (usePhoneLayout в веб-версии)
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final title = switch (_page) { 'lang' => t('Язык'), 'menu' => wide ? t('Меню ⋮') : t('Меню «Ещё»'), 'audio' => t('Аудио'), 'icon' => t('Значок приложения'), _ => t('Настройки') };
+    final title = switch (_page) { 'lang' => t('Язык'), 'menu' => wide ? t('Меню ⋮') : t('Меню «Ещё»'), 'audio' => t('Аудио'), 'icon' => t('Значок приложения'), 'selbar' => t('Кнопки выделения'), _ => t('Настройки') };
     final myData = Hub.moreItems.where((m) => m.id == 'mydata').firstOrNull;
 
     List<Widget> body;
@@ -168,6 +169,8 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
       case 'audio':
         // диктор и книги без интернета — от функции аудио (audioSettingsExtras)
         body = [for (final b in audioSettingsExtras) b(context, ref)];
+      case 'selbar':
+        body = [SelActionsEditor(pal: pal)];
       case 'icon':
         // значки сеткой; выбранный — плашкой акцента (без галочек)
         body = [
@@ -239,6 +242,7 @@ class _PrefsSheetState extends ConsumerState<PrefsSheet> {
                   onTap: () => setState(() => _page = 'icon'),
                   last: last,
                 ),
+          if (!wide) (last) => PrefRow(icon: LucideIcons.panelBottom, title: t('Кнопки выделения'), sub: t('Какие кнопки под выделенным стихом'), onTap: () => setState(() => _page = 'selbar'), last: last),
           (last) => PrefRow(icon: LucideIcons.ellipsisVertical, title: wide ? t('Меню ⋮') : t('Меню «Ещё»'), sub: wide ? t('Выбрать пункты меню') : t('Что показывать в разделе «Ещё»'), onTap: () => setState(() => _page = 'menu'), last: last),
           (last) => PrefRow(icon: LucideIcons.headphones, title: t('Аудио'), sub: t('Книги без интернета'), onTap: () => setState(() => _page = 'audio'), last: last),
           (last) => PrefRow(icon: LucideIcons.library, title: t('Библиотека модулей'), sub: t('Переводы, словари, аудиокниги'), onTap: () => openLibrary(context), last: last),

@@ -113,6 +113,11 @@ struct MoreView: View {
                         IconLabel(title: "Значок приложения", symbol: "app.badge.fill", color: .blue)
                     }
                     NavigationLink {
+                        SelBarSettingsView()
+                    } label: {
+                        IconLabel(title: "Кнопки выделения", symbol: "rectangle.and.hand.point.up.left.fill", color: .indigo)
+                    }
+                    NavigationLink {
                         SettingsView()
                     } label: {
                         IconLabel(title: "Настройки", symbol: "gearshape.fill", color: .gray)

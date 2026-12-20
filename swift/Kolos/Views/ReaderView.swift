@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Чтение: одна или несколько панелей (до четырёх) — рядом или друг над другом, у каждой свой перевод, место и история
 struct ReaderView: View {
@@ -109,6 +110,8 @@ struct PaneView: View {
     @State private var showModules = false
     /// Перевод, выбранный в окне: применяется, когда окно закрылось
     @State private var pendingModule: String?
+    /// Не @StateObject: смена выделения перестраивает только плашку в шапке (SelSwap), а не всё окно
+    @State private var selInfo = SelectionInfo()
 
     private var pane: PaneState? {
         panes.panes.first { $0.id == paneID }
@@ -117,7 +120,7 @@ struct PaneView: View {
     var body: some View {
         if let p = pane, let m = store.module(p.moduleId) {
             VStack(spacing: 0) {
-                ChapterText(module: m, pane: p)
+                ChapterText(module: m, pane: p, selInfo: selInfo)
                     // шапка лежит поверх текста и сама уходит вверх / возвращается; место под ней в тексте постоянное,
                     // поэтому прокрутку она не двигает. Под ней — мягкий градиент, текст у верхнего края как бы растворяется
                     .overlay(alignment: .top) { chromeOverlay(p, m) }
@@ -307,7 +310,7 @@ struct PaneView: View {
         // заново на каждом кадре — при нескольких окнах это десятки стёкол)
         GlassEffectContainer(spacing: 0) {
         HStack(spacing: 6) {
-            placePill(p, m, compact: true)
+            SelSwap(info: selInfo, compact: true) { placePill(p, m, compact: true) }
             Spacer(minLength: 2)
             if panes.canBack(paneID) {
                 Button { panes.back(paneID) } label: { Image(systemName: "arrow.uturn.backward").chromeCircle(30) }
@@ -392,7 +395,7 @@ struct PaneView: View {
     private func fullHeader(_ p: PaneState, _ m: InstalledModule) -> some View {
         GlassEffectContainer(spacing: 0) {
         HStack(spacing: 8) {
-            placePill(p, m, compact: false)
+            SelSwap(info: selInfo, compact: false) { placePill(p, m, compact: false) }
             Spacer(minLength: 4)
             if panes.canBack(paneID) {
                 Button { panes.back(paneID) } label: { Image(systemName: "arrow.uturn.backward").chromeCircle() }
@@ -426,6 +429,41 @@ struct PaneView: View {
 }
 
 /// Стык окон: тонкая линия. Окна связаны — линия цвета акцента и мягко светится (видно, что окна «сшиты»)
+/// Выделение стихов окна — для шапки: число выделенных и просьба снять выделение
+final class SelectionInfo: ObservableObject {
+    @Published var count = 0
+    let clearRequests = PassthroughSubject<Void, Never>()
+}
+
+/// Пока выделены стихи, вместо плашки «перевод | место» — «× N стихов»: нажатие снимает выделение
+struct SelSwap<Pill: View>: View {
+    @ObservedObject var info: SelectionInfo
+    let compact: Bool
+    @ViewBuilder let pill: () -> Pill
+
+    var body: some View {
+        if info.count > 0 {
+            Button { info.clearRequests.send() } label: {
+                HStack(spacing: compact ? 5 : 7) {
+                    Image(systemName: "xmark").font((compact ? Font.caption : Font.subheadline).weight(.bold))
+                    Text("Выделено: \(info.count)")
+                }
+                .font(compact ? .subheadline.weight(.semibold) : .headline)
+                .padding(.horizontal, compact ? 12 : 16)
+                .frame(height: compact ? 30 : 40)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .accessibilityLabel("Снять выделение")
+            .transition(.opacity)
+        } else {
+            pill().transition(.opacity)
+        }
+    }
+}
+
 struct LinkSeam: View {
     @ObservedObject var link: PaneLink
     let vertical: Bool
@@ -918,6 +956,8 @@ struct ChapterText: View {
     @EnvironmentObject private var audio: AudioEngine
     let module: InstalledModule
     let pane: PaneState
+    /// Шапка окна: сколько стихов выделено и «снять выделение» (там вместо перевода и места — «× N»)
+    var selInfo: SelectionInfo? = nil
 
     @AppStorage("fontSize") private var fontSize = 19.0
     @AppStorage("lineHeight") private var lineHeight = 1.45
@@ -972,6 +1012,8 @@ struct ChapterText: View {
     @State private var selected: Set<Int> = []
     @AppStorage("hideOnScroll") private var hideOnScroll = true
     @AppStorage("readingStyle") private var readingStyle = "scroll"
+    @AppStorage(SelAction.storageKey) private var selActionsRaw = ""
+    @State private var editSelBar = false
     @State private var pull = PullState()
     @State private var touchScroll = PhaseBox()
     @State private var flashVerse = 0
@@ -1219,7 +1261,9 @@ struct ChapterText: View {
         }
         .onChange(of: selected) { _, new in
             if !new.isEmpty { panes.markActive(pane.id) } // выделили стих в этом окне — оно «главное»
+            selInfo?.count = new.count
         }
+        .onReceive(selInfo?.clearRequests.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { _ in selected = [] }
         .onChange(of: "\(book)|\(chapter)") { _, _ in // и смена книги с тем же номером главы (Ин 3 → Быт 3) сбрасывает выделение
             selected = []
             endPart()
@@ -1251,6 +1295,12 @@ struct ChapterText: View {
         })
         .sheet(item: $imageReq) { r in
             VerseImageSheet(text: r.text, ref: r.ref)
+        }
+        .sheet(isPresented: $editSelBar) {
+            NavigationStack {
+                SelBarSettingsView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { editSelBar = false } } }
+            }
         }
         .sheet(item: $sermonPick) { p in
             SermonPickerSheet(onPick: p.onPick)
@@ -2637,101 +2687,142 @@ struct ChapterText: View {
         selected = []
     }
 
+    /// Действие доступно для этого выделения (часть кнопок — только для одного стиха)
+    private func selAvailable(_ a: SelAction, first: Int) -> Bool {
+        switch a {
+        case .part: selected.count == 1 && readingStyle != "pages"
+        case .guide, .xrefs: selected.count == 1
+        case .manuscripts: selected.count == 1 && Manuscripts.has(book, chapter, first)
+        case .variants: selected.count == 1 && Books.info(book)?.t == "NT"
+        default: true
+        }
+    }
+
+    /// Подпись и значок с учётом состояния: стих уже любимый или с закладкой — кнопка убирает
+    private func selLook(_ a: SelAction, favorite: Bool, bookmarked: Bool) -> (String, String) {
+        switch a {
+        case .favorite: favorite ? ("Убрать из любимых", "heart.fill") : (a.title, a.icon)
+        case .bookmark: bookmarked ? ("Убрать закладку", "bookmark.slash") : (a.title, a.icon)
+        default: (a.title, a.icon)
+        }
+    }
+
+    private func selPerform(_ a: SelAction, _ verses: [Verse], first: Int, favorite: Bool, bookmarked: Bool) {
+        switch a {
+        case .listen:
+            Task { await audio.listen(store: store, moduleId: module.id, from: Place(book: book, chapter: chapter, verse: first)) }
+            selected = []
+        case .sermon:
+            sermonPick = SermonPick { id in addToSermon(id, verses) }
+        case .part:
+            partVerse = first
+            partFrom = nil
+            partTo = nil
+            selected = []
+        case .interlinear: panel = .interlinear(first)
+        // любимые — одной кнопкой для одного и для нескольких стихов (все уже любимые — убирает)
+        case .favorite: toggleFavorites(verses, favorite)
+        case .bookmark:
+            if let v = verses.first(where: { $0.num == first }) {
+                marks.toggleBookmark(book, chapter, v.num, text: String(Markup.plain(v.text).prefix(160)))
+                show(bookmarked ? "Закладка удалена" : "Закладка: \(Books.info(book)?.short ?? bookName) \(chapter):\(first)")
+            }
+            selected = []
+        case .note:
+            noteText = marks.note(MarksStore.key(book, chapter, first)) ?? ""
+            noteVerse = first
+        case .copy:
+            UIPasteboard.general.string = quote(verses)
+            show(selected.count > 1 ? "Скопировано стихов: \(selected.count)" : "Стих скопирован")
+            selected = []
+        case .collect:
+            collectItems = verses.filter { selected.contains($0.num) }.map {
+                MarkItem(book: book, chapter: chapter, verse: $0.num, text: Markup.plain($0.text))
+            }
+            panel = .collect(first)
+            selected = []
+        case .guide: panel = .guide(first)
+        // «Рукописи»: стих в древних рукописях со снимками (папирусы и кодексы НЗ, Синайский, Ленинградский)
+        case .manuscripts: panel = .manuscripts(first)
+        // «Разночтения»: стих НЗ в девяти печатных изданиях греческого текста
+        case .variants: panel = .variants(first)
+        case .commentary: panel = .commentary(first)
+        case .xrefs: panel = .xrefs(first)
+        case .compare: panel = .compare(first)
+        case .image:
+            let t = verses.filter { selected.contains($0.num) }.map { Markup.plain($0.text) }.joined(separator: " ")
+            imageReq = ImageRequest(text: t, ref: "\(bookName) \(chapter):\(rangeText())")
+            selected = []
+        case .highlight, .share, .parallel: break // это меню и окно «Поделиться» — см. selItem
+        }
+    }
+
+    @ViewBuilder private func highlightItems() -> some View {
+        ForEach(hlColors) { c in
+            Button {
+                marks.setHighlight(keys: keys(), color: c.id)
+                selected = []
+            } label: {
+                Label(marks.colorName(c), systemImage: "circle.fill")
+            }
+            .tint(c.color)
+        }
+        Button("Убрать выделение цветом", role: .destructive) {
+            marks.setHighlight(keys: keys(), color: nil)
+            selected = []
+        }
+    }
+
+    @ViewBuilder private func parallelItems() -> some View {
+        ForEach(store.bibles) { m in
+            Button(m.name + " — " + m.title) {
+                panes.addPane(after: pane.id, moduleId: m.id)
+                selected = []
+            }
+        }
+    }
+
+    /// Действие кнопкой на панели (onBar) или пунктом меню «⋯»
+    @ViewBuilder private func selItem(_ a: SelAction, _ verses: [Verse], first: Int, favorite: Bool, bookmarked: Bool, onBar: Bool) -> some View {
+        let (title, icon) = selLook(a, favorite: favorite, bookmarked: bookmarked)
+        let key = LocalizedStringKey(title)
+        switch a {
+        case .highlight:
+            if onBar { Menu { highlightItems() } label: { barLabel(icon, key) }.tint(.primary) }
+            else { Menu { highlightItems() } label: { Label(key, systemImage: icon) } }
+        case .parallel:
+            Group {
+                if onBar { Menu { parallelItems() } label: { barLabel(icon, key) }.tint(.primary) }
+                else { Menu { parallelItems() } label: { Label(key, systemImage: icon) } }
+            }
+            .disabled(panes.panes.count >= panes.paneLimit)
+        case .share:
+            if onBar { ShareLink(item: quote(verses), preview: SharePreview(shareTitle(verses))) { barLabel(icon, key) }.buttonStyle(.plain) }
+            else { ShareLink(item: quote(verses), preview: SharePreview(shareTitle(verses))) { Label(key, systemImage: icon) } }
+        default:
+            if onBar { barButton(icon, key) { selPerform(a, verses, first: first, favorite: favorite, bookmarked: bookmarked) } }
+            else { Button { selPerform(a, verses, first: first, favorite: favorite, bookmarked: bookmarked) } label: { Label(key, systemImage: icon) } }
+        }
+    }
+
+    /// Панель под выделенными стихами: кнопки — по настройке «Кнопки выделения» (SelAction), остальное — в «⋯»
     private func selectionBar(_ verses: [Verse]) -> some View {
         let first = selected.sorted().first ?? 1
         let bookmarked = marks.isBookmarked(book, chapter, first)
         let favorite = !selected.isEmpty && selected.allSatisfy { marks.isFavorite(MarksStore.key(book, chapter, $0)) }
+        let chosen = SelAction.parse(selActionsRaw)
+        let onBar = chosen.filter { selAvailable($0, first: first) }
+        let inMenu = SelAction.allCases.filter { !chosen.contains($0) && selAvailable($0, first: first) }
         return HStack(spacing: 4) {
-            barButton("headphones", "Слушать") {
-                Task { await audio.listen(store: store, moduleId: module.id, from: Place(book: book, chapter: chapter, verse: first)) }
-                selected = []
+            ForEach(onBar) { a in
+                selItem(a, verses, first: first, favorite: favorite, bookmarked: bookmarked, onBar: true)
             }
-            barButton("scroll", "В проповедь") {
-                sermonPick = SermonPick { id in addToSermon(id, verses) }
-            }
-            if selected.count == 1 && readingStyle != "pages" {
-                barButton("selection.pin.in.out", "Часть стиха") {
-                    partVerse = first
-                    partFrom = nil
-                    partTo = nil
-                    selected = []
-                }
-            }
-            barButton("text.alignleft", "Подстрочник") { panel = .interlinear(first) }
-            // любимые — одной кнопкой для одного и для нескольких стихов (все уже любимые — убирает)
-            barButton(favorite ? "heart.fill" : "heart", favorite ? "Убрать из любимых" : "В любимые") { toggleFavorites(verses, favorite) }
             Menu {
-                Menu {
-                    ForEach(hlColors) { c in
-                        Button {
-                            marks.setHighlight(keys: keys(), color: c.id)
-                            selected = []
-                        } label: {
-                            Label(marks.colorName(c), systemImage: "circle.fill")
-                        }
-                        .tint(c.color)
-                    }
-                    Button("Убрать выделение цветом", role: .destructive) {
-                        marks.setHighlight(keys: keys(), color: nil)
-                        selected = []
-                    }
-                } label: { Label("Выделить цветом", systemImage: "highlighter") }
-                Button {
-                    if let v = verses.first(where: { $0.num == first }) {
-                        marks.toggleBookmark(book, chapter, v.num, text: String(Markup.plain(v.text).prefix(160)))
-                        show(bookmarked ? "Закладка удалена" : "Закладка: \(Books.info(book)?.short ?? bookName) \(chapter):\(first)")
-                    }
-                    selected = []
-                } label: { Label(bookmarked ? "Убрать закладку" : "Закладка", systemImage: bookmarked ? "bookmark.slash" : "bookmark") }
-                Button {
-                    noteText = marks.note(MarksStore.key(book, chapter, first)) ?? ""
-                    noteVerse = first
-                } label: { Label("Заметка", systemImage: "note.text") }
-                Button {
-                    UIPasteboard.general.string = quote(verses)
-                    show(selected.count > 1 ? "Скопировано стихов: \(selected.count)" : "Стих скопирован")
-                    selected = []
-                } label: { Label("Копировать", systemImage: "doc.on.doc") }
-                ShareLink(item: quote(verses), preview: SharePreview(shareTitle(verses))) { Label("Поделиться", systemImage: "square.and.arrow.up") }
-                Divider()
-                Button {
-                    collectItems = verses.filter { selected.contains($0.num) }.map {
-                        MarkItem(book: book, chapter: chapter, verse: $0.num, text: Markup.plain($0.text))
-                    }
-                    panel = .collect(first)
-                    selected = []
-                } label: { Label("В подборку…", systemImage: "folder.badge.plus") }
-                if selected.count == 1 {
-                    Button { panel = .guide(first) } label: { Label("Всё о стихе", systemImage: "list.bullet.rectangle") }
-                    // «Рукописи»: стих в древних рукописях со снимками (папирусы и кодексы НЗ, Синайский, Ленинградский)
-                    if Manuscripts.has(book, chapter, first) {
-                        Button { panel = .manuscripts(first) } label: { Label("Рукописи", systemImage: "scroll") }
-                    }
-                    // «Разночтения»: стих НЗ в девяти печатных изданиях греческого текста
-                    if Books.info(book)?.t == "NT" {
-                        Button { panel = .variants(first) } label: { Label("Разночтения", systemImage: "arrow.left.arrow.right") }
-                    }
+                ForEach(inMenu) { a in
+                    selItem(a, verses, first: first, favorite: favorite, bookmarked: bookmarked, onBar: false)
                 }
-                Button { panel = .commentary(first) } label: { Label("Толкования", systemImage: "text.book.closed") }
-                if selected.count == 1 {
-                    Button { panel = .xrefs(first) } label: { Label("Параллельные места", systemImage: "arrow.triangle.branch") }
-                }
-                Button { panel = .compare(first) } label: { Label("Сравнить переводы", systemImage: "rectangle.on.rectangle") }
-                Button {
-                    let t = verses.filter { selected.contains($0.num) }.map { Markup.plain($0.text) }.joined(separator: " ")
-                    imageReq = ImageRequest(text: t, ref: "\(bookName) \(chapter):\(rangeText())")
-                    selected = []
-                } label: { Label("Картинка со стихом", systemImage: "photo") }
-                Menu {
-                    ForEach(store.bibles) { m in
-                        Button(m.name + " — " + m.title) {
-                            panes.addPane(after: pane.id, moduleId: m.id)
-                            selected = []
-                        }
-                    }
-                } label: { Label("Перевод рядом", systemImage: "rectangle.split.2x1") }
-                    .disabled(panes.panes.count >= panes.paneLimit)
                 Divider()
+                Button { editSelBar = true } label: { Label("Настроить кнопки…", systemImage: "slider.horizontal.3") }
                 Button { selected = [] } label: { Label("Снять выделение", systemImage: "xmark") }
             } label: {
                 Image(systemName: "ellipsis")

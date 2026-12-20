@@ -1643,5 +1643,15 @@
  "Прежний": "Anterioară",
  "Графит без градиента": "Grafit fără degrade",
  "Светлый графит": "Grafit deschis",
- "Значок сменится на главном экране, когда вы выйдете из приложения.": "Pictograma de pe ecranul principal se schimbă când ieșiți din aplicație."
+ "Значок сменится на главном экране, когда вы выйдете из приложения.": "Pictograma de pe ecranul principal se schimbă când ieșiți din aplicație.",
+ "Кнопки выделения": "Butoanele selecției",
+ "Какие кнопки под выделенным стихом": "Ce butoane apar sub versetul selectat",
+ "На панели": "Pe bară",
+ "В меню «⋯»": "În meniul „⋯”",
+ "Как было": "Ca înainte",
+ "Убрать с панели": "Scoate de pe bară",
+ "Добавить на панель": "Adaugă pe bară",
+ "Все действия — в меню «⋯»": "Toate acțiunile sunt în meniul „⋯”",
+ "Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих.": "Trageți pentru a schimba ordinea. Pe bară încap până la cinci butoane. „Parte de verset”, „Totul despre verset” și altele câteva apar doar când este selectat un singur verset.",
+ "Настроить кнопки…": "Personalizează butoanele…"
 }

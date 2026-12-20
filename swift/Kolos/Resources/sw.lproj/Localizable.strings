@@ -2070,3 +2070,13 @@
 "Графит без градиента" = "Grafiti bila mteremko wa rangi";
 "Светлый графит" = "Grafiti nyepesi";
 "Значок сменится на главном экране, когда вы выйдете из приложения." = "Aikoni kwenye skrini kuu itabadilika utakapotoka kwenye programu.";
+"Кнопки выделения" = "Vitufe vya uteuzi";
+"На панели" = "Kwenye upau";
+"В меню «⋯»" = "Kwenye menyu ya “⋯”";
+"Как было" = "Kama ilivyokuwa";
+"Убрать с панели" = "Ondoa kwenye upau";
+"Добавить на панель" = "Ongeza kwenye upau";
+"Все действия — в меню «⋯»" = "Vitendo vyote viko kwenye menyu ya “⋯”";
+"Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих." = "Buruta ili kubadilisha mpangilio. Upau unaweza kuwa na vitufe hadi vitano. “Sehemu ya mstari”, “Yote kuhusu mstari” na vingine vichache huonekana tu mstari mmoja ukichaguliwa.";
+"Настроить кнопки…" = "Badilisha vitufe…";
+"Выделено: %lld" = "Vimechaguliwa: %lld";

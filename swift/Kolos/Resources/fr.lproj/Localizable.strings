@@ -2070,3 +2070,13 @@
 "Графит без градиента" = "Graphite sans dégradé";
 "Светлый графит" = "Graphite clair";
 "Значок сменится на главном экране, когда вы выйдете из приложения." = "L’icône de l’écran d’accueil changera quand vous quitterez l’app.";
+"Кнопки выделения" = "Boutons de sélection";
+"На панели" = "Dans la barre";
+"В меню «⋯»" = "Dans le menu « ⋯ »";
+"Как было" = "Rétablir";
+"Убрать с панели" = "Retirer de la barre";
+"Добавить на панель" = "Ajouter à la barre";
+"Все действия — в меню «⋯»" = "Toutes les actions sont dans le menu « ⋯ »";
+"Перетащите, чтобы изменить порядок. На панели — до пяти кнопок. «Часть стиха», «Всё о стихе» и некоторые другие видны, только когда выделен один стих." = "Faites glisser pour changer l’ordre. La barre contient jusqu’à cinq boutons. « Partie du verset », « Tout sur le verset » et quelques autres n’apparaissent que si un seul verset est sélectionné.";
+"Настроить кнопки…" = "Personnaliser les boutons…";
+"Выделено: %lld" = "Sélectionnés : %lld";

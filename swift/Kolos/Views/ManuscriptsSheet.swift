@@ -156,54 +156,47 @@ struct ManuscriptViewer: View {
 
 // MARK: - Раздел «Рукописи» в «Ещё»: книги → главы → листы (как на сайте и во Flutter)
 
+/// «Рукописи» из «Ещё»: все книги одним списком по разделам, плашками цвета раздела — как в окне «Перейти»
 struct ManuscriptsBrowser: View {
-    @State private var tab = "OT"
     @State private var sinaiUp = true
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Picker("", selection: $tab) {
-                    Text("Ветхий Завет").tag("OT")
-                    Text("Новый Завет").tag("NT")
-                }
-                .pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 10) {
                 Text("Выберите книгу и главу — откроются снимки листов древних рукописей. Бледные книги и главы — без рукописей.")
                     .font(.subheadline).foregroundStyle(.secondary)
-                ForEach(bookCategories.filter { cat in cat.ids.contains { Books.info($0)?.t == tab } }, id: \.title) { cat in
-                    let ids = cat.ids.filter { Books.info($0)?.t == tab }
-                    HStack(spacing: 8) {
-                        Circle().fill(cat.color).frame(width: 7, height: 7)
-                        Text(LocalizedStringKey(cat.title)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    }
+                    .padding(.bottom, 4)
+                ForEach(bookCategories, id: \.title) { cat in
+                    Text(LocalizedStringKey(cat.title)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.top, 8)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
-                        ForEach(ids, id: \.self) { id in bookCell(id) }
+                        ForEach(cat.ids, id: \.self) { id in bookCell(id, cat.color) }
                     }
                 }
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("Рукописи")
         .navigationBarTitleDisplayMode(.inline)
         .task { sinaiUp = await Manuscripts.sinaiticusUp() }
     }
 
-    private func bookCell(_ id: String) -> some View {
+    private func bookCell(_ id: String, _ color: Color) -> some View {
         let on = Manuscripts.bookHas(id, sinaiUp: sinaiUp)
         let b = Books.info(id)
         return NavigationLink {
             ManuscriptChapters(book: id, sinaiUp: sinaiUp)
         } label: {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: (b?.short ?? id).replacingOccurrences(of: ".", with: "")).font(.headline)
                 Text(verbatim: b?.name ?? id).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .padding(.horizontal, 11).padding(.vertical, 6)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .padding(.horizontal, 10)
+            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .foregroundStyle(.primary)
         }
+        .buttonStyle(.plain)
         .disabled(!on)
         .opacity(on ? 1 : 0.35)
     }
@@ -224,16 +217,16 @@ private struct ManuscriptChapters: View {
                     } label: {
                         Text(verbatim: "\(c)").font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                            .background((bookCategories.first { $0.ids.contains(book) }?.color ?? .gray).opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .foregroundStyle(.primary)
                     }
+                    .buttonStyle(.plain)
                     .disabled(!on)
                     .opacity(on ? 1 : 0.35)
                 }
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(Books.info(book)?.name ?? book)
         .navigationSubtitle(String(localized: "Рукописи"))
         .navigationBarTitleDisplayMode(.inline)

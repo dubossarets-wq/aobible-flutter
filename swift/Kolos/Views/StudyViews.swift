@@ -596,52 +596,11 @@ struct ZoomableImage: View {
     let url: URL?
     /// Место стиха на снимке рукописи — [x, y, ширина, высота] в долях снимка; увеличивается вместе с ним
     var marks: [[Double]]? = nil
-    @State private var scale: CGFloat = 1
-    @State private var base: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var dragBase: CGSize = .zero
 
-    private func reset() {
-        scale = 1
-        base = 1
-        offset = .zero
-        dragBase = .zero
-    }
-
+    // настоящий масштаб UIScrollView (как у карт): прежний scaleEffect увеличивал от центра, а не от пальцев,
+    // и снимок можно было утащить за край
     var body: some View {
-        AsyncImage(url: url) { img in
-            img.resizable().scaledToFit()
-                .overlay { if let marks { MarksOverlay(marks: marks) } }
-                .scaleEffect(scale)
-                .offset(offset)
-                .gesture(
-                    MagnifyGesture()
-                        .onChanged { scale = max(1, min(6, base * $0.magnification)) }
-                        .onEnded { _ in
-                            base = scale
-                            if scale <= 1 { reset() }
-                        }
-                )
-                .simultaneousGesture(
-                    DragGesture()
-                        .onChanged { offset = CGSize(width: dragBase.width + $0.translation.width, height: dragBase.height + $0.translation.height) }
-                        .onEnded { _ in dragBase = offset },
-                    including: scale > 1 ? .all : .none
-                )
-                .onTapGesture(count: 2) {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        if scale > 1 {
-                            reset()
-                        } else {
-                            scale = 2.5
-                            base = 2.5
-                        }
-                    }
-                }
-        } placeholder: {
-            ProgressView()
-        }
-        .clipped()
+        ZoomScrollImage(url: url, marks: marks)
     }
 }
 
