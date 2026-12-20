@@ -470,12 +470,13 @@ struct SymphonyView: View {
                         Section {
                             ForEach(g.words, id: \.word) { row($0) }
                         } header: {
+                            // переход к слогу — к заголовку, чтобы «Др 111» был виден над словами
                             HStack(spacing: 6) {
                                 Text(verbatim: g.key)
                                 Text(verbatim: "\(g.words.count)").foregroundStyle(.tertiary).monospacedDigit()
                             }
+                            .id("g:" + g.key)
                         }
-                        .id("g:" + g.key)
                     }
                 } else {
                     let found = Self.search(q, all, folded)
