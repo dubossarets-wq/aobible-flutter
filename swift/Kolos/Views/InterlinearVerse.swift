@@ -34,9 +34,10 @@ struct InterlinearVerse: View {
 
     @Environment(\.layoutDirection) private var outerDirection
 
-    /// Иврит в стихе — слова идут справа налево (номер стиха тоже справа)
+    /// Иврит в стихе — слова идут справа налево (номер стиха тоже справа); без строки оригинала — слева направо,
+    /// иначе русские слова читаются задом наперёд
     private var hebrew: Bool {
-        words().contains { $0.orig?.unicodeScalars.contains { (0x0590...0x05FF).contains($0.value) } == true }
+        showOrig && words().contains { $0.orig?.unicodeScalars.contains { (0x0590...0x05FF).contains($0.value) } == true }
     }
 
     private static let wordRe = try! NSRegularExpression(pattern: "[\\p{L}\\p{M}]+(?:[-’'][\\p{L}\\p{M}]+)*")

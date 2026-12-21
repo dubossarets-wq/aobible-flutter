@@ -410,6 +410,7 @@ class _BlockState extends ConsumerState<_Block> with SingleTickerProviderStateMi
         // подстрочник с ивритом — слова справа налево
         _ilRtl = ModuleStore.instance.get(v.moduleId)?.features['interlinear'] == true &&
             !s.get<bool>('bookMode') &&
+            s.get<bool>('ilOrig') && // без строки оригинала — слева направо: иначе русские слова читаются задом наперёд
             verses.any((it) => it.tokens.any((tk) => tk.orig != null && _hebrewRe.hasMatch(tk.orig!)));
         final cont = isContinuous(s);
         final children = <Widget>[];
