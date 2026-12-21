@@ -1657,5 +1657,12 @@
  "Синодальный перевод (RST+)": "Tafsiri ya Sinodi (RST+)",
  "Не удалось загрузить путеводитель. Проверьте связь.": "Mwongozo haukupakiwa. Angalia muunganisho.",
  "Не удалось загрузить Симфонию. Проверьте связь.": "Konkodansi haikupakiwa. Angalia muunganisho.",
- "Показать": "Onyesha"
+ "Показать": "Onyesha",
+ "Скачано — работает без сети": "Imepakuliwa — inafanya kazi bila mtandao",
+ "Не удалось скачать. Проверьте связь.": "Imeshindwa kupakua. Angalia muunganisho.",
+ "Без сети": "Nje ya mtandao",
+ "Удалить с телефона": "Ondoa kwenye simu",
+ "Скачать для работы без сети": "Pakua kwa matumizi nje ya mtandao",
+ "Темы стиха (Путеводитель)": "Mada za aya (Mwongozo)",
+ "Все места в Симфонии": "Mahali pote katika Konkodansi"
 }

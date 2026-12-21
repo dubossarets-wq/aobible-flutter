@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_continue">Continue reading</string>
+    <string name="sc_listen">Listen to chapter</string>
+    <string name="sc_search">Search</string>
+    <string name="sc_plan">Today\u2019s plan</string>
+</resources>

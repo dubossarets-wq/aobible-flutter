@@ -961,10 +961,16 @@ struct ChapterText: View {
 
     @AppStorage("fontSize") private var fontSize = 19.0
     @AppStorage("lineHeight") private var lineHeight = 1.45
-    @AppStorage("showVerseNumbers") private var showNumbers = true
-    @AppStorage("showStrongs") private var showStrongs = false
-    @AppStorage("showXrefs") private var showXrefs = true
-    @AppStorage("showIllustrations") private var showIllus = true
+    @AppStorage("showVerseNumbers") private var showNumbersSet = true
+    @AppStorage("showStrongs") private var showStrongsSet = false
+    @AppStorage("showXrefs") private var showXrefsSet = true
+    @AppStorage("showIllustrations") private var showIllusSet = true
+    /// «Как книга» (как во Flutter): сплошной текст без номеров стихов, Стронга, значков ссылок и иллюстраций
+    @AppStorage("bookMode") private var bookMode = false
+    private var showNumbers: Bool { showNumbersSet && !bookMode }
+    private var showStrongs: Bool { showStrongsSet && !bookMode }
+    private var showXrefs: Bool { showXrefsSet && !bookMode }
+    private var showIllus: Bool { showIllusSet && !bookMode }
     /// Комментарии в тексте (как во Flutter): пусто — все установленные, иначе список номеров модулей (JSON)
     @AppStorage("inlineCommentaries") private var inlineRaw = ""
     @AppStorage("commentView") private var commentView = "tag"
@@ -995,7 +1001,8 @@ struct ChapterText: View {
     @AppStorage("pageVerseBreak") private var pageVerseBreak = "line"
     @AppStorage("headingColor") private var headingColor = HeadingStyle.defaultColor
     @AppStorage("headingSize") private var headingSize = HeadingStyle.defaultSize
-    @AppStorage("continuousVerses") private var continuous = false
+    @AppStorage("continuousVerses") private var continuousSet = false
+    private var continuous: Bool { continuousSet || bookMode }
     /// Сплошной текст: толкования к стиху — значком с числом после стиха (как параллельные места)
     @AppStorage("continuousComments") private var continuousComments = true
     @AppStorage("textMargin") private var textMargin = 14.0

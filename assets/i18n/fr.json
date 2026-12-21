@@ -1663,5 +1663,12 @@
  "Синодальный перевод (RST+)": "Traduction synodale (RST+)",
  "Не удалось загрузить путеводитель. Проверьте связь.": "Impossible de charger le guide. Vérifiez la connexion.",
  "Не удалось загрузить Симфонию. Проверьте связь.": "Impossible de charger la concordance. Vérifiez la connexion.",
- "Показать": "Afficher"
+ "Показать": "Afficher",
+ "Скачано — работает без сети": "Téléchargé — fonctionne hors ligne",
+ "Не удалось скачать. Проверьте связь.": "Échec du téléchargement. Vérifiez la connexion.",
+ "Без сети": "Hors ligne",
+ "Удалить с телефона": "Supprimer du téléphone",
+ "Скачать для работы без сети": "Télécharger pour l’utiliser hors ligne",
+ "Темы стиха (Путеводитель)": "Thèmes du verset (Guide)",
+ "Все места в Симфонии": "Tous les passages dans la Concordance"
 }

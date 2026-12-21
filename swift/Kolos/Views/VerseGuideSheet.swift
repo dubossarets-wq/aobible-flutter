@@ -44,6 +44,9 @@ struct VerseGuideSheet: View {
     @State private var word: WordRequest?
     @State private var showComm = false
     @State private var place: BiblePlace?
+    /// Темы «Путеводителя», где есть этот стих (с сайта или сохранённые на телефоне)
+    @State private var topics: [(id: String, name: String, n: Int?)] = []
+    @Environment(\.openVerse) private var openVerse
 
     private var key: String { MarksStore.key(book, chapter, verse) }
 
@@ -102,6 +105,20 @@ struct VerseGuideSheet: View {
         var pseen = Set<String>()
         places = store.placesIn(book: book, chapter: chapter, verse: verse).filter { pseen.insert($0.id).inserted }
         loaded = true
+    }
+
+    private func loadTopics() async {
+        guard let ix = try? await GuideData.index(), ix.books[book] != nil, let b = try? await GuideData.book(book) else { return }
+        var seen = Set<String>()
+        var out: [(id: String, name: String, n: Int?)] = []
+        for x in b[String(chapter)] ?? [] {
+            guard let r = OsisRef(x.r), ix.topics[x.t] != nil else { continue }
+            let last = r.endChapter.map { $0 > chapter ? Int.max : (r.endVerse ?? r.verse) } ?? (r.endVerse ?? r.verse)
+            guard r.verse <= verse, verse <= last, seen.insert(x.t).inserted else { continue }
+            out.append((x.t, ix.name(x.t), ix.topics[x.t]?.n))
+        }
+        // сначала узкие темы — они точнее говорят о стихе
+        topics = out.sorted { ($0.n ?? 0) < ($1.n ?? 0) }
     }
 
     private var collectionNames: [String] {
@@ -166,6 +183,24 @@ struct VerseGuideSheet: View {
                             Label("Параллельные места", systemImage: "arrow.triangle.branch")
                         }
                     }
+                    if !topics.isEmpty {
+                        Section {
+                            ForEach(topics, id: \.id) { t in
+                                NavigationLink {
+                                    GuideTopicView(id: t.id, title: t.name)
+                                        .environment(\.openVerse, OpenVerse { b, c, v in dismiss(); openVerse(b, c, v) })
+                                } label: {
+                                    HStack {
+                                        Text(verbatim: t.name)
+                                        Spacer()
+                                        if let n = t.n { Text(verbatim: "\(n)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+                                    }
+                                }
+                            }
+                        } header: {
+                            Label("Темы стиха (Путеводитель)", systemImage: "signpost.right")
+                        }
+                    }
                     if !places.isEmpty {
                         Section {
                             ForEach(places) { p in
@@ -189,6 +224,7 @@ struct VerseGuideSheet: View {
             }
         }
         .task { if !loaded { load() } }
+        .task { await loadTopics() }
         .sheet(item: $word) { WordSheet(req: $0) }
         .sheet(isPresented: $showComm) { CommentarySheet(book: book, chapter: chapter, verse: verse) }
         .presentationDetents([.medium, .large])

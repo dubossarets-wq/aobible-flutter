@@ -2097,3 +2097,13 @@
 "Нужен Синодальный перевод (RST+): добавьте его в библиотеке модулей." = "Terjemahan Sinodal (RST+) diperlukan: tambahkan di pustaka modul.";
 
 "Показать" = "Tampilkan";
+"Скачано — работает без сети" = "Diunduh — berfungsi tanpa internet";
+"Не удалось скачать. Проверьте связь." = "Gagal mengunduh. Periksa koneksi.";
+"Без сети" = "Offline";
+"Удалить с телефона" = "Hapus dari ponsel";
+"Скачать для работы без сети" = "Unduh untuk dipakai offline";
+"Темы стиха (Путеводитель)" = "Topik ayat (Panduan)";
+"Все места в Симфонии" = "Semua tempat di Konkordansi";
+"Как книга (без номеров стихов, Стронга и значков)" = "Seperti buku (tanpa nomor ayat, Strong, dan ikon)";
+"Скачивается" = "Mengunduh";
+"Скачать для работы без сети (%@)" = "Unduh untuk dipakai offline (%@)";

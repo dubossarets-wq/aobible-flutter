@@ -2097,3 +2097,13 @@
 "Нужен Синодальный перевод (RST+): добавьте его в библиотеке модулей." = "Este nevoie de traducerea sinodală (RST+): adăugați-o în biblioteca de module.";
 
 "Показать" = "Afișează";
+"Скачано — работает без сети" = "Descărcat — funcționează offline";
+"Не удалось скачать. Проверьте связь." = "Descărcarea a eșuat. Verificați conexiunea.";
+"Без сети" = "Offline";
+"Удалить с телефона" = "Șterge de pe telefon";
+"Скачать для работы без сети" = "Descarcă pentru utilizare offline";
+"Темы стиха (Путеводитель)" = "Temele versetului (Ghid)";
+"Все места в Симфонии" = "Toate locurile în Concordanță";
+"Как книга (без номеров стихов, Стронга и значков)" = "Ca o carte (fără numere de verset, Strong și pictograme)";
+"Скачивается" = "Se descarcă";
+"Скачать для работы без сети (%@)" = "Descarcă pentru utilizare offline (%@)";

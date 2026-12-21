@@ -17,6 +17,7 @@ struct AppearanceView: View {
     @AppStorage("headingColor") private var headingColor = HeadingStyle.defaultColor
     @AppStorage("headingSize") private var headingSize = HeadingStyle.defaultSize
     @AppStorage("continuousVerses") private var continuous = false
+    @AppStorage("bookMode") private var bookMode = false
     @AppStorage("continuousComments") private var continuousComments = true
     @AppStorage("showXrefs") private var showXrefs = true
     @AppStorage("textMargin") private var textMargin = 14.0
@@ -123,8 +124,11 @@ struct AppearanceView: View {
                     .pinnable("headingColor")
                     row("Размер заголовков", icon: "textformat.size.larger", value: $headingSize, range: 0.7...1.3, step: 0.05, def: HeadingStyle.defaultSize, text: pct(headingSize)).pinnable("headingSize")
                 }
-                Toggle("Сплошной текст (без разрывов между стихами)", isOn: $continuous).pinnable("continuousVerses")
-                if continuous {
+                Toggle("Как книга (без номеров стихов, Стронга и значков)", isOn: $bookMode).pinnable("bookMode")
+                if !bookMode {
+                    Toggle("Сплошной текст (без разрывов между стихами)", isOn: $continuous).pinnable("continuousVerses")
+                }
+                if continuous || bookMode {
                     // в сплошном тексте толкования не встают под стихом — только значком после стиха
                     Toggle("Толкования значком после стиха", isOn: $continuousComments).pinnable("continuousComments")
                 }

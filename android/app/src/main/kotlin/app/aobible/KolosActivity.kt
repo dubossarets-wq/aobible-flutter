@@ -2,6 +2,7 @@ package app.aobible
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +34,18 @@ class KolosActivity : AudioServiceActivity() {
     // выбранный, но ещё не применённый значок: Android меняет ярлык, когда человек вышел из приложения,
     // иначе на части телефонов приложение закрылось бы на ходу
     private var pendingIcon: String? = null
+
+    // Ссылки aobible.app/перевод/книга/глава[/стих] и ярлыки значка (kolos://…): с чем открыли — отдаём во Flutter
+    private var linkChannel: MethodChannel? = null
+    private var initialLink: String? = null
+
+    private fun linkOf(intent: Intent?): String? =
+        if (intent?.action == Intent.ACTION_VIEW) intent.dataString else null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        linkOf(intent)?.let { linkChannel?.invokeMethod("open", it) }
+    }
 
     private fun currentIcon(): String {
         val pm = packageManager
@@ -66,6 +79,7 @@ class KolosActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) initialLink = linkOf(intent)
         preferHighRefreshRate()
     }
 
@@ -100,6 +114,16 @@ class KolosActivity : AudioServiceActivity() {
                 result.success(null)
             } else {
                 result.notImplemented()
+            }
+        }
+        linkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kolos/link").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method == "initial") {
+                    result.success(initialLink)
+                    initialLink = null
+                } else {
+                    result.notImplemented()
+                }
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kolos/icon").setMethodCallHandler { call, result ->

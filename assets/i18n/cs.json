@@ -1681,5 +1681,12 @@
  "Синодальный перевод (RST+)": "Synodální překlad (RST+)",
  "Не удалось загрузить путеводитель. Проверьте связь.": "Průvodce se nepodařilo načíst. Zkontrolujte připojení.",
  "Не удалось загрузить Симфонию. Проверьте связь.": "Konkordanci se nepodařilo načíst. Zkontrolujte připojení.",
- "Показать": "Zobrazit"
+ "Показать": "Zobrazit",
+ "Скачано — работает без сети": "Staženo — funguje offline",
+ "Не удалось скачать. Проверьте связь.": "Stažení se nezdařilo. Zkontrolujte připojení.",
+ "Без сети": "Offline",
+ "Удалить с телефона": "Odstranit z telefonu",
+ "Скачать для работы без сети": "Stáhnout pro offline použití",
+ "Темы стиха (Путеводитель)": "Témata verše (Průvodce)",
+ "Все места в Симфонии": "Všechna místa v Symfonii"
 }

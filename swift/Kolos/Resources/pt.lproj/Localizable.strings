@@ -2097,3 +2097,13 @@
 "Нужен Синодальный перевод (RST+): добавьте его в библиотеке модулей." = "É preciso a tradução sinodal (RST+): adicione-a na biblioteca de módulos.";
 
 "Показать" = "Mostrar";
+"Скачано — работает без сети" = "Baixado — funciona offline";
+"Не удалось скачать. Проверьте связь." = "Não foi possível baixar. Verifique a conexão.";
+"Без сети" = "Offline";
+"Удалить с телефона" = "Remover do telefone";
+"Скачать для работы без сети" = "Baixar para usar offline";
+"Темы стиха (Путеводитель)" = "Temas do versículo (Guia)";
+"Все места в Симфонии" = "Todos os lugares na Concordância";
+"Как книга (без номеров стихов, Стронга и значков)" = "Como um livro (sem números de versículo, Strong e ícones)";
+"Скачивается" = "Baixando";
+"Скачать для работы без сети (%@)" = "Baixar para usar offline (%@)";

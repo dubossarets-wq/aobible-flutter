@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_continue">Продолжить чтение</string>
+    <string name="sc_listen">Слушать главу</string>
+    <string name="sc_search">Поиск</string>
+    <string name="sc_plan">План на сегодня</string>
+</resources>

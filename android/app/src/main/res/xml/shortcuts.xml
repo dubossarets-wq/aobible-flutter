@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ярлыки при долгом нажатии на значок: открывают kolos://<действие> (lib/core/links.dart) -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="continue" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_continue">
+        <intent android:action="android.intent.action.VIEW" android:data="kolos://continue" android:targetPackage="app.aobible" android:targetClass="app.aobible.KolosActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="listen" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_listen">
+        <intent android:action="android.intent.action.VIEW" android:data="kolos://listen" android:targetPackage="app.aobible" android:targetClass="app.aobible.KolosActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="search" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_search">
+        <intent android:action="android.intent.action.VIEW" android:data="kolos://search" android:targetPackage="app.aobible" android:targetClass="app.aobible.KolosActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="plan" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_plan">
+        <intent android:action="android.intent.action.VIEW" android:data="kolos://plan" android:targetPackage="app.aobible" android:targetClass="app.aobible.KolosActivity" />
+    </shortcut>
+</shortcuts>

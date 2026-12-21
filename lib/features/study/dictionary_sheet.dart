@@ -1,6 +1,7 @@
 // Словарная статья на всю высоту (DictionaryBottomSheet.jsx): слово → список словарей, где есть статья → статья
 // выбранного словаря. Статья Стронга: лемма, транслитерация, произношение, значение, происхождение со ссылками
 // на другие номера, грамматическая форма слова в этом стихе, «Как переведено», «Все места».
+import 'guide_sheet.dart' show openSymphonyWord;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -227,6 +228,15 @@ class _DictionarySheetState extends ConsumerState<DictionarySheet> {
           ],
         ]));
       }
+    }
+
+    // русское слово — все места с ним в Симфонии Синодального перевода
+    final sym = req.text.toLowerCase().replaceAll(RegExp(r'^[^а-яё]+|[^а-яё-]+$'), '');
+    if (top == null && current == null && sym.length > 1 && RegExp(r'^[а-яё-]+$').hasMatch(sym)) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: LinkButton(t('Все места в Симфонии'), () => openSymphonyWord(context, sym)),
+      ));
     }
 
     if (current != null) {

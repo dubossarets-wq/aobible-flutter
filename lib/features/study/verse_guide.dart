@@ -14,6 +14,7 @@ import '../maps/map_screen.dart' show openPlaceMap;
 import '../maps/places_data.dart' show Place, PlaceStore;
 import 'commentary_sheet.dart';
 import 'dictionary_sheet.dart';
+import 'guide_sheet.dart' show verseTopics, openGuideTopic;
 import 'interlinear.dart';
 import 'lexicon.dart';
 import 'sheet.dart';
@@ -51,6 +52,7 @@ class VerseGuideSheet extends ConsumerStatefulWidget {
 
 class _VerseGuideSheetState extends ConsumerState<VerseGuideSheet> {
   _Data? _d;
+  List<(String, String, int?)> _topics = const []; // темы «Путеводителя» со стихом
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _VerseGuideSheetState extends ConsumerState<VerseGuideSheet> {
       final d = _load();
       if (mounted) setState(() => _d = d);
     });
+    verseTopics(widget.at).then((v) => mounted ? setState(() => _topics = v) : null);
   }
 
   _Data _load() {
@@ -159,6 +162,13 @@ class _VerseGuideSheetState extends ConsumerState<VerseGuideSheet> {
                 TextSpan(text: ' ${x.text}'),
               ])),
             ),
+        ]));
+      }
+      if (_topics.isNotEmpty) {
+        children.add(_Sec(LucideIcons.signpost, t('Темы стиха (Путеводитель)'), [
+          ChipWrap([
+            for (final x in _topics) AobChip(label: x.$3 == null ? x.$2 : '${x.$2} · ${x.$3}', icon: LucideIcons.signpost, onTap: () => openGuideTopic(context, x.$1)),
+          ]),
         ]));
       }
       if (d.places.isNotEmpty) {

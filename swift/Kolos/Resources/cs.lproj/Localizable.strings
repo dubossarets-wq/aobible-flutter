@@ -2097,3 +2097,13 @@
 "Нужен Синодальный перевод (RST+): добавьте его в библиотеке модулей." = "Je potřeba synodální překlad (RST+): přidejte ho v knihovně modulů.";
 
 "Показать" = "Zobrazit";
+"Скачано — работает без сети" = "Staženo — funguje offline";
+"Не удалось скачать. Проверьте связь." = "Stažení se nezdařilo. Zkontrolujte připojení.";
+"Без сети" = "Offline";
+"Удалить с телефона" = "Odstranit z telefonu";
+"Скачать для работы без сети" = "Stáhnout pro offline použití";
+"Темы стиха (Путеводитель)" = "Témata verše (Průvodce)";
+"Все места в Симфонии" = "Všechna místa v Symfonii";
+"Как книга (без номеров стихов, Стронга и значков)" = "Jako kniha (bez čísel veršů, Strongových čísel a ikon)";
+"Скачивается" = "Stahuje se";
+"Скачать для работы без сети (%@)" = "Stáhnout pro offline použití (%@)";

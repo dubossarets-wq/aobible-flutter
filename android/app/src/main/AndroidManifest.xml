@@ -38,6 +38,23 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Ссылки и ярлыки разбирает само приложение (lib/core/links.dart), а не навигатор Flutter -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <!-- Ссылки на главы с сайта: aobible.app/перевод/книга/глава[/стих] (подтверждение — aobible.app/.well-known/assetlinks.json) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="aobible.app" android:pathPattern="/.*/.*/.*" />
+            </intent-filter>
+            <!-- Свои ссылки и ярлыки значка: kolos://read/John.3.16, kolos://continue, kolos://listen, kolos://search, kolos://plan -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kolos" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <!-- Ярлыки приложения — по одному на каждый значок на выбор (Настройки → «Значок приложения»); включён один.
              .MainActivity — основной значок и прежнее имя экрана: ярлыки на рабочем столе после обновления остаются -->

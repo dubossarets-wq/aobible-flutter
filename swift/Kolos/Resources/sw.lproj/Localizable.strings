@@ -2097,3 +2097,13 @@
 "Нужен Синодальный перевод (RST+): добавьте его в библиотеке модулей." = "Tafsiri ya Sinodi (RST+) inahitajika: iongeze kwenye maktaba ya moduli.";
 
 "Показать" = "Onyesha";
+"Скачано — работает без сети" = "Imepakuliwa — inafanya kazi bila mtandao";
+"Не удалось скачать. Проверьте связь." = "Imeshindwa kupakua. Angalia muunganisho.";
+"Без сети" = "Nje ya mtandao";
+"Удалить с телефона" = "Ondoa kwenye simu";
+"Скачать для работы без сети" = "Pakua kwa matumizi nje ya mtandao";
+"Темы стиха (Путеводитель)" = "Mada za aya (Mwongozo)";
+"Все места в Симфонии" = "Mahali pote katika Konkodansi";
+"Как книга (без номеров стихов, Стронга и значков)" = "Kama kitabu (bila namba za aya, Strong na aikoni)";
+"Скачивается" = "Inapakuliwa";
+"Скачать для работы без сети (%@)" = "Pakua kwa matumizi nje ya mtandao (%@)";

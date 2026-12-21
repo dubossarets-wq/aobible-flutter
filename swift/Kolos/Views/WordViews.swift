@@ -17,6 +17,13 @@ struct WordRequest: Identifiable {
 /// Выбор словаря у слова (как всплывающая карточка Flutter-версии): места («Название · Карта»), затем статьи
 /// по номерам Стронга, затем остальные словари. Выбор — статья: Стронг на всю высоту, остальное на полэкрана
 struct WordSheet: View {
+    @Environment(\.openVerse) private var openVerse
+    /// Форма слова для Симфонии: только русское слово
+    private var symForm: String? {
+        let w = req.text.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)).lowercased()
+        guard w.count > 1, w.unicodeScalars.allSatisfy({ (0x0400...0x04FF).contains($0.value) || $0 == "-" }) else { return nil }
+        return w
+    }
     @EnvironmentObject private var store: ModuleStore
     @Environment(\.dismiss) private var dismiss
     let req: WordRequest
@@ -45,7 +52,7 @@ struct WordSheet: View {
         let all = (res?.results ?? []).flatMap { r in r.found.map { Row(id: r.module.id + "|" + $0.key, module: r.module, found: $0) } }
         let rows = all.filter { $0.isStrong } + all.filter { !$0.isStrong }
         let approx = res?.mapping.mode == "approx"
-        let count = rows.count + places.count + (approx ? 1 : 0)
+        let count = rows.count + places.count + (approx ? 1 : 0) + (symForm != nil ? 1 : 0)
         let height = CGFloat(min(max(count, 1), 7)) * 56 + 72
         NavigationStack {
             List {
@@ -67,6 +74,19 @@ struct WordSheet: View {
                             Image(systemName: "mappin.and.ellipse").foregroundStyle(.tint)
                             Text(p.name).fontWeight(.semibold)
                             Text("Карта")
+                        }
+                    }
+                }
+                // русское слово — все места с ним в Симфонии Синодального перевода
+                if let form = symForm {
+                    NavigationLink {
+                        SymphonyWordView(word: form)
+                            .environment(\.openVerse, OpenVerse { b, c, v in dismiss(); openVerse(b, c, v) })
+                            .onAppear { detent = .large }
+                    } label: {
+                        HStack {
+                            Image(systemName: "text.magnifyingglass").foregroundStyle(.indigo)
+                            Text("Все места в Симфонии").fontWeight(.semibold)
                         }
                     }
                 }

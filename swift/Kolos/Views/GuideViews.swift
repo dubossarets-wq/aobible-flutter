@@ -83,6 +83,7 @@ struct GuideView: View {
         .navigationTitle("Путеводитель")
         .navigationBarTitleDisplayMode(.inline)
         .bottomSearch($query, prompt: "Найти тему", isOn: index != nil)
+        .offlinePack(.guide, size: "≈ 22 МБ")
         .task { await load() }
     }
 
@@ -418,6 +419,7 @@ struct SymphonyView: View {
         .navigationTitle("Симфония")
         .navigationBarTitleDisplayMode(.inline)
         .bottomSearch($query, prompt: "Найти слово", isOn: words != nil)
+        .offlinePack(.symphony, size: "≈ 5 МБ")
         .onChange(of: query) { _, _ in limit = 300 }
         .task { await load() }
     }
@@ -699,4 +701,62 @@ struct SymphonyWordView: View {
         if at < ns.length { out += AttributedString(ns.substring(from: at)) }
         return out
     }
+}
+
+// MARK: - Без сети
+
+/// Кнопка «⋯» вверху: скачать раздел целиком на телефон (или удалить скачанное); идёт загрузка — кольцо с долей
+private struct OfflinePack: ViewModifier {
+    let pack: GuideData.Pack
+    let size: String
+    @State private var done = false
+    @State private var progress: Double?
+    @State private var failed = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if let progress {
+                        ProgressView(value: progress).progressViewStyle(.circular).accessibilityLabel("Скачивается")
+                    } else {
+                        Menu {
+                            if done {
+                                Label("Скачано — работает без сети", systemImage: "checkmark.icloud")
+                                Button("Удалить с телефона", systemImage: "trash", role: .destructive) {
+                                    GuideData.removeDownload(pack)
+                                    done = false
+                                }
+                            } else {
+                                Button {
+                                    Task { await run() }
+                                } label: {
+                                    Label("Скачать для работы без сети (\(size))", systemImage: "arrow.down.circle")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: done ? "checkmark.icloud" : "ellipsis")
+                        }
+                        .accessibilityLabel("Без сети")
+                    }
+                }
+            }
+            .onAppear { done = GuideData.isDownloaded(pack) }
+            .alert("Не удалось скачать. Проверьте связь.", isPresented: $failed) { Button("OK", role: .cancel) {} }
+    }
+
+    private func run() async {
+        progress = 0
+        do {
+            try await GuideData.download(pack) { progress = $0 }
+            done = true
+        } catch {
+            failed = true
+        }
+        progress = nil
+    }
+}
+
+extension View {
+    func offlinePack(_ p: GuideData.Pack, size: String) -> some View { modifier(OfflinePack(pack: p, size: size)) }
 }

@@ -54,6 +54,8 @@ class _PagedChapterState extends State<PagedChapter> {
   bool _measureQueued = false;
   PageController? _ctl;
   int _page = 0;
+  // номер страницы внизу: обновляется сразу при листании (раньше ждал следующей перерисовки главы)
+  final _shown = ValueNotifier<int>(0);
   int _topVerse = 0;
   double _pageH = 0;
   double _over = 0;
@@ -61,6 +63,7 @@ class _PagedChapterState extends State<PagedChapter> {
   @override
   void dispose() {
     _ctl?.dispose();
+    _shown.dispose();
     super.dispose();
   }
 
@@ -148,6 +151,7 @@ class _PagedChapterState extends State<PagedChapter> {
       _total = total;
       _measuredFor = _want;
       _page = page;
+      _shown.value = page;
       if (_ctl == null) {
         _ctl = PageController(initialPage: page);
       } else if (_ctl!.hasClients) {
@@ -222,6 +226,7 @@ class _PagedChapterState extends State<PagedChapter> {
             itemCount: tops.length,
             onPageChanged: (k) {
               _page = k;
+              _shown.value = k;
               _report(k);
             },
             itemBuilder: (_, k) => _copy(k, box.maxWidth),
@@ -231,7 +236,12 @@ class _PagedChapterState extends State<PagedChapter> {
           left: 0,
           right: 0,
           bottom: widget.bottom - 22,
-          child: IgnorePointer(child: Text('${_page + 1} / ${tops.length}', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: widget.counterColor))),
+          child: IgnorePointer(
+            child: ValueListenableBuilder<int>(
+              valueListenable: _shown,
+              builder: (_, k, _) => Text('${k + 1} / ${tops.length}', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: widget.counterColor)),
+            ),
+          ),
         ),
       ]);
     });

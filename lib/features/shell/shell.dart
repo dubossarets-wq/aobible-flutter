@@ -1,6 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 // Оболочка: меню «Ещё», настройки, оформление, библиотека модулей, стартовые модули, «О приложении»,
 // «Что нового», приветствие, инструкция, письмо о проблеме. Подключение — register() (строка в features.dart).
+import '../../core/links.dart' show startLinks;
 import 'dart:async';
 import 'dart:io';
 
@@ -33,6 +34,7 @@ export 'tour_targets.dart' show tourKey, tourResolvers;
 bool _started = false;
 
 void register() {
+  Hub.afterStart.add(startLinks); // ссылки aobible.app и ярлыки значка (lib/core/links.dart)
   // register() вызывается заново при смене языка (Hub.reset) — запускать нужно один раз
   if (!_started) {
     _started = true;

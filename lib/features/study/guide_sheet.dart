@@ -2,10 +2,13 @@
 // Данные — файлами на сайте (guide/, symphony/), читаются по мере надобности. Нажатие на ссылку или текст стиха
 // открывает место в читалке.
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../core/books.dart';
 import '../../core/i18n.dart';
@@ -14,19 +17,173 @@ import '../../core/panes.dart';
 import '../../core/settings.dart';
 import '../../ui/kit.dart';
 import '../bookmarks/marks.dart' show verseText;
+import '../hub.dart' show Hub;
 import '../shell/sheet.dart' show SwitchField;
 import 'sheet.dart';
 
 final _cache = <String, Future<dynamic>>{};
 
+/// Сохранённое на телефоне: всё, что уже открывали, и скачанное целиком («Скачать для работы без сети»)
+Future<Directory> _dir() async => Directory('${(await getApplicationSupportDirectory()).path}/GuideCache');
+
+Future<File> _file(String path) async => File('${(await _dir()).path}/$path');
+
+Future<void> _save(String path, List<int> bytes) async {
+  final f = await _file(path);
+  await f.parent.create(recursive: true);
+  await f.writeAsBytes(bytes, flush: true);
+}
+
+Future<bool> _complete(String pack) async => (await _file('$pack/.complete')).exists();
+
+/// Сначала сохранённое (свежее месяца или скачанное целиком), иначе с сайта; без связи — сохранённое любой давности
 Future<dynamic> _json(String path) => _cache[path] ??= () async {
+      final f = await _file(path);
+      final has = await f.exists();
+      if (has) {
+        final fresh = DateTime.now().difference(await f.lastModified()).inDays < 30 || await _complete(path.split('/').first);
+        if (fresh) {
+          try {
+            return jsonDecode(await f.readAsString());
+          } catch (_) {}
+        }
+      }
       try {
-        return jsonDecode(utf8.decode(await download(Uri.encodeFull(path))));
+        final bytes = await download(Uri.encodeFull(path));
+        final v = jsonDecode(utf8.decode(bytes));
+        await _save(path, bytes);
+        return v;
       } catch (_) {
+        if (has) {
+          try {
+            return jsonDecode(await f.readAsString());
+          } catch (_) {}
+        }
         _cache.remove(path); // без связи — попробуем в следующий раз
         rethrow;
       }
     }();
+
+/// Весь раздел на телефон: Путеводитель — тремя файлами (темы и книги общими), Симфония — список слов и буквы
+Future<void> _downloadPack(String pack, void Function(double) progress) async {
+  if (pack == 'guide') {
+    await _save('guide/index.json', await download('guide/index.json'));
+    progress(0.1);
+    var k = 0;
+    for (final (bundle, sub) in const [('guide/all-t.json', 't'), ('guide/all-book.json', 'book')]) {
+      final all = jsonDecode(utf8.decode(await download(bundle))) as Map<String, dynamic>;
+      for (final e in all.entries) {
+        await _save('guide/$sub/${e.key}.json', utf8.encode(jsonEncode(e.value)));
+      }
+      progress(++k == 1 ? 0.6 : 1);
+    }
+  } else {
+    await _save('symphony/index.json', await download('symphony/index.json'));
+    final words = await download('symphony/words.json');
+    await _save('symphony/words.json', words);
+    final letters = <String>[];
+    for (final e in jsonDecode(utf8.decode(words)) as List) {
+      final l = _SymphonySheetState._letterOf(e[0] as String);
+      if (!letters.contains(l)) letters.add(l);
+    }
+    for (var i = 0; i < letters.length; i++) {
+      await _save('symphony/w/${letters[i]}.json', await download(Uri.encodeFull('symphony/w/${letters[i]}.json')));
+      progress((i + 1) / letters.length);
+    }
+  }
+  await _save('$pack/.complete', const []);
+}
+
+/// Кнопка в шапке: скачать раздел для работы без сети, скачано — удалить с телефона
+class _OfflineButton extends ConsumerStatefulWidget {
+  const _OfflineButton(this.pack, this.size);
+  final String pack, size;
+  @override
+  ConsumerState<_OfflineButton> createState() => _OfflineButtonState();
+}
+
+class _OfflineButtonState extends ConsumerState<_OfflineButton> {
+  bool _done = false;
+  double? _p;
+
+  @override
+  void initState() {
+    super.initState();
+    _complete(widget.pack).then((v) => mounted ? setState(() => _done = v) : null);
+  }
+
+  Future<void> _run() async {
+    setState(() => _p = 0);
+    try {
+      await _downloadPack(widget.pack, (v) => mounted ? setState(() => _p = v) : null);
+      _done = true;
+      Hub.toast(t('Скачано — работает без сети'));
+    } catch (_) {
+      Hub.toast(t('Не удалось скачать. Проверьте связь.'));
+    }
+    if (mounted) setState(() => _p = null);
+  }
+
+  Future<void> _remove() async {
+    try {
+      await Directory('${(await _dir()).path}/${widget.pack}').delete(recursive: true);
+    } catch (_) {}
+    _cache.removeWhere((k, _) => k.startsWith('${widget.pack}/'));
+    if (mounted) setState(() => _done = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = ref.watch(settingsProvider.select((s) => s.palette));
+    if (_p != null) return Padding(padding: const EdgeInsets.all(10), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(value: _p, strokeWidth: 2.5, color: pal.accent)));
+    return PopupMenuButton<String>(
+      tooltip: t('Без сети'),
+      color: pal.panel,
+      icon: Icon(_done ? LucideIcons.cloudCheck : LucideIcons.cloudDownload, color: _done ? pal.accent : pal.muted, size: 22),
+      onSelected: (v) => v == 'get' ? _run() : _remove(),
+      itemBuilder: (_) => [
+        if (_done) ...[
+          PopupMenuItem(enabled: false, child: Text(t('Скачано — работает без сети'), style: TextStyle(color: pal.muted))),
+          PopupMenuItem(value: 'del', child: Text(t('Удалить с телефона'), style: TextStyle(color: pal.text))),
+        ] else
+          PopupMenuItem(value: 'get', child: Text('${t('Скачать для работы без сети')} (${widget.size})', style: TextStyle(color: pal.text))),
+      ],
+    );
+  }
+}
+
+/// Темы «Путеводителя», где есть стих: (номер темы, название, сколько мест в теме) — сначала узкие
+Future<List<(String, String, int?)>> verseTopics(VerseRef at) async {
+  try {
+    final ix = (await _json('guide/index.json')) as Map<String, dynamic>;
+    if (!(ix['books'] as Map).containsKey(at.book)) return const [];
+    final b = (await _json('guide/book/${at.book}.json')) as Map<String, dynamic>;
+    final topics = (ix['topics'] as Map).cast<String, dynamic>();
+    final seen = <String>{};
+    final out = <(String, String, int?)>[];
+    for (final x in (b['${at.chapter}'] as List?) ?? const []) {
+      final id = x['t'] as String;
+      final r = (x['r'] as String).split('-');
+      final a = r.first.split('.');
+      final v0 = a.length > 2 ? int.tryParse(a[2]) ?? 1 : 1;
+      var v1 = v0;
+      if (r.length > 1) {
+        final e = r[1].split('.');
+        final ec = e.length >= 3 ? int.tryParse(e[1]) : at.chapter;
+        v1 = (ec ?? at.chapter) > at.chapter ? 9999 : int.tryParse(e.last) ?? v0;
+      }
+      if (!topics.containsKey(id) || at.verse < v0 || at.verse > v1 || !seen.add(id)) continue;
+      out.add((id, _said(topics[id]['ru'], topics[id]['en']), (topics[id]['n'] as num?)?.toInt()));
+    }
+    out.sort((a, b) => (a.$3 ?? 0) - (b.$3 ?? 0));
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
+Future<void> openGuideTopic(BuildContext context, String id) => showSheet(context, GuideSheet(topic: id), size: SheetSize.tall);
+Future<void> openSymphonyWord(BuildContext context, String word) => showSheet(context, SymphonySheet(word: word), size: SheetSize.tall);
 
 /// Подпись на языке интерфейса: русская — для русского, украинского и белорусского, иначе английская
 String _said(dynamic ru, dynamic en) {
@@ -165,7 +322,8 @@ const _loading = Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Cen
 // ---- Путеводитель ----
 
 class GuideSheet extends ConsumerStatefulWidget {
-  const GuideSheet({super.key});
+  const GuideSheet({super.key, this.topic});
+  final String? topic; // открыть сразу тему (из «Всё о стихе»)
   @override
   ConsumerState<GuideSheet> createState() => _GuideSheetState();
 }
@@ -196,6 +354,7 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
       _names = [for (final e in topics.entries) (e.key, _said(e.value['ru'], e.value['en']), _fold(_said(e.value['ru'], e.value['en'])))]..sort((a, b) => a.$2.compareTo(b.$2));
       if (!mounted) return;
       setState(() => _ix = ix);
+      if (widget.topic != null && _stack.isEmpty) _show(('topic', widget.topic!, null));
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
@@ -255,7 +414,7 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
       title = v.$1 == 'topic' ? _name(v.$2) : Books.instance.meta(v.$2).name;
       body = _dataFailed ? _failedText(pal, failText) : _data == null ? _loading : v.$1 == 'topic' ? _topic(pal, _data!) : _bookView(pal, _data!, v.$3);
     }
-    return SheetScaffold(title: title, onBack: _stack.isEmpty ? null : _back, body: body);
+    return SheetScaffold(title: title, onBack: _stack.isEmpty ? null : _back, headerExtra: const [_OfflineButton('guide', '≈ 22 МБ')], body: body);
   }
 
 
@@ -522,7 +681,8 @@ class _ListJump extends StatelessWidget {
 // ---- Симфония ----
 
 class SymphonySheet extends ConsumerStatefulWidget {
-  const SymphonySheet({super.key});
+  const SymphonySheet({super.key, this.word});
+  final String? word; // открыть сразу слово (из окна слова)
   @override
   ConsumerState<SymphonySheet> createState() => _SymphonySheetState();
 }
@@ -552,6 +712,7 @@ class _SymphonySheetState extends ConsumerState<SymphonySheet> {
   void initState() {
     super.initState();
     _load();
+    if (widget.word != null) _open(widget.word!);
   }
 
   Future<void> _load() async {
@@ -634,6 +795,7 @@ class _SymphonySheetState extends ConsumerState<SymphonySheet> {
     return SheetScaffold(
       title: _word ?? t('Симфония'),
       onBack: _word == null ? null : () => setState(() => _word = null),
+      headerExtra: const [_OfflineButton('symphony', '≈ 5 МБ')],
       body: body,
     );
   }

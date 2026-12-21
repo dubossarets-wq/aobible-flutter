@@ -1,7 +1,7 @@
 import Foundation
 
 /// «Путеводитель» и «Симфония»: данные — файлами на сайте (guide/ и symphony/, собирают scripts/build_guide.py и
-/// build_symphony.py), как в веб-версии; читаются по мере надобности и хранятся, пока приложение открыто
+/// build_symphony.py), как в веб-версии; читаются по мере надобности и сохраняются на телефоне (открытое — без сети)
 enum GuideData {
     private static let bases = ["https://aobible.app/", "https://dubossarets-wq.github.io/ao-bible/"]
     private static let cache = Cache()
@@ -12,8 +12,23 @@ enum GuideData {
         func set(_ k: String, _ v: Any) { map[k] = v }
     }
 
-    static func load<T: Decodable>(_ path: String, as: T.Type) async throws -> T {
-        if let v = await cache.get(path) as? T { return v }
+    /// Сохранённое на телефоне: всё, что уже открывали, и скачанное целиком («Скачать для работы без сети»)
+    private static let dir: URL = {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("GuideCache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    private static func file(_ path: String) -> URL { dir.appendingPathComponent(path) }
+
+    private static func save(_ path: String, _ data: Data) {
+        let u = file(path)
+        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: u, options: .atomic)
+    }
+
+    /// Файл с сайта (основной адрес, при сбое — запасной)
+    private static func fetch(_ path: String) async throws -> Data {
         var failure: Error = URLError(.badServerResponse)
         let enc = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
         for b in bases {
@@ -21,14 +36,81 @@ enum GuideData {
             do {
                 let (data, resp) = try await URLSession.shared.data(from: u)
                 guard (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
-                let v = try JSONDecoder().decode(T.self, from: data)
-                await cache.set(path, v)
-                return v
+                return data
             } catch {
                 failure = error
             }
         }
         throw failure
+    }
+
+    /// Сначала — сохранённое на телефоне (свежее месяца — сразу), иначе с сайта; без связи — сохранённое любой давности
+    static func load<T: Decodable>(_ path: String, as: T.Type) async throws -> T {
+        if let v = await cache.get(path) as? T { return v }
+        let u = file(path)
+        let saved = try? Data(contentsOf: u)
+        let age = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { -$0.timeIntervalSinceNow } ?? .infinity
+        if let saved, age < 30 * 86400 || complete(path), let v = try? JSONDecoder().decode(T.self, from: saved) {
+            await cache.set(path, v)
+            return v
+        }
+        do {
+            let data = try await fetch(path)
+            let v = try JSONDecoder().decode(T.self, from: data)
+            save(path, data)
+            await cache.set(path, v)
+            return v
+        } catch {
+            if let saved, let v = try? JSONDecoder().decode(T.self, from: saved) {
+                await cache.set(path, v)
+                return v
+            }
+            throw error
+        }
+    }
+
+    // MARK: без сети
+
+    enum Pack: String { case guide, symphony }
+
+    private static func complete(_ path: String) -> Bool {
+        let p: Pack = path.hasPrefix("guide/") ? .guide : .symphony
+        return isDownloaded(p)
+    }
+
+    static func isDownloaded(_ p: Pack) -> Bool { FileManager.default.fileExists(atPath: file("\(p.rawValue)/.complete").path) }
+
+    /// Всё сразу на телефон: Путеводитель — тремя файлами (темы и книги общими), Симфония — список слов и 28 букв
+    static func download(_ p: Pack, progress: @escaping @MainActor (Double) -> Void) async throws {
+        switch p {
+        case .guide:
+            save("guide/index.json", try await fetch("guide/index.json"))
+            await progress(0.1)
+            for (k, (bundle, sub)) in [("guide/all-t.json", "t"), ("guide/all-book.json", "book")].enumerated() {
+                let data = try await fetch(bundle)
+                guard let all = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw URLError(.cannotParseResponse) }
+                for (id, v) in all {
+                    if let d = try? JSONSerialization.data(withJSONObject: v) { save("guide/\(sub)/\(id).json", d) }
+                }
+                await progress(k == 0 ? 0.6 : 1)
+            }
+        case .symphony:
+            save("symphony/index.json", try await fetch("symphony/index.json"))
+            let words = try await fetch("symphony/words.json")
+            save("symphony/words.json", words)
+            let list = (try? JSONDecoder().decode([SymWord].self, from: words)) ?? []
+            var letters: [String] = []
+            for w in list { let l = letterOf(w.word); if !letters.contains(l) { letters.append(l) } }
+            for (i, l) in letters.enumerated() {
+                save("symphony/w/\(l).json", try await fetch("symphony/w/\(l).json"))
+                await progress(Double(i + 1) / Double(max(1, letters.count)))
+            }
+        }
+        save("\(p.rawValue)/.complete", Data())
+    }
+
+    static func removeDownload(_ p: Pack) {
+        try? FileManager.default.removeItem(at: file(p.rawValue))
     }
 
     static func index() async throws -> GuideIndex { try await load("guide/index.json", as: GuideIndex.self) }

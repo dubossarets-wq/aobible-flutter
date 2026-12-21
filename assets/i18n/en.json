@@ -1657,5 +1657,12 @@
  "Синодальный перевод (RST+)": "Synodal translation (RST+)",
  "Не удалось загрузить путеводитель. Проверьте связь.": "Could not load the guide. Check your connection.",
  "Не удалось загрузить Симфонию. Проверьте связь.": "Could not load the concordance. Check your connection.",
- "Показать": "Show"
+ "Показать": "Show",
+ "Скачано — работает без сети": "Downloaded — works offline",
+ "Не удалось скачать. Проверьте связь.": "Download failed. Check your connection.",
+ "Без сети": "Offline",
+ "Удалить с телефона": "Remove from phone",
+ "Скачать для работы без сети": "Download for offline use",
+ "Темы стиха (Путеводитель)": "Verse topics (Guide)",
+ "Все места в Симфонии": "All places in the Concordance"
 }
