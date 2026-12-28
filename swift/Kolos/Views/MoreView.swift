@@ -4,7 +4,7 @@ import SwiftUI
 /// рисует сама система
 struct MoreView: View {
     @EnvironmentObject private var marks: MarksStore
-    @AppStorage(TabFunction.leftKey) private var tabLeft = TabFunction.plans.rawValue
+    @AppStorage(TabFunction.leftKey) private var tabLeft = TabFunction.home.rawValue
     @AppStorage(TabFunction.rightKey) private var tabRight = TabFunction.saved.rawValue
     @State private var bookmarkedMessage: String?
     @EnvironmentObject private var store: ModuleStore

@@ -145,7 +145,7 @@ struct RootView: View {
     @AppStorage("interfaceLanguage") private var lang = "ru"
     @AppStorage("hideOnScroll") private var hideOnScroll = true
     /// Нижнее меню: что стоит слева и справа от «Библии» (настраивается в «Настройках»)
-    @AppStorage(TabFunction.leftKey) private var tabLeft = TabFunction.plans.rawValue
+    @AppStorage(TabFunction.leftKey) private var tabLeft = TabFunction.home.rawValue
     @AppStorage(TabFunction.rightKey) private var tabRight = TabFunction.saved.rawValue
     @AppStorage(TabFunction.searchKey) private var searchInBar = false
     @AppStorage(TabFunction.orderKey) private var tabOrder = TabFunction.defaultOrder
@@ -173,7 +173,18 @@ struct RootView: View {
         }
     }
 
+    /// 28.12.2026: «Главная» — первым пунктом меню (на месте «Планов»; планы — блоком на «Главной»). Один раз и только
+    /// у тех, у кого слева стояли «Планы» (как было по умолчанию); выбор в «Настройках» после этого не трогаем
+    private static func migrateHomeTab() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: "homeTabMigrated") else { return }
+        d.set(true, forKey: "homeTabMigrated")
+        let left = d.string(forKey: TabFunction.leftKey)
+        if left == nil || left == TabFunction.plans.rawValue { d.set(TabFunction.home.rawValue, forKey: TabFunction.leftKey) }
+    }
+
     private static func startTab() -> AppTab {
+        migrateHomeTab()
         switch UserDefaults.standard.string(forKey: "debugTab") {
         case "more": return .more
         case "plans": return .plans

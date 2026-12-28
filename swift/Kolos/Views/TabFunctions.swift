@@ -3,7 +3,7 @@ import SwiftUI
 /// Что можно поставить в нижнее меню по обе стороны от «Библии» (по умолчанию — «Планы» и «Закладки»).
 /// «Библия», «Ещё» и поиск в меню всегда. Убранные из меню «Планы» и «Закладки» появляются вверху «Ещё»
 enum TabFunction: String, CaseIterable, Identifiable {
-    case plans, saved, history, sermons, dictionary, maps, library, audio, appearance, settings, none
+    case home, plans, saved, history, sermons, dictionary, maps, library, audio, appearance, settings, none
 
     var id: String { rawValue }
 
@@ -29,6 +29,7 @@ enum TabFunction: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
+        case .home: "Главная"
         case .plans: "Планы"
         case .saved: "Закладки"
         case .history: "История"
@@ -46,6 +47,7 @@ enum TabFunction: String, CaseIterable, Identifiable {
     /// Название по-русски — оно же ключ перевода (см. TabTitles)
     var ruTitle: String {
         switch self {
+        case .home: "Главная"
         case .plans: "Планы"
         case .saved: "Закладки"
         case .history: "История"
@@ -72,6 +74,7 @@ enum TabFunction: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .home: "house"
         case .plans: "calendar"
         case .saved: "heart"
         case .history: "clock.arrow.circlepath"
@@ -98,6 +101,7 @@ enum TabFunction: String, CaseIterable, Identifiable {
     /// Сам экран (внутри чужой навигации)
     @MainActor @ViewBuilder var page: some View {
         switch self {
+        case .home: HomeView()
         case .plans: PlansView(embedded: true)
         case .saved: BookmarksView(embedded: true)
         case .history: HistoryView()
@@ -176,7 +180,7 @@ struct TabBarSettings: View {
     /// Идёт перетаскивание пункта — экран настроек в это время не прокручивается
     @Binding var dragging: Bool
 
-    @AppStorage(TabFunction.leftKey) private var left = TabFunction.plans.rawValue
+    @AppStorage(TabFunction.leftKey) private var left = TabFunction.home.rawValue
     @AppStorage(TabFunction.rightKey) private var right = TabFunction.saved.rawValue
     @AppStorage(TabFunction.searchKey) private var searchInBar = false
     @AppStorage(TabFunction.orderKey) private var order = TabFunction.defaultOrder
