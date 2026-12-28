@@ -146,7 +146,7 @@ struct RootView: View {
     @AppStorage("hideOnScroll") private var hideOnScroll = true
     /// Нижнее меню: что стоит слева и справа от «Библии» (настраивается в «Настройках»)
     @AppStorage(TabFunction.leftKey) private var tabLeft = TabFunction.home.rawValue
-    @AppStorage(TabFunction.rightKey) private var tabRight = TabFunction.saved.rawValue
+    @AppStorage(TabFunction.rightKey) private var tabRight = TabFunction.plans.rawValue
     @AppStorage(TabFunction.searchKey) private var searchInBar = false
     @AppStorage(TabFunction.orderKey) private var tabOrder = TabFunction.defaultOrder
 
@@ -183,8 +183,19 @@ struct RootView: View {
         if left == nil || left == TabFunction.plans.rawValue { d.set(TabFunction.home.rawValue, forKey: TabFunction.leftKey) }
     }
 
+    /// 28.12.2026: справа в меню — «Планы» вместо «Закладок» (закладки — блоком на «Главной» и в «Ещё»). Один раз и
+    /// только у тех, у кого там стояли «Закладки»
+    private static func migratePlansTab() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: "plansTabMigrated") else { return }
+        d.set(true, forKey: "plansTabMigrated")
+        let right = d.string(forKey: TabFunction.rightKey)
+        if right == nil || right == TabFunction.saved.rawValue { d.set(TabFunction.plans.rawValue, forKey: TabFunction.rightKey) }
+    }
+
     private static func startTab() -> AppTab {
         migrateHomeTab()
+        migratePlansTab()
         switch UserDefaults.standard.string(forKey: "debugTab") {
         case "more": return .more
         case "plans": return .plans

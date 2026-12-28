@@ -5,7 +5,7 @@ import SwiftUI
 struct MoreView: View {
     @EnvironmentObject private var marks: MarksStore
     @AppStorage(TabFunction.leftKey) private var tabLeft = TabFunction.home.rawValue
-    @AppStorage(TabFunction.rightKey) private var tabRight = TabFunction.saved.rawValue
+    @AppStorage(TabFunction.rightKey) private var tabRight = TabFunction.plans.rawValue
     @State private var bookmarkedMessage: String?
     @EnvironmentObject private var store: ModuleStore
     @EnvironmentObject private var panes: PanesStore

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Что можно поставить в нижнее меню по обе стороны от «Библии» (по умолчанию — «Планы» и «Закладки»).
+/// Что можно поставить в нижнее меню по обе стороны от «Библии» (по умолчанию — «Главная» и «Планы»).
 /// «Библия», «Ещё» и поиск в меню всегда. Убранные из меню «Планы» и «Закладки» появляются вверху «Ещё»
 enum TabFunction: String, CaseIterable, Identifiable {
     case home, plans, saved, history, sermons, dictionary, maps, library, audio, appearance, settings, none
@@ -181,13 +181,13 @@ struct TabBarSettings: View {
     @Binding var dragging: Bool
 
     @AppStorage(TabFunction.leftKey) private var left = TabFunction.home.rawValue
-    @AppStorage(TabFunction.rightKey) private var right = TabFunction.saved.rawValue
+    @AppStorage(TabFunction.rightKey) private var right = TabFunction.plans.rawValue
     @AppStorage(TabFunction.searchKey) private var searchInBar = false
     @AppStorage(TabFunction.orderKey) private var order = TabFunction.defaultOrder
 
     /// Черновик: что видно в копии меню. Порядок — пункты «L» (слева), «B» (Библия), «R» (справа), «M» (Ещё), «S» (поиск)
-    @State private var dLeft = TabFunction.plans.rawValue
-    @State private var dRight = TabFunction.saved.rawValue
+    @State private var dLeft = TabFunction.home.rawValue
+    @State private var dRight = TabFunction.plans.rawValue
     @State private var dSearch = false
     @State private var dOrder = TabFunction.parseOrder(TabFunction.defaultOrder)
     @State private var loaded = false
@@ -209,7 +209,7 @@ struct TabBarSettings: View {
     }
 
     private var isDefault: Bool {
-        dLeft == TabFunction.plans.rawValue && dRight == TabFunction.saved.rawValue && !dSearch
+        dLeft == TabFunction.home.rawValue && dRight == TabFunction.plans.rawValue && !dSearch
             && dOrder == TabFunction.parseOrder(TabFunction.defaultOrder)
     }
 
@@ -220,8 +220,8 @@ struct TabBarSettings: View {
                 HStack(spacing: 10) {
                     Button {
                         withAnimation(.snappy) {
-                            dLeft = TabFunction.plans.rawValue
-                            dRight = TabFunction.saved.rawValue
+                            dLeft = TabFunction.home.rawValue
+                            dRight = TabFunction.plans.rawValue
                             dSearch = false
                             dOrder = TabFunction.parseOrder(TabFunction.defaultOrder)
                         }
